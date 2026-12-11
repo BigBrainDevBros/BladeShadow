@@ -53,7 +53,7 @@ jobs:
         run: |
           python3 -m py_compile tools/build.py tools/ci/change-groups.py
           ruby -ryaml -e 'Dir.glob(".github/**/*.{yml,yaml}").each { |f| YAML.safe_load(File.read(f)); puts "Validated: #{f}" }'
-          if git ls-files | grep -vE '^CNAME$' | grep '[A-Z]'; then
+          if git ls-files | grep -vE '^(CNAME|AGENTS\.md|\.github/CODEOWNERS)$' | grep '[A-Z]'; then
             echo "Error: uppercase tracked files found"
             exit 1
           fi
