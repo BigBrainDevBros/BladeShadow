@@ -46,7 +46,7 @@
 | 凌雀 | spindle 19 / 35 | shadowdash 43 / 63 | needlestorm 9 / 130 |
 | 离影 | mistmark 15 / 57 | - | mistarray 27 / 88 |
 | 磁仙 | - | magfield 23 / 49 | sandwich 66 / 130 |
-| 千机 | throwball 17 / 42 | - | recallball 2 / 148 |
+| 千机 | throwball 17 / 42 | - | recallball 2 / 166 |
 | 炽霄 | flamehalberd 11 / 63 | blazering 14 / 48 | skyfall 26 / 121 |
 | 玄机 | starorb 16 / 47 | gravwell 15 / 51 | celestial 22 / 109 |
 | 青鸾 | jadebreeze 13 / 43 | luanheal 17 / 53 | phoenixchorus 8 / 92 |
