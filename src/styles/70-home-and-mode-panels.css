@@ -562,3 +562,5 @@ body.offline #mMatch { display: none !important; }
 .bastion-drawer .bd-card small { font-size: 12px; color: rgba(255, 255, 255, 0.74); line-height: 1.4; }
 .bastion-drawer .bd-card button, .bastion-drawer .bd-row button { font-size: 12px; min-height: 28px; padding: 4px 9px; }
 .bastion-drawer .bd-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+.menuscr .ver a { color: inherit; pointer-events: auto; }
