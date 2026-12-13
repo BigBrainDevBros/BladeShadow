@@ -213,9 +213,7 @@ async function route(request, env, ctx, rid = reqId()) {
         }
         const body = await readBody(request);
         if (!body) return error('存档太大', 413);
-        const res = await handleProfilePost(env, auth, body, now);
-        if (res.status === 200 && body.profile && (body.profile.rk || body.profile.netWins !== undefined || body.profile.netLosses !== undefined || body.profile.modeStats)) lbCacheClear(env);
-        return res;
+        return await handleProfilePost(env, auth, body, now);
       }
 
       // 6. 武库：开箱、买卖、熔铸……

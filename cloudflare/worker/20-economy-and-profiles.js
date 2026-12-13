@@ -658,6 +658,9 @@ async function handleProfilePost(env, auth, body, now) {
     const results = await env.DB.batch(stmts);
     if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;
     eco.ver = ver + 1;
+    // 旧版平铺存档和增量同步都可能改变榜单，以实际提交的字段为准。
+    const rankingFields = ['rk', 'rkHist', 'netWins', 'netLosses', 'modeStats'];
+    if (rankingFields.some(key => JSON.stringify(stored[key]) !== JSON.stringify(p[key]))) lbCacheClear(env);
     return json({ ok: true, updatedAt: now, ledger: ledgerOut(eco, now), capped, owed, fix: fix.skinsAdd.length || fix.skinsDel.length ? fix : undefined, prog: prog ? { vals: pgVals(p), acks: pgAcks } : undefined });
   }
   return error('服务器忙，请稍后再试', 503);

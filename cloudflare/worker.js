@@ -1275,6 +1275,9 @@ async function handleProfilePost(env, auth, body, now) {
     const results = await env.DB.batch(stmts);
     if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;
     eco.ver = ver + 1;
+    // 旧版平铺存档和增量同步都可能改变榜单，以实际提交的字段为准。
+    const rankingFields = ['rk', 'rkHist', 'netWins', 'netLosses', 'modeStats'];
+    if (rankingFields.some(key => JSON.stringify(stored[key]) !== JSON.stringify(p[key]))) lbCacheClear(env);
     return json({ ok: true, updatedAt: now, ledger: ledgerOut(eco, now), capped, owed, fix: fix.skinsAdd.length || fix.skinsDel.length ? fix : undefined, prog: prog ? { vals: pgVals(p), acks: pgAcks } : undefined });
   }
   return error('服务器忙，请稍后再试', 503);
@@ -3194,6 +3197,7 @@ function lbCacheSet(cache, key, val, now) {
 function lbMaterialize(payload, me) {
   return {
     ...payload,
+    resultSource: payload.kind === 'gboss' ? 'server-recorded' : 'client-reported',
     list: (payload.list || []).map(({ _uid, ...rest }) => ({ ...rest, me: !!me && _uid === me })),
   };
 }
@@ -3209,7 +3213,7 @@ async function leaderboard(env, kind, season, me, now) {
   }
   if (now < D1_SHIELD.circuitOpenUntil) {
     if (hitEntry) { D1_SHIELD.v120CacheHits++; return lbMaterialize({ ...hitEntry.val, cached: true, stale: true }, me); }
-    return { ok: true, kind: safeKind, season: safeSeason, seasons: LB_SEASONS, list: [], shed: true };
+    return lbMaterialize({ ok: true, kind: safeKind, season: safeSeason, seasons: LB_SEASONS, list: [], shed: true }, me);
   }
   D1_SHIELD.v120CacheMisses++;
   const notBanned = "deleted_at = 0 AND COALESCE(password_algo, '') != 'ai-bot-locked' AND id NOT IN (SELECT uid FROM sanctions WHERE perm = 1 OR ban_until > ?1)";
@@ -3218,7 +3222,7 @@ async function leaderboard(env, kind, season, me, now) {
   if (safeKind === 'rank') {
     const histPath = `$.rkHist.${safeSeason}.pts`;
     const rows = (await env.DB.prepare(
-      `SELECT id, username,
+      `WITH scores AS (SELECT id, username, updated_at,
          CASE
            WHEN json_extract(profile_json, '$.rk.season') = ?2 AND json_extract(profile_json, '$.rk.placed') >= ?3
              THEN CASE WHEN COALESCE(json_extract(profile_json, '$.rk.pts'), 0) > 0 THEN json_extract(profile_json, '$.rk.pts') ELSE json_extract(profile_json, '$.rk.est') END
@@ -3227,15 +3231,16 @@ async function leaderboard(env, kind, season, me, now) {
            WHEN json_extract(profile_json, '$.rk.last.season') = ?2 AND COALESCE(json_extract(profile_json, '$.rk.last.pts'), 0) > 0
              THEN json_extract(profile_json, '$.rk.last.pts')
            ELSE NULL
-         END AS pts
+         END AS raw_pts
        FROM users WHERE ${notBanned}
        AND (
          (json_extract(profile_json, '$.rk.season') = ?2 AND json_extract(profile_json, '$.rk.placed') >= ?3)
          OR COALESCE(json_extract(profile_json, '${histPath}'), 0) > 0
          OR (json_extract(profile_json, '$.rk.last.season') = ?2 AND COALESCE(json_extract(profile_json, '$.rk.last.pts'), 0) > 0)
-       )
-       ORDER BY pts DESC, updated_at LIMIT ?4`).bind(now, safeSeason, RK_PLACE, LB_N).all()).results || [];
-    payload = { ok: true, kind: safeKind, season: safeSeason, seasons: LB_SEASONS, cachedAt: now, list: rows.map(r => ({ _uid: r.id, name: r.username, pts: Math.max(RK_MIN, Math.min(RK_MAX, Math.round(+r.pts || 0))) })) };
+       ))
+       SELECT id, username, MAX(?5, MIN(?6, ROUND(COALESCE(CAST(raw_pts AS REAL), 0)))) AS pts
+       FROM scores ORDER BY pts DESC, updated_at, id LIMIT ?4`).bind(now, safeSeason, RK_PLACE, LB_N, RK_MIN, RK_MAX).all()).results || [];
+    payload = { ok: true, kind: safeKind, season: safeSeason, seasons: LB_SEASONS, cachedAt: now, list: rows.map(r => ({ _uid: r.id, name: r.username, pts: r.pts })) };
   } else if (safeKind === 'tag3' || safeKind === 'duo') {
     const wPath = `$.modeStats.${safeKind}.w`, lPath = `$.modeStats.${safeKind}.l`;
     const rows = (await env.DB.prepare(
@@ -4218,9 +4223,7 @@ async function route(request, env, ctx, rid = reqId()) {
         }
         const body = await readBody(request);
         if (!body) return error('存档太大', 413);
-        const res = await handleProfilePost(env, auth, body, now);
-        if (res.status === 200 && body.profile && (body.profile.rk || body.profile.netWins !== undefined || body.profile.netLosses !== undefined || body.profile.modeStats)) lbCacheClear(env);
-        return res;
+        return await handleProfilePost(env, auth, body, now);
       }
 
       // 6. 武库：开箱、买卖、熔铸……

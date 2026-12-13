@@ -177,6 +177,7 @@ Object.assign(UI_COPY_EN, {
   "存档导入与继承": "Save Import & Transfer",
   "排行榜": "Leaderboard",
   "正在读取排行榜…": "Loading the leaderboard…",
+  "战绩由客户端上报，比赛结果尚未验证。": "Clients report these scores. Match results are unverified.",
   "排行榜暂时读不到，稍后再试": "The leaderboard can't be loaded right now. Try again later.",
   "还没有人完成定级赛。排位赛打满 3 场就能上榜！": "No one has finished placements yet. Play 3 ranked matches to get on the board!",
   "还没有人打过联机——去赢下第一场吧！": "No one has played online yet. Go win the first match!",

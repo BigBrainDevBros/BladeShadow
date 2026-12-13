@@ -316,6 +316,28 @@ section('D1 配额护盾与 PresenceHub');
     'v1.2.0 多模式与历史赛季榜单命中 60 秒内存缓存且全程 0 次 D1 写入', JSON.stringify({ readsAfterMiss, d1Reads, d1Writes, cached2: lbRank2.json && lbRank2.json.cached }));
   ok(lbTag3.status === 200 && lbDuo.status === 200 && lbGboss.status === 200 && Array.isArray(lbRank1.json.seasons),
     'v1.2.0 支持 rank/S1、tag3、duo、gboss 公开榜单并返回赛季列表');
+  ok([lbRank1, lbRank2, lbTag3, lbDuo].every(r => r.json?.resultSource === 'client-reported')
+    && lbGboss.json?.resultSource === 'server-recorded', '榜单标出记录来源，缓存回包也保留来源');
+
+  const raceUsers = [];
+  for (const username of ['rankviewa', 'rankviewb']) {
+    const registered = await call('POST', '/api/register', { body: { username, password: 'SamplePassword9!' } });
+    raceUsers.push(registered.json);
+  }
+  const before = await call('GET', '/api/leaderboard?k=rank&s=S81');
+  const saveHistory = (user, pts) => call('POST', '/api/profile', {
+    token: user.token, body: { rkHist: { S81: { pts } } },
+  });
+  const saved = await saveHistory(raceUsers[0], 25000);
+  // Make the tie-break deterministic even when both saves land in the same millisecond.
+  await ENV.DB.prepare('UPDATE users SET updated_at = 1 WHERE username = ?').bind('rankviewa').run();
+  const savedLater = await saveHistory(raceUsers[1], 26000);
+  const after = await call('GET', '/api/leaderboard?k=rank&s=S81');
+  ok(saved.status === 200 && savedLater.status === 200 && before.json?.list?.length === 0
+    && after.json?.cached === false && after.json?.list?.length === 2, '旧客户端保存历史分数后，榜单缓存按实际写入更新');
+  ok(after.json?.list?.[0]?.name === 'rankviewa' && after.json.list.every(r => r.pts === 25000),
+    '段位榜按显示分数排序，同分按更新时间排序');
+
 
   // 公开锦标赛发布校验 + 60 秒缓存读取
   const regT = await call('POST', '/api/register', { body: { username: 'tourhost120', password: 'Password123!' } });

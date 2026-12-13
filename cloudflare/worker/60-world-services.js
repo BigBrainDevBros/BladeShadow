@@ -158,6 +158,7 @@ function lbCacheSet(cache, key, val, now) {
 function lbMaterialize(payload, me) {
   return {
     ...payload,
+    resultSource: payload.kind === 'gboss' ? 'server-recorded' : 'client-reported',
     list: (payload.list || []).map(({ _uid, ...rest }) => ({ ...rest, me: !!me && _uid === me })),
   };
 }
@@ -173,7 +174,7 @@ async function leaderboard(env, kind, season, me, now) {
   }
   if (now < D1_SHIELD.circuitOpenUntil) {
     if (hitEntry) { D1_SHIELD.v120CacheHits++; return lbMaterialize({ ...hitEntry.val, cached: true, stale: true }, me); }
-    return { ok: true, kind: safeKind, season: safeSeason, seasons: LB_SEASONS, list: [], shed: true };
+    return lbMaterialize({ ok: true, kind: safeKind, season: safeSeason, seasons: LB_SEASONS, list: [], shed: true }, me);
   }
   D1_SHIELD.v120CacheMisses++;
   const notBanned = "deleted_at = 0 AND COALESCE(password_algo, '') != 'ai-bot-locked' AND id NOT IN (SELECT uid FROM sanctions WHERE perm = 1 OR ban_until > ?1)";
@@ -182,7 +183,7 @@ async function leaderboard(env, kind, season, me, now) {
   if (safeKind === 'rank') {
     const histPath = `$.rkHist.${safeSeason}.pts`;
     const rows = (await env.DB.prepare(
-      `SELECT id, username,
+      `WITH scores AS (SELECT id, username, updated_at,
          CASE
            WHEN json_extract(profile_json, '$.rk.season') = ?2 AND json_extract(profile_json, '$.rk.placed') >= ?3
              THEN CASE WHEN COALESCE(json_extract(profile_json, '$.rk.pts'), 0) > 0 THEN json_extract(profile_json, '$.rk.pts') ELSE json_extract(profile_json, '$.rk.est') END
@@ -191,15 +192,16 @@ async function leaderboard(env, kind, season, me, now) {
            WHEN json_extract(profile_json, '$.rk.last.season') = ?2 AND COALESCE(json_extract(profile_json, '$.rk.last.pts'), 0) > 0
              THEN json_extract(profile_json, '$.rk.last.pts')
            ELSE NULL
-         END AS pts
+         END AS raw_pts
        FROM users WHERE ${notBanned}
        AND (
          (json_extract(profile_json, '$.rk.season') = ?2 AND json_extract(profile_json, '$.rk.placed') >= ?3)
          OR COALESCE(json_extract(profile_json, '${histPath}'), 0) > 0
          OR (json_extract(profile_json, '$.rk.last.season') = ?2 AND COALESCE(json_extract(profile_json, '$.rk.last.pts'), 0) > 0)
-       )
-       ORDER BY pts DESC, updated_at LIMIT ?4`).bind(now, safeSeason, RK_PLACE, LB_N).all()).results || [];
-    payload = { ok: true, kind: safeKind, season: safeSeason, seasons: LB_SEASONS, cachedAt: now, list: rows.map(r => ({ _uid: r.id, name: r.username, pts: Math.max(RK_MIN, Math.min(RK_MAX, Math.round(+r.pts || 0))) })) };
+       ))
+       SELECT id, username, MAX(?5, MIN(?6, ROUND(COALESCE(CAST(raw_pts AS REAL), 0)))) AS pts
+       FROM scores ORDER BY pts DESC, updated_at, id LIMIT ?4`).bind(now, safeSeason, RK_PLACE, LB_N, RK_MIN, RK_MAX).all()).results || [];
+    payload = { ok: true, kind: safeKind, season: safeSeason, seasons: LB_SEASONS, cachedAt: now, list: rows.map(r => ({ _uid: r.id, name: r.username, pts: r.pts })) };
   } else if (safeKind === 'tag3' || safeKind === 'duo') {
     const wPath = `$.modeStats.${safeKind}.w`, lPath = `$.modeStats.${safeKind}.l`;
     const rows = (await env.DB.prepare(
