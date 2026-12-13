@@ -40,6 +40,8 @@ All notable changes, features, and architectural capabilities of this project ar
 
 ### Fixed
 
+- Economy retries return the original receipt after overlapping writes. New receipts reject request IDs reused for different actions or arguments. 经济请求并发重试时返回原回执，新回执拒绝重复编号对应不同操作或参数。Needs a Worker redeploy.
+
 - The Worker now counts match starts for Ink Ball, Altar, Party, Bastion, Grand Melee, Capture The Flag, Quad Clash, Gauntlet and the tournament in the anonymous play statistics; before, those events were dropped. The admin home's "top modes in 7 days" query used the wrong column and date format and was always empty. 新模式的匿名开局统计不再被服务器丢掉，后台首页「近 7 天热门模式」不再一直为空。Needs a Worker redeploy.
 - Synchronized Qianji ironball thunder cooldown timestamps (`lastThunderAt`) during rollback resimulation while keeping audiovisual effects skipped on replay (`src/game/02-combat/09-actions-01-projectiles.js`, `index.html`, `renying-offline.html`).
 - **Qianji Ultimate Benchmark & Wall-Rebound Regression (`docs/ai/frame-data.json`, `docs/ai/frame-data.md`, `tools/tests/combat/99-team-ai-coordination.mjs`)**: Refreshed Qianji `recallball` ultimate frame-data total (`79` to `148`) and added a 3-wall alternating-rebound regression test for fresh and charged ironballs.

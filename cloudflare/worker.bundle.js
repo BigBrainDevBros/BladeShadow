@@ -2862,12 +2862,21 @@ async function handleEcon(env, auth, body, now, ip) {
     const r = await env.DB.prepare('SELECT profile_json FROM users WHERE id = ?').bind(uid).first();
     return parseProfile(r ? r.profile_json : '', auth.user.username);
   };
-  // 同一个编号已经做过：直接把上次的结果给它（网络重试不会开两次箱）
-  const seen = await env.DB.prepare('SELECT res_json FROM econ_nonce WHERE uid = ? AND nonce = ?').bind(uid, nonce).first();
-  if (seen) {
+  // 只存请求摘要：同一个编号重试同一个动作，参数键顺序不影响重复判定。
+  const requestKey = await sha256Hex(JSON.stringify([act, args], (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+      : value));
+  const readReceipt = async () => {
+    const seen = await env.DB.prepare('SELECT res_json FROM econ_nonce WHERE uid = ? AND nonce = ?').bind(uid, nonce).first();
+    if (!seen) return null;
+    const { requestKey: savedKey, ...out } = JSON.parse(seen.res_json);
+    if (savedKey !== undefined && savedKey !== requestKey) return error('请求编号已用于其他操作', 409);
     const eco = await loadEcon(env, uid, await freshProfile(), now);
-    return json({ ok: true, ...JSON.parse(seen.res_json), state: C.publicState(C.normalize(eco.state, { now, uid })), ledger: ledgerOut(eco, now), cfg, replay: true });
-  }
+    return json({ ok: true, ...out, state: C.publicState(C.normalize(eco.state, { now, uid })), ledger: ledgerOut(eco, now), cfg, replay: true });
+  };
+  const receipt = await readReceipt();
+  if (receipt) return receipt;
   // 兑换码：先核对（输错的记一次，一小时里错太多就先锁住），对的话下面和补偿一起放进存档
   let code = null;
   if (act === 'claimCode') {
@@ -2877,7 +2886,7 @@ async function handleEcon(env, auth, body, now, ip) {
       // 每个号只领一次资源；全服通用解锁码与天工传世典藏码若已领过，则在后续有新内容更新时补齐新增项（不重发资源、不补卖掉的旧饰品）
       const alreadyGot = !!(await env.DB.prepare('SELECT 1 FROM code_got WHERE code = ? AND uid = ?').bind(k, uid).first());
       const def = CODE_BUILTIN[k]();
-      if (alreadyGot && !def.promoAll && !def.heirloomPromo) return error('这个兑换码你已经领过了');
+      if (alreadyGot && !def.promoAll && !def.heirloomPromo) return (await readReceipt()) || error('这个兑换码你已经领过了');
       code = { code: k, ink: 0, cases: {}, term: 0, tags: 0, builtin: true, alreadyGot, ...def };
     }
     const row = code ? null : k ? await env.DB.prepare('SELECT code, ink, items_json, note, until, uses, got, off, EXISTS (SELECT 1 FROM code_got x WHERE x.code = code.code AND x.uid = ?) AS mine FROM code WHERE code = ?').bind(uid, k).first() : null;
@@ -2888,8 +2897,8 @@ async function handleEcon(env, auth, body, now, ip) {
       return error('兑换码无效或已过期');
     }
     else {
-      if (row.mine) return error('这个兑换码你已经领过了');
-      if (row.got >= row.uses) return error('这个兑换码已经被领完了');
+      if (row.mine) return (await readReceipt()) || error('这个兑换码你已经领过了');
+      if (row.got >= row.uses) return (await readReceipt()) || error('这个兑换码已经被领完了');
       code = { code: row.code, note: row.note, ink: clampInk(row.ink, 1e6), ...giftItems(row.items_json) };
     }
   }
@@ -2899,6 +2908,9 @@ async function handleEcon(env, auth, body, now, ip) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const prof = await freshProfile();
     const eco = await loadEcon(env, uid, prof, now);
+    // 读到经济版本后再查一次；更晚提交的请求会被版本条件拦下。
+    const existing = await readReceipt();
+    if (existing) return existing;
     const skins0 = mergeSkins(prof.skins, eco.state, eco.srv, eco.ver);
     // 玩家市场：自己挂的单被别人买走、钱还没结的，这次一起结；买、撤的话把那一单现在的样子交给规则核心
     const paid = (await env.DB.prepare('SELECT id, k, st, price, done_at AS at FROM mkt WHERE seller = ? AND state = 1 AND paid = 0 ORDER BY done_at LIMIT 40').bind(uid).all()).results || [];
@@ -3043,7 +3055,7 @@ async function handleEcon(env, auth, body, now, ip) {
     // 买、撤：先把那一单从“在卖”改掉（只有它还在卖、版本号也没变才改得动），后面每一条都要看到这一改才生效
     const id = mo && (mo.buy || mo.cancel);
     const cancelMany = mo && Array.isArray(mo.cancelMany) && mo.cancelMany.length ? mo.cancelMany : null;
-    const txTag = nonce.slice(0, 24) + '.' + attempt;
+    const txTag = randHex(16);
     const tx = id ? [id, txTag] : cancelMany ? { seller: uid, tag: txTag, n: cancelMany.length } : null;
     const stmts = [];
     if (mo && mo.buy) stmts.push(guard(env, 'UPDATE mkt SET state = 1, buyer = ?, done_at = ?, tx = ? WHERE id = ? AND state = 0 AND seller <> ? AND at >= ? AND', [uid, now, txTag, id, uid, now - ttl], uid, ver));   // 到期的单买不了
@@ -3071,7 +3083,7 @@ async function handleEcon(env, auth, body, now, ip) {
       stmts.push(ins(env, 'INSERT INTO gift_got (gid, uid, at) SELECT ?, ?, ?', [g.id, uid, now], uid, ver, tx));
       stmts.push(ins(env, 'INSERT INTO econ_log (uid, at, act, ok, ink0, ink1, detail) SELECT ?, ?, ?, ?, ?, ?, ?', [uid, now, 'gift_got', 1, null, null, JSON.stringify({ id: g.id, note: g.note, ink: g.ink || undefined, cases: Object.keys(g.cases).length ? g.cases : undefined, term: g.term || undefined, tags: g.tags || undefined })], uid, ver, tx));
     }
-    stmts.push(ins(env, 'INSERT INTO econ_nonce (uid, nonce, at, res_json) SELECT ?, ?, ?, ?', [uid, nonce, now, JSON.stringify(out)], uid, ver, tx));
+    stmts.push(ins(env, 'INSERT INTO econ_nonce (uid, nonce, at, res_json) SELECT ?, ?, ?, ?', [uid, nonce, now, JSON.stringify({ ...out, requestKey })], uid, ver, tx));
     if (code) {   // 兑换码：记下这个号领过了、这个码又被领走一份（领满了 CHECK 让这一批整个作废）；流水记成 code_got
       if (!code.alreadyGot) stmts.push(ins(env, `INSERT INTO code_got (code, uid, at) SELECT ?, ?, ?`, [code.code, uid, now], uid, ver, tx));
       if (!code.builtin) stmts.push(guard(env, 'UPDATE code SET got = got + 1 WHERE code = ? AND', [code.code], uid, ver, tx));
@@ -3093,8 +3105,8 @@ async function handleEcon(env, auth, body, now, ip) {
       if (/econ_nonce/.test(m)) continue;   // 同一个编号的请求正好同时到：重来一遍会走上面“已经做过”
       if (/UNIQUE/.test(m) && mo && mo.list) continue;   // 挂单编号撞上了（几乎不可能）：换一个再来
       if (/gift_got/.test(m)) continue;   // 这份补偿刚被同一个号的另一个请求领走了：重读再算
-      if (code && /code_got/.test(m)) return error('这个兑换码你已经领过了');   // 同一个号的另一个请求刚领走
-      if (code && /CHECK constraint/i.test(m)) return error('这个兑换码已经被领完了');   // 最后几份刚被别人领走
+      if (code && /code_got/.test(m)) return (await readReceipt()) || error('这个兑换码你已经领过了');   // 同一个号的另一个请求刚领走
+      if (code && /CHECK constraint/i.test(m)) return (await readReceipt()) || error('这个兑换码已经被领完了');   // 最后几份刚被别人领走
       throw e;
     }
     if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;   // 版本冲突：别的请求先改了，重读再算

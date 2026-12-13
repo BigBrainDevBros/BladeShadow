@@ -240,10 +240,19 @@ section('重放：同一个请求编号发两次只算一次');
   const u = await newUser('replayer');
   await econ(u.token, 'gift');
   const n = nonce();
-  const a = await econ(u.token, 'open', { c: 'c1' }, n);
-  const b = await econ(u.token, 'open', { c: 'c1' }, n);
-  ok(a.res.ok && b.replay && b.res.item.i === a.res.item.i, '第二次直接拿到第一次的结果', b);
+  const requests = await Promise.all(Array.from({ length: 4 }, () => econ(u.token, 'open', { c: 'c1', source: 'fixture' }, n)));
+  const first = requests.find(r => !r.replay);
+  ok(first?.res?.ok && requests.every(r => r.res?.item?.i === first.res.item.i)
+    && requests.filter(r => r.replay).length === 3, '并发重试的每个回包都确认同一件饰品');
+  const reordered = await econ(u.token, 'open', { source: 'fixture', c: 'c1' }, n);
+  const changed = await econ(u.token, 'open', { c: 'c2', source: 'fixture' }, n);
+  const other = await econ(u.token, 'gift', {}, n);
+  ok(reordered.replay && reordered.res?.item?.i === first?.res?.item?.i, '参数顺序变化仍然识别同一次请求');
+  ok(changed.status === 409 && other.status === 409, '同一编号不能用于不同参数或动作');
   ok(stateOf(u.uid).inv.length === 1, '库存里只有一件');
+  ENV.DB.raw.prepare("UPDATE econ_nonce SET res_json = json_remove(res_json, '$.requestKey') WHERE uid = ? AND nonce = ?").run(u.uid, n);
+  const legacy = await econ(u.token, 'open', { c: 'c1', source: 'fixture' }, n);
+  ok(legacy.replay && legacy.res?.item?.i === first?.res?.item?.i && !('requestKey' in legacy), '旧版回执仍然可以重放');
   const bad = await call('POST', '/api/econ', { act: 'open', args: { c: 'c1' }, nonce: 'zz' }, u.token);
   ok(bad.status === 400, '没有合格的请求编号直接拒绝', bad);
 }
