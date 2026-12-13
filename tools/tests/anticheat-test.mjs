@@ -18,7 +18,7 @@ async function env0(seed = 3) {
   const env = await makeEnv(); env.seed(seed);
   // 反作弊脚本接在游戏后面跑（网页里也是这个顺序）；记过只数次数，不真的弹窗、退回大厅
   env.run(readFileSync(ROOT + 'src/anticheat.js', 'utf8').replace("'use strict';", ''));
-  env.run(`ACH.test = true; ACH.strikes = []; acStrike = r => { ACH.strikes.push(r); };
+  env.run(`RESIM = false; ACH.test = true; ACH.strikes = []; acStrike = r => { ACH.strikes.push(r); };
     ACH.reported = []; window.ERR = { report: (e, x) => { ACH.reported.push([e.message, x]); return true; } };`);
   return env;
 }
@@ -96,10 +96,39 @@ for (const [hero, seed] of [['qingfeng', 3], ['moyu', 9], ['liying', 5]]) {
   const r = JSON.parse(env.run(`(() => {
     const Z = CHARS.findIndex(c => c.id === 'zuixian');
     startMatch('cpu', 'hard', [Z, 0], true); showScreen(null); paused = false; M.phase = 'fight'; B.maxHp *= 1000; B.hp = B.maxHp;
-    for (let i = 0; i < 120 * 60 && M.phase !== 'end'; i++) { A.drunk = 1e5; step(); A.hp = A.maxHp; }
-    return JSON.stringify({ strikes: ACH.strikes, sus: (ACH.suspect || []).length, rep: ACH.reported.length, banned: !!(ACH.rec && acBanned(ACH.rec)) });
+    const reportsPerRound = new Map();
+    for (let i = 0; i < 120 * 60 && M.phase !== 'end'; i++) {
+      const before = ACH.reported.length;
+      A.drunk = 1e5; step(); A.hp = A.maxHp;
+      const added = ACH.reported.length - before;
+      if (added) reportsPerRound.set(M.rseq, (reportsPerRound.get(M.rseq) || 0) + added);
+    }
+    return JSON.stringify({ strikes: ACH.strikes, sus: (ACH.suspect || []).length, rep: ACH.reported.length, perRound: [...reportsPerRound.values()], banned: !!(ACH.rec && acBanned(ACH.rec)) });
   })()`));
-  check(!r.strikes.length && !r.banned && r.sus === 1 && r.rep === 1, '普通对局把醉意改到 10 万：一回合里多下超限，只留一条记录、报一次，不记过不封号', JSON.stringify(r));
+  check(!r.strikes.length && !r.banned && r.rep > 0 && r.sus === r.rep && r.perRound.every(n => n === 1), '普通对局把醉意改到 10 万：一回合里多下超限，只留一条记录、报一次，不记过不封号', JSON.stringify(r));
+}
+{
+  const env = await env0(16);
+  const r = JSON.parse(env.run(`(() => {
+    startMatch('cpu', 'hard', [0, 1], true);
+    const storage = new Map();
+    localStorage.getItem = key => storage.get(key) ?? null;
+    localStorage.setItem = (key, value) => storage.set(key, value);
+    const emit = () => acSuspect(800, 400, A, {});
+    RESIM = true;
+    try { emit(); } finally { RESIM = false; }
+    const duringRollback = ACH.reported.length;
+    emit();
+    emit();
+    const firstRound = ACH.reported.length;
+    startRound();
+    emit();
+    emit();
+    return JSON.stringify({ duringRollback, firstRound, nextRound: ACH.reported.length,
+      local: JSON.parse(localStorage.getItem('renying-ac-suspect') || '[]').length });
+  })()`));
+  check(r.duringRollback === 0 && r.firstRound === 1 && r.nextRound === 2 && r.local === 2,
+    '回滚不产生上报；正常回合只记录一次，新回合可以再记录一次', JSON.stringify(r));
 }
 {
   // 改招式表：普攻伤害 ×10，三秒一次的数值表检查发现被改过（哪个模式、带不带秘卷都一样）

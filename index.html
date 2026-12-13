@@ -68170,7 +68170,7 @@ acSuspect(dealt, acHitCap(att, def, m), att, m);
 }
 const AC_SUS_KEY = 'renying-ac-suspect';
 function acSuspect(dealt, cap, att, m) {
-if (ACH.hitSeq === M.rseq) return;
+if (RESIM || ACH.hitSeq === M.rseq) return;
 ACH.hitSeq = M.rseq;
 const row = { at: Date.now(), dmg: Math.round(dealt), cap: Math.round(cap), mode: M.mode, ch: att.ch && att.ch.id, st: att.state, mv: att.moveName || att.skill || '', ult: !!m.ult, sc: typeof scIds === 'function' && scOn() ? scIds(att).length : 0 };
 ACH.suspect = (ACH.suspect || []).concat(row).slice(-20);

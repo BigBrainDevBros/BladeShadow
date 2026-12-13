@@ -222,7 +222,7 @@ function acCheckHit(att, def, m, before) {
 // 单下超限：不记过、不封号，只留记录。本机存最近 20 条；每回合最多报一条给服务器（走错误上报 /api/err，不改服务器）
 const AC_SUS_KEY = 'renying-ac-suspect';
 function acSuspect(dealt, cap, att, m) {
-  if (ACH.hitSeq === M.rseq) return;
+  if (RESIM || ACH.hitSeq === M.rseq) return;
   ACH.hitSeq = M.rseq;
   const row = { at: Date.now(), dmg: Math.round(dealt), cap: Math.round(cap), mode: M.mode, ch: att.ch && att.ch.id, st: att.state, mv: att.moveName || att.skill || '', ult: !!m.ult, sc: typeof scIds === 'function' && scOn() ? scIds(att).length : 0 };
   ACH.suspect = (ACH.suspect || []).concat(row).slice(-20);

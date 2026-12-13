@@ -40,6 +40,8 @@ All notable changes, features, and architectural capabilities of this project ar
 
 ### Fixed
 
+- Suppress duplicate anti-cheat telemetry during rollback. Each live round can still record one report. 回滚重演不产生反作弊上报，每个正常回合仍可记录一次。No Worker change.
+
 - Public leaderboards identify client-reported results in the API and both interface languages. Rank order uses displayed points, and committed profile changes refresh cached standings for old and new clients. 公开榜单标明客户端上报的战绩，按实际显示的分数排序，并在存档成功后按变更刷新缓存。Needs a Worker redeploy.
 
 - Economy retries return the original receipt after overlapping writes. New receipts reject request IDs reused for different actions or arguments. 经济请求并发重试时返回原回执，新回执拒绝重复编号对应不同操作或参数。Needs a Worker redeploy.
