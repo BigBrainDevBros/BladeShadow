@@ -387,7 +387,7 @@ function physics(f) {
   if (f.flying) g = 0;
   if (f.state === 'dash' || f.state === 'held' || f.state === 'special' || f.airHover > 0) g = 0;
   else if (f.state === 'aircharge') g *= 0.22;
-  else if (f.state === 'attack' && f.move.air) g *= 0.45;
+  else if (f.state === 'attack' && f.move?.air) g *= 0.45;
   else if (f.state === 'skill' && f.skAir && SKILLS[f.skill] && !SKILLS[f.skill].air) g *= 0.45;   // 地面技能在空中放：和空中普攻一样下落变慢
   else if (f.state === 'launched') {
     const w = (f.ch && f.ch.stat && f.ch.stat.weight) || 1;
@@ -484,7 +484,7 @@ function onLand(f) {
     dust(f.x, f.y, 5); SFX.land();
     return;
   }
-  if (f.state === 'air' || (f.state === 'attack' && f.move.air)) {
+  if (f.state === 'air' || (f.state === 'attack' && f.move?.air)) {
     const isPlunge = f.state === 'attack' && (f.moveName === 'a2' || f.moveName === 'cs2') && !f.hitConfirmed;
     toNeutral(f);
     if (isPlunge) {

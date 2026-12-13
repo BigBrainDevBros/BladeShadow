@@ -210,6 +210,7 @@ function neutral(f, foe) {
   }
 }
 function attackUpdate(f, foe) {
+  if (!f.move) { toNeutral(f); return; }
   const m = f.move, c = f.ctrl, t = f.t, cx = f.ch.cancel || CANCEL;   // 取消规则见 src/data/01-moves.js 的 CANCEL
   const act0 = m.su, act1 = m.su + m.ac;
   // 格挡更灵活：出招前段、或打完判定之后的收招，按住 S 都能立刻转成格挡（下蹲试探轻攻击 dl 不自取消）

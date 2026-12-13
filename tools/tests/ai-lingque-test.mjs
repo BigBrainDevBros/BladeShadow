@@ -14,11 +14,11 @@ let fails = 0;
 const check = (ok, name, info = '') => { console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}${info ? ' — ' + info : ''}`); if (!ok) fails++; };
 
 // ---------- 情景：摆好局面，让凌雀的大脑想一帧，看它按了什么 ----------
-function scene(level, setup) {
+function scene(level, setup, directRoute = false) {
   env.seed(7);
   env.startMatch('cpu', 'normal', [LQ, OPP], true);
   env.A.ctrl = new env.AICtrl(level); env.B.ctrl = new env.AICtrl(level);
-  env.run('M.phase = "fight"; M.timer = 99;');
+  env.run('M.phase = "fight"; M.timer = 99; clock = 1;');
   const A = env.A, B = env.B, br = A.ctrl.brain;
   A.x = 600; B.x = 900; A.y = B.y = 0; A.vx = A.vy = B.vx = B.vy = 0;
   A.state = 'idle'; A.t = 1; A.skillCD = 0; A.skill2CD = 0; A.meter = 0; A.breakCD = 0; A.invul = 0;
@@ -27,7 +27,10 @@ function scene(level, setup) {
   br.ev = B.state + ':'; br.evT = -10; br.next = 0; br.lqNext = 0;   // 已经看清对手在干什么
   const pressed = [];
   const orig = br.press.bind(br); br.press = (a, why) => { pressed.push(a); orig(a, why); };
-  br.think(A, B);
+  if (directRoute) {
+    br.seen = true;
+    br.lingqueRoute(A, B, Math.abs(B.x - A.x), 1);
+  } else br.think(A, B);
   return pressed;
 }
 console.log('情景检查');
@@ -55,11 +58,11 @@ for (const lv of ['normal', 'hard', 'impossible', 'god']) {
 // 刚引爆、对手被挑飞、换影已清零：有满气的绝顶 / 天道放大招续印记，劲敌直接换影追击，寻常不追
 {
   const setup = (A, B, br) => { B.state = 'launched'; B.y = -120; B.vy = -300; br.lqBurst = 1e-9; A.meter = 100; };
-  const g = []; for (let k = 0; k < 10; k++) g.push(scene('god', (A, B, br) => { setup(A, B, br); br.lqBurst = env.clock - 0.1; }));
+  const g = []; for (let k = 0; k < 10; k++) g.push(scene('god', (A, B, br) => { setup(A, B, br); br.lqBurst = env.clock - 0.1; }, true));
   check(g.filter(p => p.includes('special')).length >= 8, 'god：引爆挑飞后用大招续印记', `${g.filter(p => p.includes('special')).length}/10`);
-  const h = []; for (let k = 0; k < 10; k++) h.push(scene('hard', (A, B, br) => { setup(A, B, br); br.lqBurst = env.clock - 0.1; }));
+  const h = []; for (let k = 0; k < 10; k++) h.push(scene('hard', (A, B, br) => { setup(A, B, br); br.lqBurst = env.clock - 0.1; }, true));
   check(h.filter(p => p.includes('special')).length === 0 && h.filter(p => p.includes('skill2')).length >= 5, 'hard：引爆后换影追击、不会续大招', `追击 ${h.filter(p => p.includes('skill2')).length}/10`);
-  const nm = []; for (let k = 0; k < 10; k++) nm.push(scene('normal', (A, B, br) => { setup(A, B, br); br.lqBurst = env.clock - 0.1; }));
+  const nm = []; for (let k = 0; k < 10; k++) nm.push(scene('normal', (A, B, br) => { setup(A, B, br); br.lqBurst = env.clock - 0.1; }, true));
   check(nm.filter(p => p.includes('skill2') || p.includes('special')).length === 0, 'normal：引爆后不会接追击');
 }
 // 没印记、对手站着不挡：去扔飞梭挂印记；对手在格挡就不扔

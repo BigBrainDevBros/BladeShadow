@@ -31879,6 +31879,7 @@ f.vx = clamp(f.vx + dir * 1700 * STEP, -wk(f) * 1.2, wk(f) * 1.2);
 }
 }
 function attackUpdate(f, foe) {
+if (!f.move) { toNeutral(f); return; }
 const m = f.move, c = f.ctrl, t = f.t, cx = f.ch.cancel || CANCEL;   // 取消规则见 src/data/01-moves.js 的 CANCEL
 const act0 = m.su, act1 = m.su + m.ac;
 if (c.held.down && f.onGround() && M.phase === 'fight' && f.moveName !== 'dl' && (t < act0 * cx.blockEarly || (t >= act1 && !f.hitConfirmed))) { toNeutral(f); f.state = 'block'; f.face = blockFace(f, foe); return; }
@@ -32662,7 +32663,7 @@ if (f.airHover <= 0) endEscape(f);
 if (f.flying) g = 0;
 if (f.state === 'dash' || f.state === 'held' || f.state === 'special' || f.airHover > 0) g = 0;
 else if (f.state === 'aircharge') g *= 0.22;
-else if (f.state === 'attack' && f.move.air) g *= 0.45;
+else if (f.state === 'attack' && f.move?.air) g *= 0.45;
 else if (f.state === 'skill' && f.skAir && SKILLS[f.skill] && !SKILLS[f.skill].air) g *= 0.45;   // 地面技能在空中放：和空中普攻一样下落变慢
 else if (f.state === 'launched') {
 const w = (f.ch && f.ch.stat && f.ch.stat.weight) || 1;
@@ -32755,7 +32756,7 @@ f.state = 'charge';
 dust(f.x, f.y, 5); SFX.land();
 return;
 }
-if (f.state === 'air' || (f.state === 'attack' && f.move.air)) {
+if (f.state === 'air' || (f.state === 'attack' && f.move?.air)) {
 const isPlunge = f.state === 'attack' && (f.moveName === 'a2' || f.moveName === 'cs2') && !f.hitConfirmed;
 toNeutral(f);
 if (isPlunge) {
