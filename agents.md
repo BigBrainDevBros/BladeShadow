@@ -57,6 +57,12 @@ Pull requests use `.github/workflows/ci.yml`, which runs repository checks on ev
 
 Never skip, disable or weaken a test to make it pass.
 
+## Standards Pilot
+
+Document ownership and validation at Worker boundaries. For numbered browser modules, add section comments where the ordering or shared state matters. SQL migration notes should cover invariants and recovery. Keep generated build outputs in step with source changes.
+
+Run `ruby .github/scripts/check-pilot.rb RenYing` from the workspace root after staging. Run `actionlint` from this repository for workflow changes.
+
 ## Commits
 
 - The message is `type: word word word`: a lowercase type, a colon, one space, then exactly three lowercase words or numbers. It must match `^[a-z]+: [a-z0-9]+ [a-z0-9]+ [a-z0-9]+$`.

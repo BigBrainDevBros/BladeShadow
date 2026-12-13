@@ -18,14 +18,15 @@ jobs:
   ai-ladder:
     name: Benchmark AI Ladder & Update Markdown Report
     runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.stage.outputs.artifact-id }}
     timeout-minutes: 90
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Set Up Node
@@ -39,12 +40,37 @@ jobs:
       - name: Run Adjacent Difficulty Ladder Benchmark & Generate Markdown
         run: node tools/ai/ai-ladder-report.mjs --n 2 --out docs/ai/ai-ladder-benchmark.md
 
+      - name: Stage AI Ladder Report
+        if: github.ref == 'refs/heads/main'
+        id: stage
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-ladder-report-${{ github.run_attempt }}
+          path: docs/ai/ai-ladder-benchmark.md
+          if-no-files-found: error
+
+  publish-report:
+    if: github.ref == 'refs/heads/main'
+    needs: ai-ladder
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Report Source Revision
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: true # Required for this job's git push.
+      - name: Download AI Ladder Report
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.ai-ladder.outputs.artifact-id }}
+          merge-multiple: true
+          path: docs/ai
       - name: Auto-Commit Updated AI Ladder Win-Rate Report
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           if ! git diff --quiet docs/ai/ai-ladder-benchmark.md; then
-            git config user.name "AMFI-Disable"
-            git config user.email "evengao6688@gmail.com"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add docs/ai/ai-ladder-benchmark.md
             git commit -m "chore: update ai ladder"
             git push origin HEAD:main
