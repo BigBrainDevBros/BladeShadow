@@ -5,7 +5,8 @@
 <img src="assets/skin-qingfengxing.png" width="240" alt="刃影插画" />
 
 **在浏览器里打开就能玩的水墨武侠格斗游戏。**  
-*由 Even、Luffy、Opus 5.5 和 Gemini 4 Argon 制作。纯 JavaScript 画在一块 canvas 上，点对点联机，账号和存档用可选的 Cloudflare Worker。*
+*由 Even、Luffy、Opus 5.5 和 Gemini 4 Argon 制作。纯 JavaScript 画在一块 canvas 上，点对点联机，账号和存档用可选的 Cloudflare Worker。*  
+*2026 年 9 月由 Luffy 发起，最初是一个 HTML 文件。10 月搬进 GitHub，Even 加入并担任维护者。[项目历史](#项目历史)。*
 
 [![在线游玩](https://img.shields.io/badge/在线游玩-GitHub%20Pages-success.svg?style=flat-square&logo=github)](https://bigbraindevbros.github.io/RenYing/)
 [![客户端 1.5.0](https://img.shields.io/badge/客户端-1.5.0-blue.svg?style=flat-square)](docs/history/changelog.md)
@@ -43,6 +44,7 @@
 - [工作原理](#工作原理)
 - [仓库结构](#仓库结构)
 - [构建与测试](#构建与测试)
+- [项目历史](#项目历史)
 - [参与开发](#参与开发)
 - [隐私](#隐私)
 - [许可](#许可)
@@ -285,6 +287,28 @@ python3 tools/build.py --check
 浏览器检查要先开本地服务器（`python3 -m http.server 8791`），然后比如 `node tools/audits/ui-audit.mjs ci-ui 1440 900`、`node tools/audits/hud-audit.mjs ci-hud 1440 900`、`node tools/audits/touch-audit.mjs ci-touch`、`node tools/audits/kb-flow-test.mjs ci-kb 1440 900`。`node tools/tests/test.mjs` 一次跑完主要的几项。
 
 完整的测试清单见 Wiki 的 [测试与 CI](https://github.com/BigBrainDevBros/RenYing/wiki/Testing-and-CI)。Worker 由维护者部署，步骤在 [docs/ops/deploy-runbook.md](docs/ops/deploy-runbook.md)。
+
+---
+
+## 项目历史
+
+刃影始于 2026 年 9 月 23 日，最初是 Luffy 和 Opus 5.5 做的一个 HTML 文件。这个仓库是三周后才建的，所以提交记录是从半路开始的。
+
+| 时间 | 发生了什么 |
+| :--- | :--- |
+| 2026-09-23 | v0.1：一个 HTML 文件里的 1v1 横版打斗 |
+| 09-23 到 10-13 | v0.1 到 v4.5，仓库建立之前：八位侠客、房间码、账号和排行榜、墨锭和段位、回滚联机（v2.6）、离线版 |
+| 10-13 | 代码搬进 GitHub，Even 加入。第二天联机改成 WebRTC 点对点 |
+| 10-24 | 账号和武库接入 Cloudflare Worker 和 D1 |
+| 10-27 | 正式发布，版本号重新从 1.0.0 开始算 |
+
+分工：
+
+- **Luffy**（[LuffyXing55](https://github.com/LuffyXing55)）是刃影的创作者：提出玩法和数值、试玩、决定每一次怎么改。
+- **Even**（[AMFI-Disable](https://github.com/AMFI-Disable)）是仓库维护者：2026 年 10 月 13 日加入，之后和 Luffy 一起开发，负责 Worker 和数据库的部署。
+- 开头署名的 **AI 模型**负责写代码、跑测试和平衡模拟、起草文档。
+
+每个版本的完整记录见 [docs/history/version-history.md](docs/history/version-history.md)。
 
 ---
 

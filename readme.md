@@ -5,7 +5,8 @@
 <img src="assets/skin-qingfengxing.png" width="240" alt="RenYing artwork" />
 
 **An ink-wash martial-arts fighting game that runs in a browser tab.**  
-*Made by Even, Luffy, Opus 5.5 and Gemini 4 Argon. Plain JavaScript on one canvas, peer-to-peer online play, and an optional Cloudflare Worker for accounts.*
+*Made by Even, Luffy, Opus 5.5 and Gemini 4 Argon. Plain JavaScript on one canvas, peer-to-peer online play, and an optional Cloudflare Worker for accounts.*  
+*Started by Luffy in September 2026 as a single HTML file. On GitHub since October 2026, with Even as maintainer. [Project history](#project-history).*
 
 [![Play: GitHub Pages](https://img.shields.io/badge/Play-GitHub%20Pages-success.svg?style=flat-square&logo=github)](https://bigbraindevbros.github.io/RenYing/)
 [![Client: 1.5.0](https://img.shields.io/badge/Client-1.5.0-blue.svg?style=flat-square)](docs/history/changelog.md)
@@ -43,6 +44,7 @@
 - [How It Works](#how-it-works)
 - [Repository Layout](#repository-layout)
 - [Building And Testing](#building-and-testing)
+- [Project History](#project-history)
 - [Contributing](#contributing)
 - [Privacy](#privacy)
 - [License](#license)
@@ -285,6 +287,28 @@ Main test suites (all run in CI):
 Browser audits need a local server first (`python3 -m http.server 8791`), then for example `node tools/audits/ui-audit.mjs ci-ui 1440 900`, `node tools/audits/hud-audit.mjs ci-hud 1440 900`, `node tools/audits/touch-audit.mjs ci-touch`and `node tools/audits/kb-flow-test.mjs ci-kb 1440 900`. `node tools/tests/test.mjs` runs the main set in one go.
 
 The full test matrix is on the wiki page [Testing And CI](https://github.com/BigBrainDevBros/RenYing/wiki/Testing-and-CI). The Worker is deployed by the maintainer; the steps are in [docs/ops/deploy-runbook.md](docs/ops/deploy-runbook.md).
+
+---
+
+## Project History
+
+RenYing began on 23 September 2026 as a single HTML file that Luffy made with Opus 5.5. This repository came three weeks later, so its commit history starts partway through.
+
+| When | What Happened |
+| :--- | :--- |
+| 23 September 2026 | v0.1: a 1v1 side-view duel in one HTML file |
+| 23 September to 13 October | v0.1 to v4.5, before this repository existed: eight heroes, room codes, accounts and leaderboards, Ink and ranks, rollback netplay (v2.6), the offline edition |
+| 13 October | The code moved to GitHub and Even joined. Online play became peer-to-peer WebRTC the next day |
+| 24 October | Accounts and the armory moved to a Cloudflare Worker with D1 |
+| 27 October | Public release, with version numbers restarted at 1.0.0 |
+
+Who does what:
+
+- **Luffy** ([LuffyXing55](https://github.com/LuffyXing55)) created RenYing: proposes the gameplay and the numbers, playtests, and decides how each change is made.
+- **Even** ([AMFI-Disable](https://github.com/AMFI-Disable)) maintains this repository: joined on 13 October 2026, has developed the game with Luffy since then, and deploys the Worker and the database.
+- **The AI models** credited at the top write code, run tests and balance simulations, and draft docs.
+
+The full record, version by version, is in [docs/history/version-history.md](docs/history/version-history.md) (in Chinese).
 
 ---
 
