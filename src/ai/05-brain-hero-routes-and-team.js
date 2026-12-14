@@ -524,6 +524,10 @@ Object.assign(AIBrain.prototype, {
     }
     return false;
   },
+  lingqueCanFollowBurst(me, foe) {
+    return me.ch.id === 'lingque' && me.skill2CD <= 0 && foe.hp > 0 && foe.state === 'launched'
+      && me.lqBurstTarget === foe.idx && me.lqBurstAt !== this.lqUsedBurstAt && clock - me.lqBurstAt < 0.9;
+  },
   lingqueRoute(me, foe, d, to) {
     const L = this.L, free = AI_FREE.includes(me.state) || me.state === 'air';
     if (!free || foe.hp <= 0 || aiInv(foe, me) > 0 || !this.seen) return false;
@@ -539,9 +543,14 @@ Object.assign(AIBrain.prototype, {
     // 0. 换影穿刺被挡也会把人定住 0.45 秒（强袭定身）：贴身接普攻
     if (foe.state === 'hitstun' && foe.rooted && me.onGround() && d < aiFrame(me, 'l1').max + 15 && clock - (this.lqDash || -9) < 1.2 && roll(L.punish)) return act('light', 0.15);
     // 1. 对手被换影引爆挑飞、换影刚清零：大招再挂一层印记（续下一轮），没气就直接换影追击
-    if (rReady && foe.state === 'launched' && this.lqBurst && clock - this.lqBurst < 0.9) {
-      if (me.meter >= 100 && L.ult >= 0.9 && roll(L.ult)) { this.lqBurst = 0; return act('special', 1.2); }
-      if (L.combo >= 5 && roll(L.skill)) { this.lqBurst = 0; return act('skill2', 0.4); }
+    if (this.lingqueCanFollowBurst(me, foe)) {
+      if (me.meter >= 100 && L.ult >= 0.9) {
+        // Shadowdash can end in the air. Wait to land before committing the ground-only ultimate.
+        if (!me.onGround()) { this.dir = 0; return true; }
+        if (roll(L.ult)) { this.lqUsedBurstAt = me.lqBurstAt; return act('special', 1.2); }
+        return true;
+      }
+      if (L.combo >= 5 && roll(L.skill)) { this.lqUsedBurstAt = me.lqBurstAt; return act('skill2', 0.4); }
     }
     // 2. 有印记、换影好了：引爆
     if (mark > 0 && markTime > fly + 0.05 && rReady && d < 700) {

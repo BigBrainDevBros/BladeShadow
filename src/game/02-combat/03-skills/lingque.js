@@ -145,6 +145,8 @@ Object.assign(SKILLS, {
                 hitFoe.needleMarkT = 0;
               }
               f.skill2CD = 0;
+              f.lqBurstAt = clock;
+              f.lqBurstTarget = hitFoe.idx;
               shake = Math.max(shake, 14);
               SFX.heavy(); SFX.slice();
               applyHit(f, hitFoe, { dmg: 30, kb: [240, -640], stun: 0.55, hs: 0.14, launch: true, big: true, unblockable: true }, [hitFoe.x, hitFoe.y - 60]);

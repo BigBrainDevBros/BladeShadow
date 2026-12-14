@@ -57,12 +57,15 @@ for (const lv of ['normal', 'hard', 'impossible', 'god']) {
 }
 // 刚引爆、对手被挑飞、换影已清零：有满气的绝顶 / 天道放大招续印记，劲敌直接换影追击，寻常不追
 {
-  const setup = (A, B, br) => { B.state = 'launched'; B.y = -120; B.vy = -300; br.lqBurst = 1e-9; A.meter = 100; };
-  const g = []; for (let k = 0; k < 10; k++) g.push(scene('god', (A, B, br) => { setup(A, B, br); br.lqBurst = env.clock - 0.1; }, true));
+  const setup = (A, B) => {
+    B.state = 'launched'; B.y = -120; B.vy = -300;
+    A.lqBurstAt = env.clock - 0.1; A.lqBurstTarget = B.idx; A.meter = 100;
+  };
+  const g = []; for (let k = 0; k < 10; k++) g.push(scene('god', setup, true));
   check(g.filter(p => p.includes('special')).length >= 8, 'god：引爆挑飞后用大招续印记', `${g.filter(p => p.includes('special')).length}/10`);
-  const h = []; for (let k = 0; k < 10; k++) h.push(scene('hard', (A, B, br) => { setup(A, B, br); br.lqBurst = env.clock - 0.1; }, true));
+  const h = []; for (let k = 0; k < 10; k++) h.push(scene('hard', setup, true));
   check(h.filter(p => p.includes('special')).length === 0 && h.filter(p => p.includes('skill2')).length >= 5, 'hard：引爆后换影追击、不会续大招', `追击 ${h.filter(p => p.includes('skill2')).length}/10`);
-  const nm = []; for (let k = 0; k < 10; k++) nm.push(scene('normal', (A, B, br) => { setup(A, B, br); br.lqBurst = env.clock - 0.1; }, true));
+  const nm = []; for (let k = 0; k < 10; k++) nm.push(scene('normal', setup, true));
   check(nm.filter(p => p.includes('skill2') || p.includes('special')).length === 0, 'normal：引爆后不会接追击');
 }
 // 没印记、对手站着不挡：去扔飞梭挂印记；对手在格挡就不扔
@@ -89,12 +92,16 @@ for (const lv of ['easy', 'normal', 'hard', 'impossible', 'god']) {
       const me = flip ? env.B : env.A, br = me.ctrl.brain; br.debug = [];
       let s = 0, prevCD = 0, lastDet = -9;
       while (env.M.phase !== 'end' && s < 120 * 60 * 6) {
+        const previousState = me.state;
         env.step(); s++;
+        if (previousState !== 'special' && me.state === 'special') {
+          const [, button, reason] = br.debug.at(-1) || [];
+          if (button === 'special' && reason === 'lingque') ultX++;
+        }
         // 换影冷却在放换影的途中被清零 = 这一下引爆了印记
         if (me.state === 'skill' && me.skill === 'shadowdash' && prevCD > 0 && me.skill2CD === 0) { det++; if (env.clock - lastDet < 4) chain++; lastDet = env.clock; }
         prevCD = me.skill2CD;
       }
-      ultX += br.debug.filter(([, a, why]) => a === 'special' && why === 'lingque').length;   // 引爆后用大招续印记
       const [w0, w1] = env.M.wins; wins += (flip ? w1 > w0 : w0 > w1) ? 1 : 0; games++;
     }
   }

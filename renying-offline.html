@@ -10052,7 +10052,6 @@ return null;
 Object.assign(AIBrain.prototype, {
 tactic(me, foe, d, to) {
 const L = this.L;
-if (me.ch.id === 'lingque') { const mk = foe.needleMark || 0; if (me.state === 'skill' && me.skill === 'shadowdash' && this.lqMark > 0 && mk <= 0) this.lqBurst = clock; this.lqMark = mk; }
 if (me.state === 'attack') return this.inAttack(me, foe, d, to);
 if (me.state === 'charge') return this.inCharge(me, foe, d, to);
 if (me.state === 'skill') { this.dir = (me.skill === 'spin' || me.skill === 'whirl') ? to : 0; return; }
@@ -11117,6 +11116,10 @@ this.stopAll(); this.holdDown = 0; this.press('light', 'ink_clash'); this.relayI
 }
 return false;
 },
+lingqueCanFollowBurst(me, foe) {
+return me.ch.id === 'lingque' && me.skill2CD <= 0 && foe.hp > 0 && foe.state === 'launched'
+&& me.lqBurstTarget === foe.idx && me.lqBurstAt !== this.lqUsedBurstAt && clock - me.lqBurstAt < 0.9;
+},
 lingqueRoute(me, foe, d, to) {
 const L = this.L, free = AI_FREE.includes(me.state) || me.state === 'air';
 if (!free || foe.hp <= 0 || aiInv(foe, me) > 0 || !this.seen) return false;
@@ -11130,9 +11133,13 @@ const roll = p => Math.random() < p;
 const act = (k, wait = 0.25) => { this.stopAll(); this.press(k, 'lingque'); this.lqNext = clock + wait; return true; };
 if (L.combo < 3) return false;                               // 入门：不会刻意打连段，交给通用打法
 if (foe.state === 'hitstun' && foe.rooted && me.onGround() && d < aiFrame(me, 'l1').max + 15 && clock - (this.lqDash || -9) < 1.2 && roll(L.punish)) return act('light', 0.15);
-if (rReady && foe.state === 'launched' && this.lqBurst && clock - this.lqBurst < 0.9) {
-if (me.meter >= 100 && L.ult >= 0.9 && roll(L.ult)) { this.lqBurst = 0; return act('special', 1.2); }
-if (L.combo >= 5 && roll(L.skill)) { this.lqBurst = 0; return act('skill2', 0.4); }
+if (this.lingqueCanFollowBurst(me, foe)) {
+if (me.meter >= 100 && L.ult >= 0.9) {
+if (!me.onGround()) { this.dir = 0; return true; }
+if (roll(L.ult)) { this.lqUsedBurstAt = me.lqBurstAt; return act('special', 1.2); }
+return true;
+}
+if (L.combo >= 5 && roll(L.skill)) { this.lqUsedBurstAt = me.lqBurstAt; return act('skill2', 0.4); }
 }
 if (mark > 0 && markTime > fly + 0.05 && rReady && d < 700) {
 const hurry = markTime < fly + 0.6;                             // 印记快没了，不等了
@@ -11253,6 +11260,7 @@ return true;
 }
 }
 }
+if (meter >= 100 && L.ult >= 0.9 && this.lingqueCanFollowBurst(me, foe)) return false;
 if (sk >= 0.65 && !me.chainBreakUsed && meter >= 50 && (me.qiYieldLockT || 0) <= 0) {
 const canChain = (me.state === 'attack' || me.state === 'skill') && me.hitConfirmed && AI_HURT.includes(foe.state);
 const gbWindow = (foe.guardBreakBonusT || 0) > 0.05;
@@ -18830,6 +18838,8 @@ hitFoe.needleMark = 0;
 hitFoe.needleMarkT = 0;
 }
 f.skill2CD = 0;
+f.lqBurstAt = clock;
+f.lqBurstTarget = hitFoe.idx;
 shake = Math.max(shake, 14);
 SFX.heavy(); SFX.slice();
 applyHit(f, hitFoe, { dmg: 30, kb: [240, -640], stun: 0.55, hs: 0.14, launch: true, big: true, unblockable: true }, [hitFoe.x, hitFoe.y - 60]);
@@ -29095,7 +29105,7 @@ this.clones = []; this.cloneN = 0; this.swapId = -1;   // 离影的雾身（09-a
 for (const k of Object.keys(CLONE_SK)) if (k.startsWith(this.idx + ':')) delete CLONE_SK[k];
 Object.assign(this, { x, y: 0, vx: 0, vy: 0, face: (this.idx % 2 === 0) ? 1 : -1, hp: this.maxHp, lagHp: this.maxHp, lagDelay: 0, huiMaHits: 0,
 skill: null, skPh: 0, skillCD: 0, skill2CD: 0, ink: INK_MAX, escInvul: false, escMode: '', escT: 0, bbX: 0, bbT: 0, twinT: 0, diveAir: false, diveChained: false, skAir: false, flyT: this.ch.fly || 0, flying: false, armorT: 0, armorHits: 0, parryT: 0, thunderGuardT: 0, buffT: 0, sinceHit: 0, regenLeft: Math.round(135 * HERO_HP_SCALE), spN: 0, spPose: null, rooted: false, slowT: 0, defDebuffT: 0, swapFreezeT: 0,
-notes: 0, noteT: 0, drunk: 0, reflectT: 0, hookedT: 0, needleMark: 0, needleMarkT: 0, lqNormHits: 0, shadowMarks: 0, shadowMarkT: 0, shadowExecTarget: -1, shadowExecT: 0, burnT: 0, breath: false, drinkT: 0, veilT: 0, jailT: 0, jailX: 0, avaFree: false, avaChain: false, fu: 0, fuT: 0, pol: 0, polT: 0, magN: 0, magTg: -1, mChain: 0, mT: 0, sw: null, squashT: 0,
+notes: 0, noteT: 0, drunk: 0, reflectT: 0, hookedT: 0, needleMark: 0, needleMarkT: 0, lqBurstAt: -1, lqBurstTarget: -1, lqNormHits: 0, shadowMarks: 0, shadowMarkT: 0, shadowExecTarget: -1, shadowExecT: 0, burnT: 0, breath: false, drinkT: 0, veilT: 0, jailT: 0, jailX: 0, avaFree: false, avaChain: false, fu: 0, fuT: 0, pol: 0, polT: 0, magN: 0, magTg: -1, mChain: 0, mT: 0, sw: null, squashT: 0,
 guard: this.maxGuard, sinceBlock: 0,
 state: 'idle', t: 0, move: null, invul: 0, hitGuard: {}, otgBy: [], jugBy: [], lastHitByIdx: -1, lastHitByT: -99, lastLandIdx: -1, lastLandT: -99, comboT0: -99, dashCD: 0, jumps: 0, airDash: 1, stun: 0, flash: 0,
 stance: 0, stanceUnlocked: false, stanceT: 0, relicStance: 0, relicStanceUnlocked: false, relicStanceT: 0, relicStanceCd: 0, relicCounterT: 0, badgeId: '', badgeTier: '', badgeDashT: 0,

@@ -3,8 +3,6 @@ Object.assign(AIBrain.prototype, {
   // ======================= 战术 =======================
   tactic(me, foe, d, to) {
     const L = this.L;
-    // 凌雀：换影途中印记没了 = 刚引爆（不管是哪段打法放的换影），记下时间给追击用
-    if (me.ch.id === 'lingque') { const mk = foe.needleMark || 0; if (me.state === 'skill' && me.skill === 'shadowdash' && this.lqMark > 0 && mk <= 0) this.lqBurst = clock; this.lqMark = mk; }
     // 自己正在出招：连段、取消、蓄力
     if (me.state === 'attack') return this.inAttack(me, foe, d, to);
     if (me.state === 'charge') return this.inCharge(me, foe, d, to);

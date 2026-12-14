@@ -49,6 +49,9 @@ if (typeof AIBrain !== 'undefined') {
       }
     }
 
+    // Keep full meter for Needlestorm while Shadowdash recovers from a confirmed launch.
+    if (meter >= 100 && L.ult >= 0.9 && this.lingqueCanFollowBurst(me, foe)) return false;
+
     // 2. 破势连携（* / chainBreak）：命中确认或破防回气窗口内衔接连携追击（劲敌及以上）
     if (sk >= 0.65 && !me.chainBreakUsed && meter >= 50 && (me.qiYieldLockT || 0) <= 0) {
       const canChain = (me.state === 'attack' || me.state === 'skill') && me.hitConfirmed && AI_HURT.includes(foe.state);
