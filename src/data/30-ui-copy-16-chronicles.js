@@ -218,8 +218,6 @@ Object.assign(UI_COPY_EN, {
   "定身 · 收势": "Pinned in place · Recovery",
   "傀丸贯穿": "Puppet ball pierces through",
   "傀丸疾返 · 穿身而过": "Puppet ball rushes back through the target",
-  "傀丸回手": "Puppet ball returns to hand",
-  "三穿归一 · 傀丸回手": "Three passes complete · puppet ball recalled",
   "近距震退": "Close-range pulse",
   "对练": "Sparring",
   "人机与组队对决": "AI and team matches",

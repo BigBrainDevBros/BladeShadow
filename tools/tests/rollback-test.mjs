@@ -214,7 +214,7 @@ if (runAll || args.includes('--rollback')) {
     const run = guess => {
       rollStart([L, L], 777); M.rseq = 0;   // 每开一局 rseq 加一，两次重开要从同一个数起
       M.phase = 'fight';
-      let swaps = 0, maxClones = 0, prev = [A.x, B.x];
+      let swaps = 0, maxClones = 0, prev = [false, false];
       for (let f = 0; f < T; f++) {
         const r = real(f);
         ROLL.loc[f] = r.loc;
@@ -223,8 +223,10 @@ if (runAll || args.includes('--rollback')) {
         rollFrame(f); ROLL.F = f + 1;
         if (guess && f % 40 === 39) { for (let g = f - 29; g <= f; g++) ROLL.rem[g] = real(g).rem; ROLL.pend = f - 29; rollResim(); }
         for (const F of [A, B]) maxClones = Math.max(maxClones, F.clones.length);
-        if (Math.abs(A.x - prev[0]) > 60 || Math.abs(B.x - prev[1]) > 60) swaps++;
-        prev = [A.x, B.x];
+        // 渡影次数：进入渡影的那一帧算一次（雾身现在会走到对手身边，换位距离可能很短，不能只看位置跳变）
+        const sk = [A, B].map(F => F.state === 'skill' && F.skill === 'mistswap');
+        if ((sk[0] && !prev[0]) || (sk[1] && !prev[1])) swaps++;
+        prev = sk;
       }
       return { h: hashState(capState()), swaps, maxClones, n: A.cloneN + B.cloneN, rb: ROLL.rollbacks };
     };
@@ -473,9 +475,9 @@ if (runAll || args.includes('--rollback')) {
       for (let s = 0; s < 10; s++) step();
     }
     const keysBound = ['sigArt', 'qiSurge', 'qiYield', 'chainBreak', 'riposte'].every(k => !!DEFAULT_1P_KEYS[k]);
-    return { missingSig, missingLink, missingAi, rbMatch: hBefore === hAfter, sigOk, linkOk, keysBound };
+    return { missingSig, missingLink, missingAi, rbMatch: hBefore === hAfter, sigOk, linkOk, keysBound, heroCount: CHARS.length };
   })()`).runInContext(w);
-  assert(!fiveArtsRb.missingSig.length && !fiveArtsRb.missingLink.length && !fiveArtsRb.missingAi.length && fiveArtsRb.rbMatch && fiveArtsRb.sigOk === 20 && fiveArtsRb.linkOk === 20 && fiveArtsRb.keysBound,
+  assert(!fiveArtsRb.missingSig.length && !fiveArtsRb.missingLink.length && !fiveArtsRb.missingAi.length && fiveArtsRb.rbMatch && fiveArtsRb.sigOk === fiveArtsRb.heroCount && fiveArtsRb.linkOk === fiveArtsRb.heroCount && fiveArtsRb.keysBound,
     'Five Arts (= / + / - / * / /): all 20 heroes execute sigArt & chainBreak cleanly with bit-identical rollback state hash', JSON.stringify(fiveArtsRb));
 }
 

@@ -61,7 +61,7 @@ const CHAR = { id: 'str', name: 'str', role: 'str', diff: 'int', escCD: 'pos', s
   stat: 'obj', look: 'obj', ai: 'obj', beats: 'arr', weakTo: 'arr', 'meterMul?': 'pos', 'hitFeel?': 'pos', 'moveMods?': 'obj', 'jumps?': 'int', 'fly?': 'pos', 'scaling?': 'num', 'inkShot?': 'bool', 'cancel?': 'obj', 'clone?': 'obj', 'profile?': 'obj' };
 const CANCEL_SPEC = { blockEarly: 'num', chainAt: 'num', skill2FromLight: 'bool', skillOnHit: 'bool' };
 // 雾身（离影）：上限、存在秒数、拴绳距离、换影结印 / 凝身 / 无敌秒数、打碎一个给对手多少气
-const CLONE_SPEC = { max: 'int', life: 'pos', leash: 'num', swapSeal: 'pos', swapLand: 'pos', swapInvul: 'pos', breakMeter: 'num', swapPathDmg: 'num', swapPathPad: 'num', 'hp?': 'pos', 'subHp?': 'pos', 'swapArmor?': 'num', 'swapFreeze?': 'num', 'waveDmg?': 'num', 'waveGuardMul?': 'num', 'shadowMarkMax?': 'pos', 'shadowBurstDmg?': 'pos', 'shadowExecDmg?': 'pos', 'shadowExecWindow?': 'pos' };
+const CLONE_SPEC = { max: 'int', life: 'pos', leash: 'num', swapSeal: 'pos', swapLand: 'pos', swapInvul: 'pos', breakMeter: 'num', swapPathDmg: 'num', swapPathPad: 'num', 'hits?': 'int', 'walk?': 'pos', 'reach?': 'pos', 'atkCD?': 'pos', 'atkDmg?': 'pos', 'atkMark?': 'int', 'swapHeal?': 'num', 'dashDmg?': 'pos', 'dashMark?': 'int', 'swapArmor?': 'num', 'swapFreeze?': 'num', 'shadowMarkMax?': 'pos', 'shadowBurstDmg?': 'pos', 'shadowExecDmg?': 'pos', 'shadowExecWindow?': 'pos' };
 function checkClone(w, c) {
   if (!shape(w, c, CLONE_SPEC)) return;
   if (!(c.max >= 1 && c.max <= 10)) err(w, `max 是场上最多几个雾身，只能是 1~10，现在是 ${c.max}`);
@@ -69,6 +69,8 @@ function checkClone(w, c) {
   if (c.leash !== 0 && !(c.leash >= 200 && c.leash <= 1400)) err(w, `leash 是雾身离本体最远多少像素（0 为无限制），要在 200~1400 之间或为 0，现在是 ${c.leash}`);
   for (const k of ['swapSeal', 'swapLand', 'swapInvul']) if (c[k] !== undefined && !(c[k] <= 1)) err(w, `${k} 是秒数，不能超过 1，现在是 ${c[k]}`);
   if (!(c.breakMeter >= 0 && c.breakMeter <= 100)) err(w, `breakMeter 是 0~100 的气，现在是 ${c.breakMeter}`);
+  if (c.hits !== undefined && !(c.hits >= 1 && c.hits <= 10)) err(w, `hits 是雾身挨几下才碎，只能是 1~10，现在是 ${c.hits}`);
+  if (c.swapHeal !== undefined && !(c.swapHeal >= 0 && c.swapHeal <= 150)) err(w, `swapHeal 是渡影回多少血，只能是 0~150，现在是 ${c.swapHeal}`);
 }
 // 一招普攻（src/data/01-moves.js 的 MOVES）；侠客的 moveMods 每项都是选填，另外可以写 dmgAbs、suAdd、reachMul
 const MOVE = { p: 'arr', su: 'num', ac: 'pos', rc: 'num', dmg: 'num', kb: 'arr', stun: 'num', hs: 'num', box: 'arr', next: 'obj',
@@ -190,7 +192,7 @@ function checkHeroes(env) {
   unique('src/data/heroes', ids, 'id');
   unique('src/data/heroes', H.map(h => h.skin), 'skin 前缀');
   unique('src/data/heroes', H.map(h => h.char && h.char.name), '名字');
-  const prefix = Object.fromEntries([...readFileSync(ROOT + 'src/armory-core.js', 'utf8').match(/const PREFIX = \{([^}]*)\}/)[1].matchAll(/([a-z]{2}): '([a-z]+)'/g)].map(m => [m[1], m[2]]));
+  const prefix = Object.fromEntries([...readdirSync(ROOT + 'src/armory-core').filter(n => /^\d\d-[a-z0-9-]+\.js$/.test(n)).sort().map(n => readFileSync(ROOT + 'src/armory-core/' + n, 'utf8')).join('\n').match(/const PREFIX = \{([^}]*)\}/)[1].matchAll(/([a-z]{2}): '([a-z]+)'/g)].map(m => [m[1], m[2]]));
   H.forEach((h, i) => {
     const w = `src/data/heroes/${String(i).padStart(2, '0')}-${h.id}.js`;
     if (!shape(w, h, { id: 'str', skin: 'str', en: 'str', 'archetype?': 'str', bal: 'obj', char: 'obj', forest: 'obj', saga: 'obj' })) return;

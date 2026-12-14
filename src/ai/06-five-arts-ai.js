@@ -23,6 +23,7 @@ const AI_SIG_PROFILE = {
   xuanji:     { min: 95,  max: 280, role: 'gapClose' },
   qingluan:   { min: 40,  max: 190, role: 'support',  use: (m, o, d) => m.hp < m.maxHp * 0.8 || d < 145 },
   xuanwu:     { min: 40,  max: 180, role: 'burst' },
+  yalie:      { min: 40,  max: 165, role: 'burst',    use: (m, o, d) => m.hp < m.maxHp * 0.85 || d < 140 },
 };
 
 if (typeof AIBrain !== 'undefined') {

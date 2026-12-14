@@ -171,6 +171,8 @@ function executeChainBreak(f, foe) {
   }
   if (typeof linkFn === 'function') {
     linkFn(f, foe, ex);
+    // 有的连携只放飞行道具、不接普攻（如玉箫的音波）：此时招式已清空，要回到中立，否则下一帧按「出招中」读空招式会报错
+    if ((f.state === 'attack' && !f.move) || (f.state === 'skill' && !f.skill)) toNeutral(f);
   } else {
     f.vx = f.face * 560;
     f.vy = f.onGround() ? 0 : Math.min(f.vy, -140);

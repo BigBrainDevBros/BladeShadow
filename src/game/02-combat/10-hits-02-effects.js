@@ -404,7 +404,17 @@ function applyHit(att, def, m, pt) {
 
   {
     if (m.exact) dmg = m.dmg;
+    const hpPreHit = def.hp;
     def.hp = Math.max(m.hold ? 1 : 0, def.hp - dmg);
+    // 牙猎被动「噬血」：普攻回伤害的 15%；带 leech 的招式（飞齿、深渊巨口）按 leech 倍率回
+    if (att.ch.passive === 'leech' && att.hp > 0 && !m.chip) {
+      const rate = m.leech !== undefined ? m.leech : (!m.isProj && !m.ult && att.state === 'attack' ? 0.15 : 0);
+      const gain = Math.min(att.maxHp - att.hp, Math.max(0, hpPreHit - def.hp) * rate);
+      if (gain > 0) {
+        att.hp += gain; att.lagHp = Math.min(att.maxHp, (att.lagHp || 0) + gain);
+        if (!RESIM && gain >= 3) addP({ type: 'text', text: `+${Math.round(gain)}`, x: att.x, y: att.y - 118, life: 0.6, max: 0.6, rgb: '255,110,130' });
+      }
+    }
     // 绝境回光（Last-Breath Martial Resolve）：每回合限 1 次，跌入 25% 血线以下时恢复 35% 架势、缩短脱困冷却 1.5s 并回气 12
     if (!def.dummy && !def.resolveUsed && def.hp > 0 && def.hp <= def.maxHp * 0.25 && M.phase === 'fight') {
       def.resolveUsed = 1;

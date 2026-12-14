@@ -309,13 +309,13 @@ export default [
       const preUltSpd = ball.kineticSpd;
       A.meter = 100; A.state = 'idle';
       startSpecial(A);
-      if (ball.kineticSpd < preUltSpd) return fail('recallball E did not preserve accumulated kineticSpd');
+      if (ball.kineticSpd < preUltSpd) return fail('recallball E did not keep accumulated kineticSpd');
       toMenu();
       return { pass: true };
     })()`
   },
   {
-    name: 'Qianji Ultimate: fresh and charged balls rebound off three alternating walls before returning',
+    name: 'Qianji Ultimate: the ball flies at triple speed for one second, then returns to its old speed and stays out',
     fn: `(() => {
       const fail = error => ({ pass: false, error });
       for (const charged of [false, true]) {
@@ -331,37 +331,28 @@ export default [
           for (let i = 0; i < 20; i++) { updateFighter(A, B); updateProjs(); clock += STEP; }
           const existing = projs.find(p => p.kind === 'ironball' && p.owner === A.idx && !p.dead);
           if (!existing) return fail(label + ': Q did not spawn the ball');
-          // Seed accumulated speed so wall tracking is exercised at high velocity.
-          existing.kineticSpd = 6400; existing.vx = -6400; existing.vy = 0;
+          existing.kineticSpd = 3000; existing.kineticHoldT = 5; existing.vx = -3000; existing.vy = 0;
           toNeutral(A); A.meter = 100;
         }
-        const existing = projs.find(p => p.kind === 'ironball' && p.owner === A.idx && !p.dead);
         startSpecial(A);
         for (let i = 0; i < 180 && A.state === 'special' && A.sp === 'charge'; i++) step();
         const ball = projs.find(p => p.kind === 'ironball' && p.owner === A.idx && !p.dead);
-        if (A.state !== 'special' || !ball || (charged && (ball !== existing || ball.kineticSpd < 6400))) {
-          return fail(label + ': the ultimate did not start with the expected ball');
-        }
-        const impacts = [];
-        let sawReturn = false;
-        for (let i = 0; i < 720 && A.state === 'special'; i++) {
-          const before = ball.yoyoPasses;
+        if (!ball) return fail(label + ': the ultimate did not put a ball on the field');
+        const base = ball.ultBaseSpd;
+        if (!(ball.ultBoostT > 0) || !(base >= 1450)) return fail(label + ': the ball did not get the speed boost');
+        let peak = 0, dealt = 0, hp0 = B.hp;
+        for (let i = 0; i < 100; i++) {
           step();
-          if (ball.yoyoPasses !== before) {
-            if (ball.yoyoPasses !== before + 1) return fail(label + ': counted multiple impacts in one step');
-            impacts.push(ball.x < STAGE_W / 2 ? 'left' : 'right');
-          }
-          if (ball.yoyoPhase === 'ult-return') {
-            if (impacts.length !== 3) return fail(label + ': returned before three impacts');
-            sawReturn = true;
-          }
-          B.hp = Math.max(B.hp, 1);
+          if (ball.ultBoostT > 0) peak = Math.max(peak, Math.hypot(ball.vx, ball.vy));
+          if (B.hp < hp0) { dealt += hp0 - B.hp; }
+          B.hp = B.maxHp; hp0 = B.hp;
         }
-        const expected = charged ? 'left,right,left' : 'right,left,right';
-        if (impacts.join(',') !== expected) return fail(label + ': expected ' + expected + ', got ' + impacts.join(','));
-        if (!sawReturn || !ball.yoyoArrived || !ball.dead || A.state === 'special' || A.skillCD !== 0) {
-          return fail(label + ': the ball did not return, clear the cast, and refresh Q');
-        }
+        if (peak < base * 2.9) return fail(label + ': peak speed ' + Math.round(peak) + ' is not about three times ' + Math.round(base));
+        if (dealt > 121) return fail(label + ': one foe took ' + dealt + ' ultimate damage (cap 120)');
+        for (let i = 0; i < 60; i++) step();
+        if (ball.dead || ball.ultBoostT > 0) return fail(label + ': the ball should stay out and the boost should end after one second');
+        if (A.state === 'special') return fail(label + ': the cast did not end');
+        if (ball.kineticSpd > base * 1.6) return fail(label + ': speed did not come back down after the boost (' + Math.round(ball.kineticSpd) + ' vs ' + Math.round(base) + ')');
       }
       toMenu();
       return { pass: true };

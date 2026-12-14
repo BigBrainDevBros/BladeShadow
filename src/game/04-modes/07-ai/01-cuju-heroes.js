@@ -241,4 +241,17 @@
       return false;
     },
   });
+
+  // 牙猎：飞齿中距点射、电锯横扫贴身抢球
+  registerHeroAI('yalie', 'cuju', '*', {
+    useSkills(ctrl, me, b, d, ballFront, hgt) {
+      if (me.skillCD <= 0 && ballFront > 150 && ballFront < 560 && Math.random() < ctrl.L.skillP * 1.7) {
+        ctrl.held.aim = d; ctrl.press('skill'); return true;
+      }
+      if (me.skill2CD <= 0 && Math.abs(b.x - me.x) < 150 && hgt < 110 && Math.random() < ctrl.L.skillP * 1.6) {
+        ctrl.held.aim = d; ctrl.press('skill2'); return true;
+      }
+      return false;
+    },
+  });
 })();

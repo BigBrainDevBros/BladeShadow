@@ -261,7 +261,10 @@ const testSuite = [
 ];
 
 let failed = 0;
+// RENYING_ONLY=文字：只跑名字里带这段文字的测试（修一处时省时间）
+const only = process.env.RENYING_ONLY || '';
 for (const test of testSuite) {
+  if (only && !test.name.includes(only)) continue;
   try {
     const res = await ev(test.fn);
     if (res.pass) {

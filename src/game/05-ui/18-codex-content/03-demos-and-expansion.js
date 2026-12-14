@@ -113,10 +113,10 @@ const HERO_ULT_REPLAYS = {
     { p: 'victory', d: 0.42, reset: true, lab: '定身 · 收势' }
   ],
   qianji: [
-    { p: 'fy_seal', d: 0.25, fx: 'geartriple', lab: '机轮三穿 · 横扫战场', badge: '三次穿击' },
+    { p: 'fy_seal', d: 0.25, fx: 'geartriple', lab: '机轮三穿 · 三倍疾驰', badge: '1 秒三倍速' },
     { p: 'qf_charge', d: 0.42, lab: '傀丸疾返 · 穿身而过' },
-    { p: 'spa', d: 0.22, badge: '傀丸回手' },
-    { p: 'victory', d: 0.36, reset: true, lab: '三穿归一 · 傀丸回手' }
+    { p: 'spa', d: 0.22, badge: '1 秒三倍速' },
+    { p: 'victory', d: 0.36, reset: true, lab: '机轮三穿 · 三倍疾驰' }
   ]
 };
 
@@ -130,7 +130,7 @@ const HERO_FULL_DEMO = {
     { p: 'idle', d: 0.25, reset: true },
     { p: 'fy_seal', d: 0.1, lab: 'R · 渡影' }, { p: 'idle', d: 0.08, fx: 'mistswap', dx: -60, badge: '换位' },
     { p: 'idle', d: 0.25, reset: true },
-    { p: 'fy_seal', d: 0.2, lab: 'E · 万影归一' }, { p: 'l3a', d: 0.45, dx: 40, fx: 'mistarray', hit: 3, launch: true, badge: '雾身齐斩' },
+    { p: 'fy_seal', d: 0.2, lab: 'E · 万影归一' }, { p: 'l3a', d: 0.45, dx: 40, fx: 'mistarray', hit: 3, launch: true, badge: '雾身冲阵' },
     { p: 'victory', d: 0.55, reset: true }
   ],
   yuxiao: [
@@ -314,7 +314,7 @@ const HERO_FULL_DEMO = {
     { p: 'idle', d: 0.25, reset: true },
     { p: 'fy_seal', d: 0.2, lab: 'R · 穿丝急袭' }, { p: 'hva', d: 0.25, fx: 'ironwall', hit: 1, launch: true, badge: '傀丸穿击' },
     { p: 'idle', d: 0.25, reset: true },
-    { p: 'fy_seal', d: 0.2, lab: 'E · 机轮三穿' }, { p: 'victory', d: 0.48, fx: 'geartriple', hit: 3, badge: '三穿回手' },
+    { p: 'fy_seal', d: 0.2, lab: 'E · 机轮三穿' }, { p: 'victory', d: 0.48, fx: 'geartriple', hit: 3, badge: '三倍疾驰' },
     { p: 'victory', d: 0.5, reset: true }
   ]
 };
@@ -332,8 +332,8 @@ const SKILL_FUN = {
   yuxiao: { passive: '打人也讲节奏，三拍一小节。', light: '箫管敲头，咚咚咚，是节拍。', charge: '横扫一记，音符都震飞了。', air: '跳起来吹一个高音。', skill: '攒满三个音符再吹，伤害翻倍不是梦。', ranged: '你的暗器我收下了，原样奉还。', ult: '广陵散于今绝矣？今天再奏一遍。', esc: '一个休止符，人先撤了。' },
   zuixian: { passive: '酒量即战力，放招添酒打中添酒，东倒西歪能闪避。', light: '东倒西歪五连拳，步法虚实难测。', charge: '蓄力一撞，重若巨石倾覆。', air: '醉步腾跃，飘忽不定难预测。', skill: '亭中留客，飞亭砸落禁锢两秒任你痛揍。', ranged: '与民同乐，半壶酒掷向对手，共醉回春。', ult: '山水之间，水墨泼染全屏八段重创。', esc: '醉意腾身，踏风撤步。' },
   gouchen: { passive: '锤子拴链子，走路都叮当响。', light: '链锤甩出去，回来时小心别砸到自己。', charge: '蓄力一锤，链子都绷直了。', air: '空中甩锤，物理老师看了都说好。', skill: '“过来吧你！”一链子拽到面前。', ranged: '抡圆了转，转晕的是对手。', ult: '锤子扔上天，下来大了一号。', esc: '锤子先走，人跟着链子飞。' },
-  liying: { passive: '一缕魂留在原地，碰一下就散。', light: '单刀五连，干净利落。', charge: '雾里藏着的那一刀最重。', air: '只有一段跳，跳之前先想好落点。', skill: '人往前走，魂留在后面。', ranged: '结个印，人就到了雾身那里。', ult: '雾身一起出刀，本体最后补上。', esc: '雾一散，人已退开。' },
-  qianji: { passive: '金丝约束傀丸往返回环，击打可改向加速。', light: '铜臂推掌，击中傀丸就能改向传动。', charge: '蓄力重击，让傀丸短暂高速穿行。', air: '空中翻掌，能将傀丸击向新方向。', skill: '金丝回环，限距往返持续施压。', ranged: '穿丝急袭，沿朝穿击并受击解控。', ult: '机轮三穿，三次横扫后回手重置 Q。', esc: '金丝借力，腾跃后退。' },
+  liying: { passive: '一缕魂留在原地，自己会走过去出刀，挨三下才散。', light: '单刀五连，干净利落。', charge: '雾里藏着的那一刀最重。', air: '只有一段跳，跳之前先想好落点。', skill: '人往前走，魂留在后面。', ranged: '结个印，人就到了雾身那里。', ult: '雾身一起冲过去，本体最后补上。', esc: '雾一散，人已退开。' },
+  qianji: { passive: '金丝约束傀丸往返回环，击打可改向加速。', light: '铜臂推掌，击中傀丸就能改向传动。', charge: '蓄力重击，让傀丸短暂高速穿行。', air: '空中翻掌，能将傀丸击向新方向。', skill: '金丝回环，限距往返持续施压。', ranged: '穿丝急袭，沿朝穿击并受击解控。', ult: '机轮三穿，傀丸 1 秒内三倍疾驰。', esc: '金丝借力，腾跃后退。' },
   cixian: { passive: '一会儿正极一会儿负极，脾气说变就变。', light: '负极一掌一吸，越打越近。', charge: '蓄满一掌，磁力把格挡都推开。', air: '跳起来拍一掌，像拍苍蝇。', skill: '红圈变蓝圈，R 也跟着刷新。', ranged: '正极弹飞，负极吸回，来回都是我说了算。', ult: '天一块地一块，中间夹着你。', esc: '磁力一托，人就飘起来了。' },
   lingque: { passive: '飞梭织悬丝，碰一下就留下印记。', light: '子母飞梭刺得比针还快。', charge: '蓄力一梭子，隔着衣服都疼。', air: '凌波踏空，身法灵巧似惊雀。', skill: '飞梭脱手，丝线连着千里之外。', ranged: '印记一亮，瞬身穿刺直接清空CD！', ult: '万线归宗，漫天悬丝罗网避无可避。', esc: '悬丝一荡，人已在数丈之外。' }
 };

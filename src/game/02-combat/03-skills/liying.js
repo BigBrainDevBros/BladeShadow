@@ -7,7 +7,7 @@ function shadowExecReady(f) {
 }
 Object.assign(SKILLS, {
   // ---- 离影 · Q：留影（mistmark） ----
-  mistmark: { name: '留影', cd: 3.5, nofric: true, can: f => f.onGround(), lack: () => '要站在地上才能留影', desc: '在脚下留一个雾身，同时向前踏出一大步斩出一刀（40 伤害）。若场上已有雾身，它们会同步释放影刃并在身后化出较弱子影（场上最多 10 个）。雾身攻击造成极低伤害且不削减对手架势，但每次命中都会为该对手独立叠加「影印」，叠满 25 层后引爆魂噬重创并解锁 R 键「影落破势」瞬移下劈。',
+  mistmark: { name: '留影', cd: 3.5, nofric: true, can: f => f.onGround(), lack: () => '要站在地上才能留影', desc: '在脚下留一个雾身，同时向前踏出一大步斩出一刀（40 伤害）。雾身不放剑气，会自己走向对手出刀（场上最多 3 个，存在 12 秒，挨 3 下就碎）。雾身的刀伤害很低、不削架势，但每刀叠 2 层「影印」，叠满 25 层后引爆魂噬重创并解锁 R 键「影落破势」瞬移下劈。',
     start(f) { f.vx = 0; plantClone(f, f.x); },
     update(f, foe) {
       // 踏出约 110 像素再出刀：雾身留在身后，不和本体叠在一起（不然打本体的刀顺手就把雾身打碎了）
@@ -25,7 +25,7 @@ Object.assign(SKILLS, {
   mistswap: { name: '渡影', cd: 4, free: true, breakout: true, air: true,
     can: f => ['idle', 'walk', 'air', 'block', 'hitstun', 'blockstun', 'launched'].includes(f.state) && !f.escInvul && (!!shadowExecReady(f) || !!pickClone(f, foeOf(f))),
     lack: f => (f.clones || []).length ? '那边没有雾身' : '没有雾身或满印目标可渡',
-    desc: '平时施展渡影获得 0.25 秒霸体护身，并在 0.5 秒时空凝滞中瞬移至本体真身雾身、对沿途敌人造成割裂；当有对手叠满 25 层「影印」时，优先发动「影落破势」——直接瞬移至该对手正上方（跨五层平台生效）劈出强力坠斩，瞬间清零其全部架势并触发破防崩势！',
+    desc: '平时施展渡影获得 0.25 秒霸体护身，并在 0.5 秒时空凝滞中瞬移至雾身、对沿途敌人造成割裂，同时回复少量气血（约 40 点）；当有对手叠满 25 层「影印」时，优先发动「影落破势」——直接瞬移至该对手正上方（跨五层平台生效）劈出强力坠斩，瞬间清零其全部架势并触发破防崩势！',
     start(f, foe) {
       const C = f.ch.clone || {};
       const execTg = shadowExecReady(f);
@@ -130,9 +130,15 @@ Object.assign(SKILLS, {
           cloneGone(f, targetClone, false);
           f.x = targetClone.x; f.vy = 0; mapPutOn(f, targetClone.p !== undefined ? targetClone.p : -1); f.jumps = 0; f.airDash = 1;
           f.invul = Math.max(f.invul || 0, C.swapInvul || 0.12);
+          // 渡影回少量血（swapHeal 乘气血倍率）
+          const heal = Math.round((C.swapHeal || 0) * HERO_HP_SCALE);
+          if (heal > 0 && f.hp > 0 && f.hp < f.maxHp && M.phase === 'fight') {
+            const got = Math.min(heal, f.maxHp - f.hp);
+            f.hp += got;
+            if (!RESIM) addP({ type: 'text', text: `+${Math.round(got)}`, x: f.x, y: f.y - 118, life: 0.7, max: 0.7, rgb: '140,240,170' });
+          }
           // 渡影路过的敌人
           const lo = Math.min(x0, f.x) - (C.swapPathPad || 30), hi = Math.max(x0, f.x) + (C.swapPathPad || 30), top = Math.min(y0, f.y) - 170, bot = Math.max(y0, f.y) + 30;
-          echoCloneAttack(f, [lo, top, hi, bot], { dmg: C.swapPathDmg, kb: [220, -380], stun: 0.45, hs: 0.1, launch: true, big: true, skill: true }, 'mistswap');
           for (const e of foesOf(f)) {
             if (!e || e.hp <= 0 || invulVs(e, f) || e.x < lo || e.x > hi || e.y < top || e.y > bot) continue;
             applyHit(f, e, { dmg: C.swapPathDmg, kb: [220, -380], stun: 0.45, hs: 0.1, launch: true, big: true, dir: Math.sign(f.x - x0) || f.face, srcX: x0 }, [e.x, e.y - 60]);

@@ -607,6 +607,7 @@ Object.assign(UI_COPY_EN, {
   "换阵连携": "Hot-Tag Swap",
   "武学共鸣": "Synergy",
   "炽风烈卷": "Flame Cyclone",
+  "噬血同宴": "Blood Feast",
   "墨雷导引": "Conductive Ink",
   "玄冰碎甲": "Frost Shatter",
   "月箫和鸣": "Harmonic Echo",

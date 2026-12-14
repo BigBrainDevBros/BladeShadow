@@ -528,6 +528,7 @@ function mapThunder(T) {
     let thunderDmg = T.dmg;
     if (mapFavOn(f) && f.ch.id === 'yuehua') thunderDmg = Math.round(thunderDmg * 0.5);
     else if (mapFavOn(f) && f.ch.id === 'xuanji') thunderDmg = Math.round(thunderDmg * 0.6);
+    else if (mapFavOn(f) && f.ch.id === 'yalie') { thunderDmg = Math.round(thunderDmg * 0.5); f.skill2CD = 0; }   // 雷齿引电：减半，电锯横扫冷却清零
     toNeutral(f);
     f.hp = Math.max(1, f.hp - thunderDmg);
     f.vy = T.vy; f.vx = (Math.sign(f.x - tx) || 1) * 200; f.plat = -1;

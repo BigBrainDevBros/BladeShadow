@@ -14,7 +14,8 @@ export default [
         cangming: 875, qingluan: 800, xuanwu: 920, chiyan: 860,
         yinhu: 785, yunhe: 810, tiangang: 910, mojie: 820,
         baihe: 835, jinpeng: 845, youming: 780, lingxi: 805,
-        bawang: 930, fengling: 795, wuya: 850, danqing: 815
+        bawang: 930, fengling: 795, wuya: 850, danqing: 815,
+        yalie: 750
       };
       for (let ci = 0; ci < CHARS.length; ci++) {
         const ch = CHARS[ci];

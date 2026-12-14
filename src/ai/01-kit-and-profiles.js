@@ -86,6 +86,9 @@ const AI_KIT = {
   // 玄武：龟甲霸体冲撞破防、玄壁霸体回架势震地
   shellbash: { role: 'rush', combo: true, use: (m, o, d) => d > 70 && d < 360 },
   earthfort: { role: 'zone', combo: true, groundOnly: true, use: (m, o, d) => d < 260 && (o.onGround() || (m.guard || 0) < (m.maxGuard || 100) * 0.55) },
+  // 牙猎：飞齿中远距离吸血、电锯横扫贴身破格挡（对手举盾时更想用）
+  fangvolley: { role: 'proj', combo: true, air: true, use: (m, o, d) => d > 150 && d < 620 },
+  sawsweep: { role: 'zone', combo: true, use: (m, o, d) => d < 165 && Math.abs(o.y - m.y) < 120 && (o.state === 'block' || o.state === 'blockstun' || AI_HURT.includes(o.state) || m.hp < m.maxHp * 0.6 || d < 120) },
 };
 // 离影：用「不按方向 / 按那一边」能不能正好选到雾身 c（和游戏里 pickClone 的规则一样）
 function pickCloneDir(me, foe, c) {
@@ -115,7 +118,7 @@ const AI_ULT = {
   moonflow: { contact: true, heal: true, sure: (m, o, d) => d < 240 || m.hp < m.maxHp * 0.5 },
   // 万影归一：雾身越多刀越多，至少攒一个雾身再放（对手残血就直接放）
   mistarray: { far: true, sure: (m, o) => (m.clones || []).length >= 1 || o.hp / Math.max(1, o.maxHp) < 0.12 },
-  // 机轮三穿：用三次全场穿击逼迫对手交闪避
+  // 机轮三穿：傀丸 1 秒三倍速，对手受击、闪避冷却或残血时发动
   recallball: { far: true, sure: (m, o) => aiInv(o, m) <= 0 && (AI_HURT.includes(o.state) || o.breakCD > 0.8 || o.hp / Math.max(1, o.maxHp) < 0.35) },
   // 赤霄·天火坠：灼烧加成或中距离压制收割
   skyfall: { far: true, sure: (m, o, d) => aiInv(o, m) <= 0 && (d < 460 || (o.burnT || 0) > 0 || AI_HURT.includes(o.state)) },
@@ -125,6 +128,8 @@ const AI_ULT = {
   phoenixchorus: { far: true, heal: true, sure: (m, o, d) => m.hp < m.maxHp * 0.68 || (typeof sideFighters === 'function' && typeof fighterTeam === 'function' && sideFighters(fighterTeam(m)).some(a => a !== m && !a.hidden && a.hp > 0 && a.hp < a.maxHp * 0.6)) || d < 380 },
   // 玄武·玄龟镇岳：近身地面重压
   tortoiseslam: { contact: true, sure: (m, o, d) => d < 280 && (o.onGround() || o.y > -90) },
+  // 牙猎·深渊巨口：扑咬身前的对手，回血和伤害一样多——血少或对手硬直时放
+  abyssmaw: { contact: true, heal: true, sure: (m, o, d) => d < 300 && aiInv(o, m) <= 0 && (m.hp < m.maxHp * 0.55 || AI_HURT.includes(o.state) || o.hp / Math.max(1, o.maxHp) < 0.2) },
 };
 
 // ---------- 6. 大脑 ----------
@@ -155,6 +160,7 @@ const AI_HERO_TACTICS = {
   xuanji: { style: 'zoner', teamRole: 'zoner', range: 1.18, schools: ['qi', 'mo'] },
   qingluan: { style: 'zoner', teamRole: 'support', range: 1.12, schools: ['feng', 'qi'] },
   xuanwu: { style: 'bulwark', teamRole: 'vanguard', range: 0.92, schools: ['jin', 'mo'] },
+  yalie: { style: 'brawler', teamRole: 'skirmisher', range: 0.98, schools: ['xue', 'jin'] },
 };
 
 function aiHeroTactic(id) { return AI_HERO_TACTICS[id] || { style: 'balanced', range: 1, schools: [] }; }

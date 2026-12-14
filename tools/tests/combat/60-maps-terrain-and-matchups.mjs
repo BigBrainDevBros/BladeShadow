@@ -83,14 +83,15 @@ export default [
       if (!projs.length || projs[0].life + 1e-9 < minLifeToEdge) { toMenu(); return { pass: false, error: 'skill projectile should reach the arena edge: ' + (projs[0] && projs[0].life) + ' < ' + minLifeToEdge }; }
       projs.length = 0;
 
-      // Li Ying's clone wave keeps its map-edge range even when it comes from a normal attack on a wider arena.
-      A.ch = CHARS[CHAR_IDX.liying]; A.state = 'attack'; A.x = 300;
+      // Li Ying's walking clones stay inside the arena on every map width.
+      A.ch = CHARS[CHAR_IDX.liying]; A.state = 'idle'; A.x = 300;
       for (const width of [1800, 2600]) {
-        STAGE_W = width; projs.length = 0; spawnCloneWave(A, A.x, 0, 1, 12);
-        const wave = projs[0], waveEdgeLife = (STAGE_W - WALL - (A.x + 28) + 58) / 980;
-        if (!wave || wave.life + 1e-9 < waveEdgeLife) { toMenu(); return { pass: false, error: 'Li Ying shadow wave fell short on map width ' + width + ': ' + (wave && wave.life) + ' < ' + waveEdgeLife }; }
+        STAGE_W = width; A.clones = []; B.x = STAGE_W - WALL - 5; plantClone(A, STAGE_W - WALL - 40);
+        for (let i = 0; i < 60; i++) cloneTick(A);
+        const c = A.clones[0];
+        if (!c || c.x > STAGE_W - WALL || c.x < WALL) { toMenu(); return { pass: false, error: 'Li Ying clone walked out of the arena on map width ' + width + ': ' + (c && c.x) }; }
       }
-      STAGE_W = 1800; projs.length = 0;
+      STAGE_W = 1800; projs.length = 0; A.clones = [];
 
       // Removing a clone creates only a visual fade snapshot, never simulation state.
       A.clones = []; plantClone(A, A.x); const clone = A.clones[0], fades = CLONE_FADES.length;

@@ -21,6 +21,7 @@ var HERO_STANCES = {
   xuanji: { name: '星枢式', en: 'Astral Pivot', kind: 'control', desc: '命中硬直更久，伤害略低，距离略缩。' },
   qingluan: { name: '翠岚式', en: 'Jade Breeze', kind: 'swift', desc: '身法更灵动，攻距略收。' },
   xuanwu: { name: '镇岳式', en: 'Bastion Shell', kind: 'guard', desc: '架势更稳固，移动略沉。' },
+  yalie: { name: '裂齿式', en: 'Rending Fang', kind: 'power', desc: '重击更重，前后摇都更长。' },
 };
 var COMBAT_BADGES = {
   flowing: { n: '连势', en: 'Flow', trigger: '连续普攻第 3 击命中', effect: '打开连段追步窗口；紫金阶可改接技能。', tiers: ['0.65 秒内可用冲刺取消收招。', '窗口延长 15%。', '窗口延长 30%，并可用一次技能取消收招。'] },

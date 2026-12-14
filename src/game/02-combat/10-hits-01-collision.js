@@ -316,7 +316,6 @@ function tryHit(f, foe, m) {
   cujuHit(f, hb, m);
   hitClones(hb, f.idx, m.dmg);
   if (hitDecoy(f, hb)) return;
-  echoCloneAttack(f, hb, m, 'basic');
   const hitSet = f.hitTargets || (f.hitTargets = []);
   const targets = isMulti()
     ? findTargetsInBox(f, hb, { exclude: hitSet })

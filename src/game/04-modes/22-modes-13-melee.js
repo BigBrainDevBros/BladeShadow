@@ -77,6 +77,13 @@ function meleeMatch() {
   }
 }
 
+// 步长要和侠客总数互质，否则同队会重复抽到同一位侠客（例如 21 位侠客时 3 和 7 都不行）
+function meleeStride(base, n) {
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  let s = base;
+  while (n > 1 && gcd(s, n) !== 1) s++;
+  return s;
+}
 function startMelee(teamSize = 5, heroIdx = 0, level = 'normal', mut = 'normal', drafted = null) {
   const sz = clamp(teamSize | 0, 3, 16);
   debugHitbox = false;
@@ -93,7 +100,7 @@ function startMelee(teamSize = 5, heroIdx = 0, level = 'normal', mut = 'normal',
     const f = FIGHTERS[i];
     const side = i % 2, slot = Math.floor(i / 2);
     const draftedCid = hasDraft && Number.isInteger(drafted[side][slot]) && drafted[side][slot] >= 0 ? drafted[side][slot] : -1;
-    const stride = side === 0 ? 3 : 7;
+    const stride = meleeStride(side === 0 ? 3 : 7, CHARS.length);
     const cid = draftedCid >= 0 ? draftedCid : (i === 0 ? (heroIdx | 0) : ((heroIdx + (side ? 1 : 0) + slot * stride) % CHARS.length));
     f.setChar(cid);
     f.ctrl = i === 0 ? human[0] : new AICtrl(M.level);

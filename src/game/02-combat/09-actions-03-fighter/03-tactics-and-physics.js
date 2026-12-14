@@ -238,6 +238,18 @@ function updateFighter(f, foe) {
     if (Math.floor(b0 / 0.5) !== Math.floor(f.burnT / 0.5) && f.hp > 1 && M.phase === 'fight' && !isClient()) { f.hp = Math.max(1, f.hp - 3); f.sinceHit = 0; f.lagDelay = 0.5; }
     if (Math.random() < 0.3) addP({ type: 'spark', x: f.x + rand(-14, 14), y: f.y - rand(30, 100), vx: rand(-20, 20), vy: -rand(30, 80), life: 0.35, max: 0.35, rgb: '255,140,50' });
   }
+  // 牙猎电锯横扫的锯伤：bleedT 秒内每秒掉 bleedDps 血（不会掉到 1 以下），打出这一下的牙猎同步回同样多的血
+  if (f.bleedT > 0) {
+    const dt = Math.min(STEP, f.bleedT); f.bleedT = Math.max(0, f.bleedT - STEP);
+    if (M.phase === 'fight' && !isClient() && f.hp > 1) {
+      const loss = Math.min(f.hp - 1, (f.bleedDps || 0) * dt);
+      f.hp -= loss; f.sinceHit = 0; f.lagDelay = 0.5;
+      const src = fighterByIdx(f.bleedBy);
+      if (src && src !== f && src.hp > 0 && !src.hidden) src.hp = Math.min(src.maxHp, src.hp + loss);
+    }
+    if (!RESIM && Math.random() < 0.25) addP({ type: 'spark', x: f.x + rand(-12, 12), y: f.y - rand(40, 95), vx: rand(-30, 30), vy: rand(20, 90), life: 0.35, max: 0.35, rgb: '255,80,100' });
+    if (f.bleedT <= 0) { f.bleedDps = 0; f.bleedBy = -1; }
+  }
   f.sinceBlock = (f.sinceBlock || 0) + STEP;
   if (f.state !== 'block' && f.state !== 'blockstun' && f.sinceBlock > 0.6) {
     const baseRegen = ((f.ch && f.ch.stat && f.ch.stat.guardRegen) || 26);

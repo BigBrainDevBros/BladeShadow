@@ -126,6 +126,7 @@ Object.assign(UI_COPY_EN, {
   "星轨折跃": "Orbit Collapse",
   "翠铃镇魂": "Jade Chime",
   "镇岳盾震": "Bastion Pulse",
+  "血牙回噬": "Bloodfang Bite",
   // 玄武武器修正文案
   "身披玄甲霸体持盾向前猛冲，反弹正面飞行道具、撞飞敌军并重创架势。": "Charge forward with armored shield, deflecting enemy projectiles, knocking foes back, and shattering guard.",
   "重盾顿地唤出玄甲壁垒，获得持久霸体与架势回复，并掀起震波挑空近敌。": "Slam the Bastion Shield to raise an armored bulwark, restoring guard and launching nearby foes with a tremor.",

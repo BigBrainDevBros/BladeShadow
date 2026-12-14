@@ -342,6 +342,21 @@ function drawIdentityEdges(list, sx, sy) {
     ctx.restore();
   }
 }
+// 雾身的骨架：按它现在在做什么挑一个姿势（POSES 里的），走路时脚下按 c.t 摆动
+function cloneSkeleton(f, c) {
+  const swingAt = CLONE_SWING - (c.swingT || 0);
+  const name = c.dashT > 0 ? 'qf_thrust' : c.swingT > 0 ? (swingAt < CLONE_SWING_HIT ? 'l1s' : 'l1a') : 'idle';
+  const P = POSES[name] || POSES.idle;
+  const j = {};
+  for (const k of JOINTS) j[k] = [P[k][0], P[k][1]];
+  j.sw = P.sw;
+  if (!(c.dashT > 0) && !(c.swingT > 0) && Math.abs(c.vx || 0) > 10) {
+    const ph = c.t * 11, sn = Math.sin(ph);
+    j.ff = [16 + sn * 12, -Math.max(0, Math.cos(ph)) * 8]; j.fb = [-16 - sn * 12, -Math.max(0, -Math.cos(ph)) * 8];
+    j.hip = [j.hip[0] + 2, j.hip[1] + Math.abs(sn) * 2];
+  }
+  return skeleton({ j, x: c.x, y: c.y || 0, face: c.face || f.face || 1, rot: 0, wlen: f.wlen, pol: 0 });
+}
 // 离影的雾身：本体的半透明剪影（一眼分得清哪个是本体），脚下一圈雾；只按 R 会去的那个（离对手最近）多一圈光；
 // 最后 1 秒闪；结印时本体和目标雾身之间连一条雾线。只画，不改任何对局状态（不调用会记目标的 foeOf）
 function drawClones() {
@@ -380,12 +395,11 @@ function drawClones() {
       ctx.fill();
       ctx.restore();
 
-      const rec = CLONE_SK[f.idx + ':' + c.id];
-      const echoing = ['attack', 'skill', 'special'].includes(f.state);
-      const ghostAlpha = (isSub ? 0.35 : 0.5) * blink;
-      if (f.sk && echoing) { ctx.save(); ctx.translate(c.x - f.x, cy - f.y); drawBody(f.sk, f, { ghost: ghostAlpha, tint: rgb }); ctx.restore(); }
-      else if (rec) drawBody(rec.sk, f, { ghost: ghostAlpha, tint: rgb });
-      else if (f.sk) { ctx.save(); ctx.translate(c.x - f.x, cy - f.y); drawBody(f.sk, f, { ghost: ghostAlpha, tint: rgb }); ctx.restore(); }
+      // 雾身自己的动作：冲刺（万影归一）、出刀、走路、站着。骨架只是画面，存进 CLONE_SK 给碎掉时的淡出用
+      const ghostAlpha = (isSub ? 0.35 : 0.5) * blink * (c.dashT > 0 ? 0.85 : 1);
+      const sk = cloneSkeleton(f, c);
+      CLONE_SK[f.idx + ':' + c.id] = { sk, dx: 0 };
+      drawBody(sk, f, { ghost: ghostAlpha, tint: rgb });
 
       // 生命值微型印条（若受损）
       if (c.maxHp && c.hp < c.maxHp) {

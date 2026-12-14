@@ -204,11 +204,11 @@ function hitDecoyBox(box, attIdx) {
   return false;
 }
 // ======================= 雾身（离影） =======================
-// 雾身存在主人身上（f.clones = [{ id, x, y, p, t, hp, maxHp, sub }]，t 是已经存在了几秒），回滚存档跟着侠客一起存、一起回；全程不用随机数。
-// 规则的数都在 char.clone（src/data/heroes/13-liying.js）：最多 10 个（含本体留影与子影），存在 life 秒，离本体超过 leash 像素自己散。
-// 雾身拥有高额生命值（默认本体留影 120 HP，子影 60 HP），受到对手攻击扣除自身血量；归零碎裂时产生「碎影自爆」造成反噬并附带短暂削弱。
-// 雾身随本体出招释放内功波动飞刃，虽伤害偏低但直透防御、加剧对手架势耐力流失。
-// 渡影（R）只能瞬移至本体真身所留雾身（!c.sub），并获得 0.25 秒霸体；发动时全场进入 0.5 秒时空凝滞（0.5x 减速）。
+// 雾身存在主人身上（f.clones = [{ id, x, y, p, t, hp, maxHp, vx, face, atkCD, swingT, swingHit, hurtT, dashT, dashTg }]，t 是已经存在了几秒），
+// 回滚存档跟着侠客一起存、一起回；全程不用随机数。规则的数都在 char.clone（src/data/heroes/13-liying.js）。
+// 2026-12 改版（同学投稿）：雾身不放剑气，也不再跟着本体出招；它自己走向最近的对手、走到身前就出刀（低伤害、不削架势、叠影印）。
+// 雾身的 hp 是「还能挨几下」：每挨一下扣 1（同一下攻击 0.2 秒内只算一次），扣完就碎，碎时「碎影余波」叠 2 层影印。
+// 渡影（R）瞬移到雾身那里，获得 0.25 秒霸体并回少量血；万影归一（E）让雾身冲向对手（cloneTick 的 dash 段）。
 const cloneBox = c => [c.x - 22, (c.y || 0) - 100, c.x + 22, (c.y || 0) + 2];
 let swapFreezeTimer = 0;
 function triggerSwapFreeze(f, dur = 0.5) {
@@ -220,54 +220,25 @@ function triggerSwapFreeze(f, dur = 0.5) {
   }
 }
 function plantClone(f, x) {
-  const C = f.ch.clone || { max: 10, life: 15, hp: 120, subHp: 60 };
+  const C = f.ch.clone || { max: 3, life: 12, hits: 3 };
   if (!f.clones) f.clones = [];
-
-  // 若场上已存在雾身：现有雾身同步复制本体出刀并在身后留下一具较弱的子影（sub: true）
-  const existing = f.clones.slice();
-  const baseHp = C.hp || 120;
-  const subHp = C.subHp || 60;
-
-  // 本体留下主真身雾身（sub: false，可以被 R 渡影瞬移）
-  while (f.clones.length >= C.max) cloneGone(f, f.clones[0], false);
+  while (f.clones.length >= (C.max || 3)) cloneGone(f, f.clones[0], false);
   f.cloneN = (f.cloneN || 0) + 1;
-  const mainClone = {
+  const hits = C.hits || 3;
+  const c = {
     id: f.cloneN,
     x: clamp(x, WALL, STAGE_W - WALL),
     y: f.plat >= 0 ? gndY(f) : 0,
     p: f.plat,
     t: 0,
-    hp: baseHp,
-    maxHp: baseHp,
-    sub: false
+    hp: hits,
+    maxHp: hits,
+    sub: false,
+    vx: 0, face: f.face || 1, atkCD: 0.35, swingT: 0, swingHit: false, hurtT: 0, dashT: 0, dashTg: -1
   };
-  f.clones.push(mainClone);
-  if (!RESIM && f.sk) CLONE_SK[f.idx + ':' + mainClone.id] = { sk: JSON.parse(JSON.stringify(f.sk)), dx: mainClone.x - f.x };
-  if (!RESIM) { smoke(mainClone.x, mainClone.y - 40, 6); ring(mainClone.x, mainClone.y - 10, 46, f.look.slash, 0.3); }
-
-  // 现有雾身复制留影：出刀并在各自后方留下一具子影（sub: true，不可渡影，较弱）
-  if (existing.length > 0) {
-    for (const ec of existing) {
-      if (f.clones.length >= C.max) break;
-      // 产生子影攻击剑气
-      spawnCloneWave(f, ec.x, ec.y, f.face, 30);
-      f.cloneN = (f.cloneN || 0) + 1;
-      const subX = clamp(ec.x - f.face * 65, WALL, STAGE_W - WALL);
-      const subClone = {
-        id: f.cloneN,
-        x: subX,
-        y: ec.y || 0,
-        p: ec.p,
-        t: 0,
-        hp: subHp,
-        maxHp: subHp,
-        sub: true
-      };
-      f.clones.push(subClone);
-      if (!RESIM && f.sk) CLONE_SK[f.idx + ':' + subClone.id] = { sk: JSON.parse(JSON.stringify(f.sk)), dx: subClone.x - f.x };
-      if (!RESIM) { smoke(subClone.x, (subClone.y || 0) - 30, 4); ring(subClone.x, (subClone.y || 0) - 10, 32, f.look.slash, 0.25); }
-    }
-  }
+  f.clones.push(c);
+  if (!RESIM && f.sk) CLONE_SK[f.idx + ':' + c.id] = { sk: JSON.parse(JSON.stringify(f.sk)), dx: 0 };   // 画面用：画雾身时会按它的动作刷新
+  if (!RESIM) { smoke(c.x, c.y - 40, 6); ring(c.x, c.y - 10, 46, f.look.slash, 0.3); }
 }
 const SHADOW_MARK_MAX = 25;
 function addShadowMark(att, def, count = 1) {
@@ -365,94 +336,116 @@ function cloneGone(f, c, broken) {
   if (broken) { addP({ type: 'text', text: '破影印', x: c.x, y: (c.y || 0) - 120, life: 0.6, max: 0.6, rgb: f.look.slash }); SFX.poof(); }
 }
 function clearClones(f) { for (const c of (f.clones || []).slice()) cloneGone(f, c, false); }
+// 雾身每帧：先走寿命，再走动作。冲刺中（万影归一）的雾身直线扑向目标，扑中或时间到就散；
+// 平时的雾身找最近的对手：离得远就走过去（只在自己站的那一层走，不会跳），走到 reach 以内就停下出刀。
+function cloneTarget(f, c) {
+  let best = null, bd = Infinity;
+  for (const e of foesOf(f)) {
+    if (!e || e.hidden || e.hp <= 0) continue;
+    const d = Math.abs(e.x - c.x) + Math.abs(e.y - (c.y || 0)) * 0.6;
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+function cloneWalkTo(c, nx) {
+  const P = c.p >= 0 && (mapPlats() || [])[c.p];
+  if (P) {
+    c.x = clamp(nx, P.x - P.w / 2 + 8, P.x + P.w / 2 - 8);
+    c.y = platformY(P, c.x);
+  } else {
+    c.x = clamp(nx, WALL, STAGE_W - WALL);
+  }
+}
+const CLONE_SWING = 0.34, CLONE_SWING_HIT = 0.16;   // 一刀 0.34 秒，出刀 0.16 秒时判定
 function cloneTick(f) {
   if (f.swapFreezeT > 0) f.swapFreezeT = Math.max(0, f.swapFreezeT - STEP);
   if (!f.clones || !f.clones.length) return;
-  const C = f.ch.clone || { life: 0, leash: 0 };
+  const C = f.ch.clone || { life: 12, leash: 0 };
+  const fight = M.phase === 'fight';
   for (const c of f.clones.slice()) {
     c.t += STEP;
-    if (!['attack', 'skill', 'special'].includes(f.state)) c.echoHitKey = '';
-    if (c.t >= C.life || (C.leash > 0 && Math.abs(c.x - f.x) > C.leash) || f.hp <= 0) cloneGone(f, c, false);
-  }
-}
-// 生成雾身影刃波动：极低伤害、零架势削减，每次命中为该对手独立叠加 1 层影印
-function spawnCloneWave(f, srcX, srcY, dir, dmg = 4) {
-  const waveDmg = Math.max(2, Math.round(dmg * ((f.ch.bal && f.ch.bal.normal) || 1)));
-  spawnProj(f, {
-    kind: 'wind',
-    x: srcX + dir * 28,
-    y: (srcY || 0) - 55,
-    vx: dir * 980,
-    vy: 0,
-    w: 58,
-    h: 52,
-    life: 0.55,
-    dmg: waveDmg,
-    kb: [70, 0],
-    stun: 0.14,
-    hs: 0.03,
-    cloneEcho: true,
-    isWave: true,
-    noGuardDrain: true,
-    shadowMark: 1,
-    guardBreakMul: 0,
-    unbreakable: true
-  });
-}
-// 离影出招时，雾身在各自位置重放判定并释放影刃波动：极低伤害、不削减架势，但每次命中均叠加影印
-function echoCloneAttack(f, hb, m, phase = '') {
-  if (!f.clones || !f.clones.length || f.ch.passive !== 'mist' || !hb || !m || m.cloneEcho) return;
-  const key = [f.state, f.moveName || '', f.skill || '', f.skPh || 0, f.spN || 0, f.spinN || 0, f.mChain || 0, phase, m.name || ''].join(':');
-  const targets = foesOf(f);
-  const C = f.ch.clone || {};
-  const baseDmg = C.waveDmg || 4;
-
-  for (const c of f.clones) {
-    if (c.echoHitKey === key) continue;
-    c.echoHitKey = key;
-
-    // 释放影刃气波（极低伤害、零架势削减、叠影印）
-    const waveDir = Math.sign(f.face) || 1;
-    const waveDmg = c.sub ? Math.max(2, Math.round(baseDmg * 0.75)) : baseDmg;
-    spawnCloneWave(f, c.x, c.y, waveDir, waveDmg);
-
-    const dx = c.x - f.x, dy = (c.y || 0) - f.y;
-    const cb = [hb[0] + dx, hb[1] + dy, hb[2] + dx, hb[3] + dy];
-    for (const target of targets) {
-      if (!target || target.hp <= 0 || target.invul > 0) continue;
-      const hu = hurtbox(target);
-      if (!overlap(cb, hu)) continue;
-      // 雾身同步斩击：极低伤害、不削减架势、附加 1 层影印
-      const mirrorDmg = Math.max(2, Math.round((m.dmg || 0) * (c.sub ? 0.12 : 0.18)));
-      const mirror = {
-        ...m,
-        dmg: mirrorDmg,
-        cloneEcho: true,
-        noGuardDrain: true,
-        shadowMark: 1,
-        guardBreakMul: 0,
-        guardDamage: 0,
-        blockGuardDamage: 0,
-        srcX: c.x,
-        dir: Math.sign(target.x - c.x) || f.face
-      };
-      applyHit(f, target, mirror, [(Math.max(cb[0], hu[0]) + Math.min(cb[2], hu[2])) / 2, (Math.max(cb[1], hu[1]) + Math.min(cb[3], hu[3])) / 2]);
-      break;
+    c.hurtT = Math.max(0, (c.hurtT || 0) - STEP);
+    if (c.dashT > 0) { cloneDash(f, c, C); continue; }
+    if (c.t >= C.life || (C.leash > 0 && Math.abs(c.x - f.x) > C.leash) || f.hp <= 0) { cloneGone(f, c, false); continue; }
+    if (!fight) { c.vx = 0; c.swingT = 0; continue; }
+    c.atkCD = Math.max(0, (c.atkCD || 0) - STEP);
+    const tg = cloneTarget(f, c);
+    if (c.swingT > 0) {
+      c.vx = 0;
+      const before = c.swingT;
+      c.swingT = Math.max(0, c.swingT - STEP);
+      if (!c.swingHit && before > CLONE_SWING - CLONE_SWING_HIT && c.swingT <= CLONE_SWING - CLONE_SWING_HIT) { c.swingHit = true; cloneStrike(f, c, C); }
+      continue;
+    }
+    if (!tg) { c.vx = 0; continue; }
+    const dx = tg.x - c.x;
+    if (Math.abs(dx) > 4) c.face = dx > 0 ? 1 : -1;
+    const reach = C.reach || 92;
+    if (Math.abs(dx) > reach * 0.8) {
+      c.vx = c.face * (C.walk || 260) * (f.slowT > 0 ? 0.6 : 1);
+      cloneWalkTo(c, c.x + c.vx * STEP);
+    } else {
+      c.vx = 0;
+      if (c.atkCD <= 0 && Math.abs(tg.y - (c.y || 0)) < 150) {
+        c.swingT = CLONE_SWING; c.swingHit = false; c.atkCD = C.atkCD || 1.1;
+        if (!RESIM) SFX.swing();
+      }
     }
   }
 }
-// 攻击框碰到对手的雾身：雾身承受伤害，高血量被打散后引爆；攻击本身不受影响
-function hitClones(box, attIdx, attackDmg = 35) {
+// 雾身的一刀：低伤害、不削架势，命中叠影印。只打一个人
+function cloneStrike(f, c, C) {
+  const reach = C.reach || 92, cy = c.y || 0;
+  const box = c.face > 0 ? [c.x - 10, cy - 115, c.x + reach + 14, cy] : [c.x - reach - 14, cy - 115, c.x + 10, cy];
+  if (!RESIM) addP({ type: 'slash', x: c.x + c.face * 42, y: cy - 62, ang: c.face > 0 ? -0.35 : Math.PI + 0.35, len: 130, life: 0.2, max: 0.2, rgb: f.look.slash });
+  for (const e of foesOf(f)) {
+    if (!e || e.hidden || e.hp <= 0 || invulVs(e, f)) continue;
+    const hu = hurtbox(e);
+    if (!overlap(box, hu)) continue;
+    const dmg = Math.max(2, Math.round((C.atkDmg || 10) * ((f.ch.bal && f.ch.bal.normal) || 1)));
+    applyHit(f, e, { dmg, kb: [140, -40], stun: 0.22, hs: 0.04, cloneEcho: true, noGuardDrain: true, guardBreakMul: 0, guardDamage: 0, blockGuardDamage: 0,
+      shadowMark: C.atkMark || 2, noScale: true, srcX: c.x, dir: c.face }, [(Math.max(box[0], hu[0]) + Math.min(box[2], hu[2])) / 2, (Math.max(box[1], hu[1]) + Math.min(box[3], hu[3])) / 2]);
+    return true;
+  }
+  return false;
+}
+// 万影归一：雾身化作一道影子扑向目标，扑中就打一下（叠 dashMark 层影印）并散掉；扑空 dashT 用完也散掉
+const CLONE_DASH_SPD = 2300;
+function cloneDash(f, c, C) {
+  c.dashT = Math.max(0, c.dashT - STEP);
+  const tg = fighterByIdx(c.dashTg);
+  if (!tg || tg.hidden || tg.hp <= 0) { cloneGone(f, c, false); return; }
+  const tx = tg.x, ty = tg.y - 55, cy = (c.y || 0) - 55;
+  const dx = tx - c.x, dy = ty - cy, d = Math.hypot(dx, dy) || 1;
+  const stepD = Math.min(d, CLONE_DASH_SPD * STEP);
+  c.x += dx / d * stepD; c.y = (c.y || 0) + dy / d * stepD; c.p = -1;
+  if (Math.abs(dx) > 2) c.face = dx > 0 ? 1 : -1;
+  c.vx = c.face * CLONE_DASH_SPD;
+  if (!RESIM && Math.floor(c.dashT / 0.03) !== Math.floor((c.dashT + STEP) / 0.03)) addP({ type: 'smoke', x: c.x, y: (c.y || 0) - 50, vx: -c.face * 60, vy: 0, drag: 4, life: 0.3, max: 0.3, r: 12 });
+  if (overlap(cloneBox(c), hurtbox(tg))) {
+    if (!invulVs(tg, f)) {
+      const dmg = Math.max(2, Math.round((C.dashDmg || 8) * ((f.ch.bal && f.ch.bal.ult) || 1)));
+      applyHit(f, tg, { dmg, kb: [120, -60], stun: 0.28, hs: 0.05, ult: true, cloneEcho: true, noGuardDrain: true, guardBreakMul: 0, guardDamage: 0, blockGuardDamage: 0,
+        shadowMark: C.dashMark || 3, noScale: true, srcX: c.x, dir: c.face }, [tg.x, tg.y - 60]);
+    }
+    if (!RESIM) ring(tg.x, tg.y - 58, 60, f.look.slash, 0.25);
+    cloneGone(f, c, false);
+    return;
+  }
+  if (c.dashT <= 0) cloneGone(f, c, false);
+}
+// 攻击框碰到对手的雾身：雾身挨一下（0.2 秒内同一个雾身只算一下），挨满 hits 下就碎；攻击本身不受影响
+function hitClones(box, attIdx) {
   const att = fighterByIdx(attIdx);
   for (const o of foesOf(att)) {
     if (!o.clones || !o.clones.length) continue;
     for (const c of o.clones.slice()) {
-      if (!overlap(box, cloneBox(c))) continue;
-      const dmg = Math.max(25, attackDmg || 35);
-      c.hp = (c.hp !== undefined ? c.hp : 120) - dmg;
+      if (c.dashT > 0 || c.hurtT > 0 || !overlap(box, cloneBox(c))) continue;
+      c.hurtT = 0.2;
+      c.hp = (c.hp !== undefined ? c.hp : 3) - 1;
       if (!RESIM) {
         ring(c.x, (c.y || 0) - 50, 42, att.look.slash, 0.2);
-        addP({ type: 'text', text: `-${dmg}`, x: c.x, y: (c.y || 0) - 95, life: 0.5, max: 0.5, rgb: '230,245,255' });
+        if (c.hp > 0) addP({ type: 'text', text: `${c.hp}/${c.maxHp || 3}`, x: c.x, y: (c.y || 0) - 112, life: 0.5, max: 0.5, rgb: '230,245,255' });
       }
       if (c.hp <= 0) {
         cloneGone(o, c, true);

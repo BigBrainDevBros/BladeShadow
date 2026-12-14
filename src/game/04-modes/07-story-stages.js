@@ -41,6 +41,7 @@ const CHAPTERS = [
   { hero: 'xuanji', name: '玄机台', pool: ['blade', 'archer', 'owl', 'binder', 'caster'], boss: 'xuanji', lv: 'impossible' },
   { hero: 'qingluan', name: '翠羽谷', pool: ['blade', 'archer', 'owl', 'binder', 'caster'], boss: 'qingluan', lv: 'impossible' },
   { hero: 'xuanwu', name: '玄武城', pool: ['blade', 'archer', 'owl', 'binder', 'caster'], boss: 'xuanwu', lv: 'impossible' },
+  { hero: 'yalie', name: '噬牙岭', pool: ['blade', 'archer', 'owl', 'binder', 'caster'], boss: 'yalie', lv: 'impossible' },
 ];
 const stageId = (c, l) => `${c + 1}.${l + 1}`;   // c 第几章、l 第几关，都从 0 开始
 // 一关的内容：妖物关每一波出哪些妖物是固定的（每次打都一样），并附上该侠客的专属剧情

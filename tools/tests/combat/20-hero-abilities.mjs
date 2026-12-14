@@ -246,7 +246,53 @@ export default [
     })()`
   },
   {
-    name: 'Qianji (千机): tether loop, attack redirection, breakout lash, and three-pass ultimate cap/reset',
+    name: 'Li Ying (离影): doubles fire no waves, walk in and cut on their own, break after 3 hits; Mist Crossing heals; Myriad Mists rushes the doubles in',
+    fn: `(() => {
+      const fail = error => { toMenu(); return { pass: false, error }; };
+      startMatch('train', 'stand', [CHAR_IDX.liying, CHAR_IDX.tieshan]);
+      showScreen(null); paused = false; M.phase = 'fight';
+      for (const f of [A, B]) { toNeutral(f); f.y = 0; f.plat = -1; f.vx = f.vy = 0; f.invul = 0; f.hp = f.maxHp; }
+      const C = A.ch.clone;
+      A.x = 500; B.x = 1100; A.face = 1; B.face = -1; projs.length = 0; A.clones = [];
+      // 1. 留影：留下雾身，不放任何飞行道具
+      A.skillCD = 0; startSkill(A, B, 1);
+      for (let i = 0; i < 60; i++) step();
+      if (A.clones.length !== 1) return fail('Mist Mark should leave exactly one double, got ' + A.clones.length);
+      if (projs.some(p => p.owner === A.idx)) return fail('doubles should not fire sword waves');
+      // 2. 雾身自己走向对手并出刀叠影印
+      const c = A.clones[0], x0 = c.x;
+      let walked = false;
+      for (let i = 0; i < 480 && !(B.shadowMarks > 0); i++) { step(); B.hp = B.maxHp; if (c.x > x0 + 50) walked = true; }
+      if (!walked) return fail('the double did not walk toward the enemy');
+      if (!(B.shadowMarks >= (C.atkMark || 2))) return fail('the double did not cut the enemy: marks=' + B.shadowMarks);
+      // 3. 挨 3 下就碎（同一下攻击只算一次）
+      const hits = C.hits || 3;
+      for (let k = 0; k < hits - 1; k++) { c.hurtT = 0; hitClones(cloneBox(c), B.idx); hitClones(cloneBox(c), B.idx); }
+      if (!A.clones.includes(c) || c.hp !== 1) return fail('a double should survive ' + (hits - 1) + ' hits with 1 left, hp=' + c.hp);
+      c.hurtT = 0; hitClones(cloneBox(c), B.idx);
+      if (A.clones.includes(c)) return fail('the double should break on hit ' + hits);
+      // 4. 渡影回血
+      A.clones = []; plantClone(A, 300); toNeutral(A); A.hp = A.maxHp - 200;
+      const hpBefore = A.hp;
+      A.state = 'skill'; A.skill = 'mistswap'; A.skPh = 0; A.t = C.swapSeal; A.swapId = A.clones[0].id;
+      updateFighter(A, B);
+      const healed = A.hp - hpBefore;
+      if (!(healed > 0 && healed <= Math.round(C.swapHeal * HERO_HP_SCALE))) return fail('Mist Crossing should heal a little: ' + healed);
+      // 5. 万影归一：雾身冲向对手并命中，不放影刃
+      toNeutral(A); A.x = 400; B.x = 900; B.hp = B.maxHp; B.shadowMarks = 0; A.clones = []; projs.length = 0;
+      plantClone(A, 420); plantClone(A, 460);
+      A.meter = 100; startSpecial(A);
+      let rushed = false;
+      for (let i = 0; i < 240 && A.state === 'special'; i++) { step(); if (A.clones.some(k => k.dashT > 0)) rushed = true; }
+      if (!rushed) return fail('Myriad Mists should send the doubles rushing in');
+      if (projs.some(p => p.owner === A.idx && p.cloneEcho)) return fail('Myriad Mists should not fire shadow blades');
+      if (A.clones.length) return fail('rushing doubles should fade after the ultimate');
+      if (!(B.hp < B.maxHp)) return fail('Myriad Mists did no damage');
+      toMenu(); return { pass: true, error: null };
+    })()`
+  },
+  {
+    name: 'Qianji (千机): tether loop, attack redirection, breakout lash, and triple-speed ultimate',
     fn: `(() => {
       startMatch('train', 'stand', [CHAR_IDX.qianji, 0]);
       showScreen(null); paused = false; M.phase = 'fight';
@@ -275,19 +321,20 @@ export default [
       for (let i = 0; i < 65; i++) step();
       if (ball.yoyoPhase !== 'loop' && ball.yoyoPhase !== 'lash') return { pass: false, error: 'R did not resume the Q loop' };
 
-      toNeutral(A); A.hp = A.maxHp; B.hp = B.maxHp; A.meter = 100; A.skillCD = 9;
+      toNeutral(A); A.hp = A.maxHp; B.hp = B.maxHp; A.meter = 100;
       ball.x = STAGE_W / 2; ball.y = B.y - 58; ball.yoyoDir = 1; ball.yoyoPhase = 'loop';
       startSpecial(A);
-      let maxPasses = 0;
-      for (let i = 0; i < 600 && A.state === 'special'; i++) { step(); maxPasses = Math.max(maxPasses, ball.yoyoPasses || 0); }
-      const ultDamage = B.maxHp - B.hp;
-      if (maxPasses < 3 || A.state === 'special' || ultDamage > 120 || A.skillCD > 0 || projs.some(p => p.kind === 'ironball' && p.owner === A.idx && !p.dead)) {
-        return { pass: false, error: 'E did not complete three passes, cap damage, return the ball and reset Q: passes=' + maxPasses + ', damage=' + ultDamage + ', state=' + A.state + ', skillCD=' + A.skillCD };
+      let ultDamage = 0, boosted = false;
+      for (let i = 0; i < 240; i++) { const hp0 = B.hp; step(); if (B.hp < hp0) ultDamage += hp0 - B.hp; B.hp = B.maxHp; if (ball.ultBoostT > 0) boosted = true; }
+      if (!boosted || A.state === 'special' || ultDamage > 121 || ball.dead || ball.ultBoostT > 0) {
+        return { pass: false, error: 'E did not boost the ball for one second, cap damage, and keep the ball out: damage=' + ultDamage + ', state=' + A.state + ', dead=' + ball.dead };
       }
 
-      A.meter = 100; A.skillCD = 5; startSpecial(A);
-      for (let i = 0; i < 600 && A.state === 'special'; i++) step();
-      if (A.state === 'special' || A.skillCD > 0 || projs.some(p => p.kind === 'ironball' && p.owner === A.idx && !p.dead)) return { pass: false, error: 'E could not summon, pass, and return a missing ball' };
+      for (const p of projs) if (p.kind === 'ironball' && p.owner === A.idx) p.dead = true;
+      toNeutral(A); A.meter = 100; startSpecial(A);
+      for (let i = 0; i < 120; i++) step();
+      const summoned = projs.find(p => p.kind === 'ironball' && p.owner === A.idx && !p.dead);
+      if (!summoned || A.state === 'special') return { pass: false, error: 'E could not summon a missing ball: ' + !!summoned + ' ' + A.state + ' ' + A.sp + ' ' + A.meter };
       toMenu(); return { pass: true, error: null };
     })()`
   },

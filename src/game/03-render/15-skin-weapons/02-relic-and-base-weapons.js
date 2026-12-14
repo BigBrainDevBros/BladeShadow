@@ -224,6 +224,16 @@ SKIN_WEAP.relic_cinnabar = W => {
     if (live) { ctx.globalCompositeOperation = 'lighter'; W.glow(hd, 12, '232,68,58', 0.42); }
   }
 };
+SKIN_WEAP.relic_bonecarve = W => {   // 牙猎 · 骨雕：牙骨镂雕的锯刃，一排骨齿，刃身刻满细纹，齿尖泛血光
+  const { P, g, t, hl, bar, poly, live, T } = W;
+  bar(hl, g, 5, '#3a2418');
+  poly([P(0, -4), P(0.92, -2.4), t, P(0.92, 3), P(0, 5)], W.lg(g, t, [[0, '#d8c8a8'], [0.6, '#f2e8d2'], [1, '#fffaf0']]));
+  for (let i = 0; i < 7; i++) { const a = (i + 0.15) / 7.4, b = (i + 0.6) / 7.4, c = (i + 1) / 7.4; poly([P(a, 4.6), P(b, 11), P(c, 4.6)], '#efe2c6'); }
+  if (!live) return;
+  ctx.strokeStyle = 'rgba(120,70,50,0.7)'; ctx.lineWidth = 1;
+  for (let i = 1; i < 6; i++) line(P(i / 7, -2.5), P(i / 7 + 0.05, 3));
+  ctx.globalCompositeOperation = 'lighter'; W.glow(P(0.6, 9), 10 + Math.sin(T * 8) * 2, '255,80,100', 0.4);
+};
 // ---------- 新侠客的原装兵器 ----------
 SKIN_WEAP.firerake = ({ At, g, t, bar, poly, L }) => {
   const crown = At(t, -18);

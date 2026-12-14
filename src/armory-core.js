@@ -40,7 +40,7 @@
   C.DROP_P = 0.15, C.DROP_CAP = 4, C.SUPPLY_GAMES = 5;
   C.MATCH_MIN_MS = 20000, C.MATCH_MAX_MS = 45 * 60000, C.MATCH_GAP_MS = 15000, C.MATCH_DAY_CAP = 60;
   C.KO_MAX = 12;                               // 一局最多记 12 斩（三人车轮战也够了）
-  C.HERO_IDS = ['qingfeng', 'feiying', 'tieshan', 'lingshuang', 'liuyun', 'leiming', 'moyu', 'yuehua', 'yanling', 'yuxiao', 'zuixian', 'gouchen', 'lingque', 'liying', 'cixian', 'qianji', 'chixiao', 'xuanji', 'qingluan', 'xuanwu'];
+  C.HERO_IDS = ['qingfeng', 'feiying', 'tieshan', 'lingshuang', 'liuyun', 'leiming', 'moyu', 'yuehua', 'yanling', 'yuxiao', 'zuixian', 'gouchen', 'lingque', 'liying', 'cixian', 'qianji', 'chixiao', 'xuanji', 'qingluan', 'xuanwu', 'yalie'];
   C.MODES = ['cpu', 'net', '2v2', 'tower', 'chaos', 'tag3', 'mayhem', 'melee', 'ctf', 'gauntlet'];
   C.LEVELS = ['easy', 'normal', 'hard', 'impossible', 'god'];
   C.BADGE_CATS = { all: '全部', offense: '进攻', defense: '防御', mobility: '身法', mastery: '绝技', team: '团队' };
@@ -298,10 +298,10 @@
       mil: ['qf_jx1', 'ls_jx1', 'yl_jx1', 'yx_jx1'], res: ['ch_jx2', 'xj_jx2', 'lq_jx2'], cla: ['qf_jx3', 'ls_jx3', 'zx_jx3'], cov: ['qf_jx4', 'xj_jx4'], gold: [] },
     c13: { name: '幽冥玄煞', price: 360, emblem: '冥', col: '185,95,255', themed: true, odds: { mil: 0.46, res: 0.31, cla: 0.16, cov: 0.07, gold: 0 },
       mil: ['fy_ym1', 'xw_ym1', 'li_ym1', 'gc_ym1'], res: ['xw_ym2', 'fy_ym2', 'qj_ym2'], cla: ['ql_ym3', 'li_ym3', 'ts_ym3'], cov: ['li_ym4', 'fy_ym4'], gold: [] },
-    // 典藏至臻：天工传世 · 器灵纪（全 20 位侠客各 1 款，仅存斩数版，解锁专属攻守双境）
+    // 典藏至臻：天工传世 · 器灵纪（全 21 位侠客各 1 款，仅存斩数版，解锁专属攻守双境）
     c14: { name: '天工传世', price: 12000, emblem: '器', col: '218,175,92', prem: true, heirloom: true, stOnly: true, ok: 'heir.', lim: 'heirWeek', cnt: 'hw', odds: { mil: 0, res: 0, cla: 0, cov: 0, gold: 1 },
       mil: [], res: [], cla: [], cov: [],
-      gold: ['qf_porcelain', 'fy_puppet', 'ts_taotie', 'ls_celadon', 'ly_embroidery', 'lm_cloisonne', 'my_woodblock', 'yh_liuli', 'yl_kingfisher', 'yx_guqin', 'zx_sancai', 'gc_kintsugi', 'lq_papercut', 'li_screen', 'cx_compass', 'qj_marionette', 'ch_ironfire', 'xj_armillary', 'ql_dunhuang', 'xw_cinnabar'] },
+      gold: ['qf_porcelain', 'fy_puppet', 'ts_taotie', 'ls_celadon', 'ly_embroidery', 'lm_cloisonne', 'my_woodblock', 'yh_liuli', 'yl_kingfisher', 'yx_guqin', 'zx_sancai', 'gc_kintsugi', 'lq_papercut', 'li_screen', 'cx_compass', 'qj_marionette', 'ch_ironfire', 'xj_armillary', 'ql_dunhuang', 'xw_cinnabar', 'ya_bonecarve'] },
   };
   C.CASES = Object.keys(C.COLS);
   C.REG = C.CASES.filter(c => !C.COLS[c].prem);   // 普通武器箱与主题套装箱
@@ -430,7 +430,7 @@
   C.isHeirloom = k => C.isItem(k) && !!C.COLS[C.ITEM[k].col].heirloom;
   C.isStOnly = k => C.isItem(k) && !!C.COLS[C.ITEM[k].col].stOnly;
   C.ofTierReg = t => C.ofTier(t).filter(k => !C.isPrem(k));   // 普通武器箱里的：星章兑换只从这些里出，神兵、星座与传世武器箱不在此列
-  const PREFIX = { qf: 'qingfeng', fy: 'feiying', ts: 'tieshan', ls: 'lingshuang', ly: 'liuyun', lm: 'leiming', my: 'moyu', yh: 'yuehua', yl: 'yanling', yx: 'yuxiao', zx: 'zuixian', gc: 'gouchen', lq: 'lingque', li: 'liying', cx: 'cixian', qj: 'qianji', ch: 'chixiao', xj: 'xuanji', ql: 'qingluan', xw: 'xuanwu' };
+  const PREFIX = { qf: 'qingfeng', fy: 'feiying', ts: 'tieshan', ls: 'lingshuang', ly: 'liuyun', lm: 'leiming', my: 'moyu', yh: 'yuehua', yl: 'yanling', yx: 'yuxiao', zx: 'zuixian', gc: 'gouchen', lq: 'lingque', li: 'liying', cx: 'cixian', qj: 'qianji', ch: 'chixiao', xj: 'xuanji', ql: 'qingluan', xw: 'xuanwu', ya: 'yalie' };
   C.charOf = k => own(PREFIX, String(k).split('_')[0]) || '';
   // 退场侠客的饰品：精简到 20 位侠客时退场的 16 位里，只有幽篁（yu_）和破浪（pl_）在武库里有饰品，一共 14 款。
   // 每款换成同一个武器箱、同一档品质、同一个位置上接替它的那一款。存档、挂单、记录里读到旧编号一律换成新编号，斩数照旧。
@@ -677,6 +677,11 @@
       deco: { head: 'taotiehelm', hideBaseHead: true, helmC: '#8e1c1a', crest: '#f0c458', gem: '#ff5242', robe: 'heavy', robeC: '#641210', breastplate: '#9e221e', shoulder: '#f0c458', cape: '#4a0c0a', back: 'crystals', trail: 'gold', aura: 'gold', weapStyle: 'relic_cinnabar', relicMat: 'cinnabar', relicGlyph: '漆', transform: 'heirloom' },
       fx: { th: 'ink', c: '232,68,58', c2: '242,196,88', relicMat: 'cinnabar' },
       scene: { sky: ['#160606', '#3e0e0c', '#821c18', '#2a0808'], orb: 'bloodmoon', orbC: '255,140,104', mist: '228,108,92', mtn: ['#42100e', '#240808'], bam: ['#160606', '#0c0303'], wx: 'gold', wxC: '245,200,96', hit: 'hexagon', hitC: '232,68,58', stars: 0.35, rays: true } },
+    ya_bonecarve: { char: 'yalie', name: '镂骨噬月', relic: { craft: '牙骨雕刻', material: 'bonecarve', title: '千齿镂骨 · 噬月', sfx: 'bonecarve', glyph: '骨', stanceAtk: '千齿裂空', stanceDef: '骨甲噬月' },
+      look: { body: '#efe4cc', shade: '#a89474', scarf: '#b01e34', slash: '255,96,116', blade: '#fffaf0', metal: '#efe2c6', haft: '#3a2418', outline: '#3a1018', outlineA: 1 },
+      deco: { robe: 'dark', robeC: '#2a1418', breastplate: '#6a1a24', shoulder: '#efe2c6', cape: '#1e0c10', back: 'crystals', trail: 'spark', aura: 'smoke', weapStyle: 'relic_bonecarve', relicMat: 'bonecarve', relicGlyph: '骨', transform: 'heirloom' },
+      fx: { th: 'ink', c: '255,96,116', c2: '240,228,200', relicMat: 'bonecarve' },
+      scene: { sky: ['#120608', '#2e0e14', '#6a1a26', '#22080c'], orb: 'bloodmoon', orbC: '255,120,130', mist: '220,100,110', mtn: ['#3a1016', '#20080c'], bam: ['#14060a', '#0a0305'], wx: 'spark', wxC: '255,150,150', hit: 'sunburst', hitC: '255,96,116', stars: 0.4, rays: true } },
   };
   for (const [k, def] of Object.entries(HEIRLOOM_DEFS)) {
     C.FULL[k] = { ...def, heirloom: true, stOnly: true };
@@ -1321,7 +1326,7 @@
     qingfeng: 'swordsman', lingshuang: 'swordsman', yuehua: 'swordsman',
     feiying: 'assassin', lingque: 'assassin', liying: 'assassin',
     tieshan: 'tank', gouchen: 'tank', xuanwu: 'tank',
-    leiming: 'fighter', zuixian: 'fighter', chixiao: 'fighter', yanling: 'fighter',
+    leiming: 'fighter', zuixian: 'fighter', chixiao: 'fighter', yanling: 'fighter', yalie: 'fighter',
     liuyun: 'support', yuxiao: 'support', qingluan: 'support',
     moyu: 'controller', cixian: 'controller', qianji: 'controller', xuanji: 'controller',
   };
