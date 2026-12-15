@@ -6,6 +6,10 @@ All notable changes, features, and architectural capabilities of this project ar
 
 ## [Unreleased]
 
+---
+
+## [1.6.0] - 2026-12-15
+
 ### Added
 
 - Added the 21st hero, 牙猎 Ya Lie (`src/data/heroes/20-yalie.js`, `src/game/02-combat/03-skills/yalie.js`, `src/game/02-combat/04-ults/yalie.js`): 750 base health, lifesteal on basic attacks, 飞齿 Flying Fangs (three fangs that heal for their damage), 电锯横扫 Thunder Saw Sweep (unblockable, then 25 health drained over 3 seconds) and 深渊巨口 Abyssal Maw (heavy unblockable bite that heals). He has AI, a forest chapter, story, heirloom skin 镂骨噬月, stance, Five Arts moves, team roles, a cross-hero synergy and English copy. Suggested by a player. 新增第 21 位侠客牙猎（同学投稿）。Needs a Worker redeploy (the armory hero list changed).
@@ -43,6 +47,11 @@ All notable changes, features, and architectural capabilities of this project ar
 
 ### Fixed
 
+- The Five Arts skill strip under the health bars now uses 12px text in wider pills, and every Signature Art description in the codex has English text. 五诀技能条字号提到 12px，图鉴里秘传绝式说明补齐英文。
+- Fixed online desyncs in rooms with computer fighters (2v2, melee, capture the flag, raid). A move that was changed when it started (Signature Arts, Chain Break, badge bonuses) was saved for rollback by name only, so after a rollback it came back unchanged and the two players computed different damage. The changed copy is now part of the rollback snapshot (`src/game/01-engine/20-rollback.js`). 联机里有电脑时两边算得不一样：被五诀改过的招式回滚后变回原样，已修。
+- 凌雀 Ling Que on Grandmaster and Heaven difficulty uses its ultimate again to re-mark a target launched by a detonation. The Five Arts AI was spending its meter first, and no computer fighter now starts a Signature Art on a launched opponent, leaving the follow-up to each hero's own combo route (`src/ai/06-five-arts-ai.js`). 高难度凌雀引爆后会再用大招续印记。
+- With 21 heroes the draft grid used three rows (10, 10, 1) and squeezed the hero details panel until its text was cut off at 1920×1080. The grid now uses 11 columns on desktop and 7 at 1080 px and below (`src/styles/81-page-bp-and-hud-customizer.css`, `src/styles/82-studio-display-responsive.css`). 选人界面 21 位侠客两行排完，下面的介绍不再被裁。
+- Updated the layout baseline for the story page, which grew by one chapter with 噬牙岭, and gave the drunk-meter anti-cheat case enough health to stay in one round now that the computer opponent uses the Five Arts.
 - A chain break whose link only fires a projectile (玉箫's sound wave) no longer leaves the hero in an attack with no move, which crashed the next frame. 修复破势连携后角色卡在空招式里报错。
 - Quick 16v16 no longer puts the same hero twice on one team when the roster size shares a factor with the pick stride. 16v16 快速开局同队不再重复侠客。
 - The Worker now counts match starts for Ink Ball, Altar, Party, Bastion, Grand Melee, Capture The Flag, Quad Clash, Gauntlet and the tournament in the anonymous play statistics; before, those events were dropped. The admin home's "top modes in 7 days" query used the wrong column and date format and was always empty. 新模式的匿名开局统计不再被服务器丢掉，后台首页「近 7 天热门模式」不再一直为空。Needs a Worker redeploy.
