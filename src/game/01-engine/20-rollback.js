@@ -43,6 +43,9 @@ function capF(f) {
   const o = {};
   for (const k in f) { if (F_SKIP.has(k)) continue; const v = f[k]; if (typeof v === 'function') continue; o[k] = v && typeof v === 'object' ? jclone(v) : v; }
   o.hasMove = !!f.move;
+  // 有的招在出手时被改过（秘传绝式、破势连携、徽章加成会拷一份招式再改伤害、前冲）：这时 f.move 不再是招式表里那一份，
+  // 只存招式名回滚后会变回原版，两边算出的伤害就不一样了，所以把改过的这一份也存下来
+  if (f.move && (!f.moveName || !f.moves || f.move !== f.moves[f.moveName])) o.moveObj = jclone(f.move);
   o.tgt = f.target ? f.target.idx : -1;   // 2v2 锁定的目标会影响打谁，也得存（存成序号）
   o.fv = f.flurryVictim ? f.flurryVictim.idx : -1;
   if (f._ryPhys && typeof RYPhysics !== 'undefined' && RYPhysics.snapshotFighter) o._rySnap = RYPhysics.snapshotFighter(f);
@@ -51,8 +54,8 @@ function capF(f) {
 function resF(f, o) {
   if (o.chIdx !== undefined && o.chIdx !== f.chIdx) f.setChar(o.chIdx);   // 回滚跨过了换人：先换回当时的角色
   for (const k in f) if (!F_SKIP.has(k) && !(k in o)) delete f[k];
-  for (const k in o) { if (k === 'hasMove' || k === 'tgt' || k === 'fv' || k === '_rySnap') continue; const v = o[k]; f[k] = v && typeof v === 'object' ? jclone(v) : v; }
-  f.move = o.hasMove && f.moveName ? f.moves[f.moveName] : null;
+  for (const k in o) { if (k === 'hasMove' || k === 'moveObj' || k === 'tgt' || k === 'fv' || k === '_rySnap') continue; const v = o[k]; f[k] = v && typeof v === 'object' ? jclone(v) : v; }
+  f.move = o.moveObj ? jclone(o.moveObj) : (o.hasMove && f.moveName ? f.moves[f.moveName] : null);
   f.target = o.tgt >= 0 ? fighterByIdx(o.tgt) : null;
   f.flurryVictim = o.fv >= 0 ? fighterByIdx(o.fv) : null;
   if (o._rySnap && typeof RYPhysics !== 'undefined' && RYPhysics.restoreFighter) RYPhysics.restoreFighter(f, o._rySnap);
