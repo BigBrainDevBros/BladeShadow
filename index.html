@@ -3773,7 +3773,7 @@ max-height: none;
 overflow-y: visible;
 padding-right: 0;
 scrollbar-width: thin;
---bp-cols: 10;
+--bp-cols: 11;
 }
 .bpw.has-map {
 grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
@@ -4113,7 +4113,7 @@ grid-template-columns: repeat(10, minmax(0, 1fr));
 max-height: none;
 }
 .bpgrid {
---bp-cols: 10;
+--bp-cols: 11;
 max-height: none;
 }
 }
@@ -4154,7 +4154,7 @@ grid-template-columns: repeat(6, minmax(0, 1fr));
 gap: 14px;
 }
 .bpgrid {
---bp-cols: 10;
+--bp-cols: 11;
 max-height: none;
 }
 }
@@ -4163,7 +4163,7 @@ max-height: none;
 grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .bpgrid {
---bp-cols: 5;
+--bp-cols: 7;
 }
 }
 @media (max-width: 720px) {
@@ -11239,6 +11239,7 @@ const L = this.L || {};
 const sk = L.skill || 0.3;
 const rd = L.read || 0;
 const meter = me.meter || 0;
+if (me.ch && me.ch.id === 'lingque' && (L.ult || 0) >= 0.9) return false;
 const sit = typeof this.evaluateSituation === 'function' ? this.evaluateSituation(me, foe, d, to) : null;
 if (sk >= 0.35 && (me.qiYieldCD || 0) <= 0 && meter >= 30) {
 const cornered = me.x < WALL + 150 || me.x > STAGE_W - WALL - 150;
@@ -11281,6 +11282,7 @@ const effCost = (isRecast || isRipostePunish) ? 0 : (sigDef.cost || 0);
 const sigReady = isRecast || ((me.sigCD || 0) <= 0 && meter >= effCost);
 const canSig = sigReady && (me.qiYieldLockT || 0) <= 0 && (AI_FREE.includes(me.state) || (!me.onGround() && me.state === 'air') || (me.state === 'attack' && me.hitConfirmed));
 if (!canSig) return false;
+if (!isRecast && foe.state === 'launched') return false;
 if (!isRecast && (d < prof.min || d > prof.max)) return false;
 if (!isRipostePunish && prof.use && !prof.use(me, foe, d)) return false;
 const sigProb = isRipostePunish ? (0.45 + sk * 0.35)
@@ -47998,6 +48000,7 @@ function capF(f) {
 const o = {};
 for (const k in f) { if (F_SKIP.has(k)) continue; const v = f[k]; if (typeof v === 'function') continue; o[k] = v && typeof v === 'object' ? jclone(v) : v; }
 o.hasMove = !!f.move;
+if (f.move && (!f.moveName || !f.moves || f.move !== f.moves[f.moveName])) o.moveObj = jclone(f.move);
 o.tgt = f.target ? f.target.idx : -1;   // 2v2 锁定的目标会影响打谁，也得存（存成序号）
 o.fv = f.flurryVictim ? f.flurryVictim.idx : -1;
 if (f._ryPhys && typeof RYPhysics !== 'undefined' && RYPhysics.snapshotFighter) o._rySnap = RYPhysics.snapshotFighter(f);
@@ -48006,8 +48009,8 @@ return o;
 function resF(f, o) {
 if (o.chIdx !== undefined && o.chIdx !== f.chIdx) f.setChar(o.chIdx);   // 回滚跨过了换人：先换回当时的角色
 for (const k in f) if (!F_SKIP.has(k) && !(k in o)) delete f[k];
-for (const k in o) { if (k === 'hasMove' || k === 'tgt' || k === 'fv' || k === '_rySnap') continue; const v = o[k]; f[k] = v && typeof v === 'object' ? jclone(v) : v; }
-f.move = o.hasMove && f.moveName ? f.moves[f.moveName] : null;
+for (const k in o) { if (k === 'hasMove' || k === 'moveObj' || k === 'tgt' || k === 'fv' || k === '_rySnap') continue; const v = o[k]; f[k] = v && typeof v === 'object' ? jclone(v) : v; }
+f.move = o.moveObj ? jclone(o.moveObj) : (o.hasMove && f.moveName ? f.moves[f.moveName] : null);
 f.target = o.tgt >= 0 ? fighterByIdx(o.tgt) : null;
 f.flurryVictim = o.fv >= 0 ? fighterByIdx(o.fv) : null;
 if (o._rySnap && typeof RYPhysics !== 'undefined' && RYPhysics.restoreFighter) RYPhysics.restoreFighter(f, o._rySnap);
