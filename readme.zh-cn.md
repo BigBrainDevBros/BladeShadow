@@ -9,7 +9,7 @@
 *2026 年 9 月由 Luffy 发起，最初是一个 HTML 文件。10 月搬进 GitHub，Even 加入并担任维护者。[项目历史](#项目历史)。*
 
 [![在线游玩](https://img.shields.io/badge/在线游玩-GitHub%20Pages-success.svg?style=flat-square&logo=github)](https://bigbraindevbros.github.io/RenYing/)
-[![客户端 1.5.0](https://img.shields.io/badge/客户端-1.5.0-blue.svg?style=flat-square)](docs/history/changelog.md)
+[![客户端 1.6.0](https://img.shields.io/badge/客户端-1.6.0-blue.svg?style=flat-square)](docs/history/changelog.md)
 [![侠客 21 位](https://img.shields.io/badge/侠客-21%20位-red.svg?style=flat-square)](#侠客)
 [![技术 HTML5 Canvas](https://img.shields.io/badge/技术-HTML5%20Canvas-orange.svg?style=flat-square&logo=html5)](#工作原理)
 [![联机 WebRTC 回滚](https://img.shields.io/badge/联机-WebRTC%20%2B%20回滚-blue.svg?style=flat-square)](#工作原理)

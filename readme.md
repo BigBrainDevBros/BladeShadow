@@ -9,7 +9,7 @@
 *Started by Luffy in September 2026 as a single HTML file. On GitHub since October 2026, with Even as maintainer. [Project history](#project-history).*
 
 [![Play: GitHub Pages](https://img.shields.io/badge/Play-GitHub%20Pages-success.svg?style=flat-square&logo=github)](https://bigbraindevbros.github.io/RenYing/)
-[![Client: 1.5.0](https://img.shields.io/badge/Client-1.5.0-blue.svg?style=flat-square)](docs/history/changelog.md)
+[![Client: 1.6.0](https://img.shields.io/badge/Client-1.6.0-blue.svg?style=flat-square)](docs/history/changelog.md)
 [![Heroes: 21](https://img.shields.io/badge/Heroes-21-red.svg?style=flat-square)](#heroes)
 [![Tech: HTML5 Canvas](https://img.shields.io/badge/Tech-HTML5%20Canvas-orange.svg?style=flat-square&logo=html5)](#how-it-works)
 [![Online: WebRTC + Rollback](https://img.shields.io/badge/Online-WebRTC%20%2B%20Rollback-blue.svg?style=flat-square)](#how-it-works)
