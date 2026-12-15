@@ -33,6 +33,8 @@ if (typeof AIBrain !== 'undefined') {
     const sk = L.skill || 0.3;
     const rd = L.read || 0;
     const meter = me.meter || 0;
+    // 凌雀的绝顶 / 天道靠「引爆 → 大招续印记」打连段，要攒满气给大招：五诀里花气的招（卸力、连携、拆招、秘传）都不用
+    if (me.ch && me.ch.id === 'lingque' && (L.ult || 0) >= 0.9) return false;
     const sit = typeof this.evaluateSituation === 'function' ? this.evaluateSituation(me, foe, d, to) : null;
 
     // 1. 卸力化劲（- / qiYield）：在格挡硬直、撤退姿态或墙角高威胁时主动脱困（寻常及以上）
@@ -83,6 +85,8 @@ if (typeof AIBrain !== 'undefined') {
     const sigReady = isRecast || ((me.sigCD || 0) <= 0 && meter >= effCost);
     const canSig = sigReady && (me.qiYieldLockT || 0) <= 0 && (AI_FREE.includes(me.state) || (!me.onGround() && me.state === 'air') || (me.state === 'attack' && me.hitConfirmed));
     if (!canSig) return false;
+    // 对手被挑飞时把追击留给各侠客自己的连段路线（凌雀引爆后续大招、换影追击等），秘传绝式不抢这一拍
+    if (!isRecast && foe.state === 'launched') return false;
     if (!isRecast && (d < prof.min || d > prof.max)) return false;
     if (!isRipostePunish && prof.use && !prof.use(me, foe, d)) return false;
 
