@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Focused coverage for hero profiles, scroll drafting, health tactics and mode adaptation.
+/** @module tools/tests/ai-tactics-test.mjs — Ai Tactics Test module. */
+
 import { HEROES, makeEnv } from '../ai/ai-arena.mjs';
 
 const env = await makeEnv();

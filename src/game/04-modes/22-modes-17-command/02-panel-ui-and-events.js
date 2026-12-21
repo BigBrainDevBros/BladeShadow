@@ -1,5 +1,10 @@
+/** @module src/game/04-modes/22-modes-17-command/02-panel-ui-and-events.js — 02 Panel UI And Events module. */
+
+// --- Constants & State ---
 const CMD_EXCLUDED_MODES = new Set(['demo', 'train', 'tut', 'tutorial', 'cpu', 'pvp', 'tag3', 'stage', 'saga', 'tower', 'gauntlet', 'party', 'boss', 'replay', 'world', 'bastion', 'cuju']);
 let TEAM_CMD_OPEN = false;
+
+// --- Internal Helpers ---
 function teamCmdEligible() {
   if (!M || M.watchAi || CMD_EXCLUDED_MODES.has(M.mode)) return false;
   if (typeof isMulti !== 'function' || !isMulti()) return false;
@@ -53,7 +58,6 @@ function teamCmdSetTactic(tac) {
       ring(lf.x, lf.y - 56, 120, d.rgb, 0.42);
     }
   }
-  // 启用智策时释放手动职责锁，交由 AI 实时动态分配并调整全队职责
   if (tac === 'auto') {
     for (const m of sideFighters(t)) {
       if (m.hidden || human.includes(m.ctrl)) continue;
@@ -104,7 +108,11 @@ function teamCmdSetRole(fighterIdx, roleIdx) {
   }
   if (teamCmdOpen()) renderTeamCmdPanel();
 }
+
+// --- Constants & State ---
 const CMD_ARCH_LABELS = { vanguard: '前排', skirmisher: '游斗', assassin: '刺客', controller: '控场', zoner: '远程', support: '辅助' };
+
+// --- Internal Helpers ---
 function renderTeamCmdPanel() {
   const body = typeof $id === 'function' ? $id('tcpBody') : null;
   if (!body || !teamCmdEligible()) return;
@@ -167,6 +175,8 @@ function renderTeamCmdPanel() {
     <section class="tcp-sec tcp-sec-roster"><div class="tcp-sec-h"><span>${cvT('队友职责与状态')}</span><div class="tcp-btns">${allRoleBtns}</div></div><div class="tcp-mates">${mateRows}</div>${roleHint}</section>
   `;
 }
+
+// --- Module Execution ---
 if (typeof document !== 'undefined') {
   const tcpEl = $id('teamCmdPanel');
   let tcpDrag = null;
@@ -185,7 +195,6 @@ if (typeof document !== 'undefined') {
   if (tcpEl) {
     tcpEl.addEventListener('pointerdown', e => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      // 1) Dragging panel header repositions #teamCmdPanel smoothly within viewport
       const head = e.target.closest('.tcp-head');
       if (head && !e.target.closest('button')) {
         const rect = tcpEl.getBoundingClientRect();
@@ -197,7 +206,6 @@ if (typeof document !== 'undefined') {
         e.stopPropagation();
         return;
       }
-      // 2) Dragging an AI teammate row (from 队友分工 or 战况总览) onto a role or enemy focus target
       const mateEl = e.target.closest('[data-tcp-drag-mate]');
       if (mateEl && !e.target.closest('button')) {
         tcpDrag = {
@@ -294,6 +302,8 @@ if (typeof document !== 'undefined') {
   const tcpClose = $id('tcpCloseBtn');
   if (tcpClose) tcpClose.addEventListener('click', () => teamCmdClose());
 }
+
+// --- Internal Helpers ---
 function cmdTabDown() { toggleTeamCmdPanel(); }
 function cmdTabUp() {}
 

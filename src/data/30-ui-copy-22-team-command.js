@@ -1,4 +1,6 @@
-// English copy for the 16v16 melee, Quad Clash (4v4v4v4) and the team commander system.
+/** @module src/data/30-ui-copy-22-team-command.js — 30 UI Copy 22 Team Command module. */
+
+// --- Module Execution ---
 Object.assign(UI_COPY_EN, {
   "6–32人同屏 · 3v3 至 16v16 立体战场": "6–32 players · 3v3 to 16v16 multi-level arena",
   "四象争锋 · 四方混战": "Quad Clash · Four-way battle",

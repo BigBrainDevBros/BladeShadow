@@ -1,3 +1,6 @@
+/** @module src/game/04-modes/22-modes-12-bastion/02-combat-companions.js — 02 Combat Companions module. */
+
+// --- Internal Helpers ---
 function bastionMsg(text) {
   if (typeof RESIM !== 'undefined' && RESIM) return;
   if (B2D.open) {
@@ -213,7 +216,7 @@ function bastionSpawnSpaceWave() {
     if (B0.space === 'siege') {
       B0.gateHp = B0.gateMaxHp = 2000 + (bastionProfile().buildings.walls || 1) * 400;
       b2dSpawnSiegeWave(B0.realmTier || 1);
-      B2D.siegeLeft = 6 + (B0.realmTier || 1) * 2;   // 第一波已经出来 4 个，剩下的分批来；打完才算守住
+      B2D.siegeLeft = 6 + (B0.realmTier || 1) * 2;
       bastionMsg('天枢守城战开启！四面敌潮来袭，守住天枢核心！');
     } else if (B0.space === 'expedition') {
       const targetBiome = B2D_BIOMES[clamp((B0.realmTier || 1) - 1, 0, B2D_BIOMES.length - 1)];

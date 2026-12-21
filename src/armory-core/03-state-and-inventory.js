@@ -1,6 +1,6 @@
-  /* ---------- 存档 ---------- */
-  // 领奖记录：d / w 是哪天哪周，dp / wp 是这天这周服务器认的对局数，dc / wc 是这天这周领过的任务，ev 活动期间打了几局人机，
-  // ec / comp / tut 领没领过，ss 每关领过几颗星，sg 每部列传领过哪几节（位）、哪几个结局。seed 是第一次建这份记录时用服务器上的旧进度做底
+/** @module src/armory-core/03-state-and-inventory.js — 03 State And Inventory module. */
+
+// --- Module Execution ---
   C.rwBlank = () => ({ d: 0, w: 0, dp: { games: 0, wins: 0, combo: 0, ults: 0 }, wp: { games: 0, wins: 0, combo: 0, ults: 0 }, dc: [], wc: [], ev: 0, ec: 0, comp: 0, tut: 0, ss: {}, sg: {}, seeded: 0 });
   C.blank = () => ({
     v: C.VER, tags: 0, term: 0, tm: null, nid: 1, inv: [], cases: Object.fromEntries(C.CASES.map(c => [c, 0])), via: [], eq: {},
@@ -11,6 +11,8 @@
     stat: { open: 0, trade: 0, sold: 0, bought: 0, term: 0 }, tk: null, last: 0, dm: { d: 0, n: 0 }, gift: 0,
     rw: C.rwBlank(),
   });
+
+// --- Internal Helpers ---
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const int = (x, lo = 0, hi = 1e15) => { const v = Math.floor(+x); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo; };
   const num = (x, lo = 0, hi = 1e15) => { const v = +x; return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo; };
@@ -18,10 +20,8 @@
   const stOf = x => Math.floor(+x) >= 0 ? int(x, 0, 1e7) : -1;
   const cleanItem = x => isObj(x) && C.isItem(C.liveKey(x.k)) && Number.isFinite(+x.i) ? {
     i: int(x.i, 1), k: C.liveKey(x.k), st: C.isStOnly(C.liveKey(x.k)) ? Math.max(0, stOf(x.st)) : stOf(x.st), n: str(x.n, 12).replace(/[\u0000-\u001f\u007f<>&"'`\\]/g, ''), t: num(x.t), src: str(x.src, 8) } : null;
-  // 读进来的存档先整理一遍：缺的补上，类型不对的换掉，每一层都按格式重新拼一遍（多出来的字段一律丢掉），过了周就换周任务。
-  // 第 1 版的存档也这样读：磨损、图案模板、玉珏、充值记录这些字段直接丢掉，没用完的钥匙一把换一台货郎，饰品和武器箱照旧。
-  // 第 2 版的“本周买了几个箱子”也丢掉（现在不限买，限的是每天开几个）。
-  // 第 3 版以前挂着的单是卖给系统的（系统按时间成交）：换成第 4 版时全部撤下，饰品、武器箱、货郎退回来
+
+// --- Module Execution ---
   C.normalize = (s, env) => {
     if (!isObj(s)) s = C.blank();
     const oldKeys = s.v === 1 ? int(s.keys, 0, 50) : 0, oldLst = !(+s.v >= 4);
@@ -101,12 +101,12 @@
     s.stat = Object.fromEntries(Object.keys(b.stat).map(k => [k, int(s.stat[k])]));
     s.tk = isObj(s.tk) && C.MODES.includes(s.tk.mode) ? { t0: num(s.tk.t0), mode: s.tk.mode } : null;
     s.last = num(s.last); s.gift = s.gift ? 1 : 0;
-    s.od = { d: int(s.od.d), n: int(s.od.n, 0, 1000) };   // 每天、每周能开几个可以在线改，这里只防乱填
+    s.od = { d: int(s.od.d), n: int(s.od.n, 0, 1000) };
     s.pd = isObj(s.pd) ? { d: int(s.pd.d), n: int(s.pd.n, 0, 1000) } : { d: 0, n: 0 };
     s.pw = { w: int(s.pw.w), n: int(s.pw.n, 0, 1000) };
     s.zw = { w: int(s.zw.w), n: int(s.zw.n, 0, 1000) };
     s.hw = isObj(s.hw) ? { w: int(s.hw.w), n: int(s.hw.n, 0, 1000) } : { w: 0, n: 0 };
-    if (!s.zf) s.cases.c8++;   // 每个号送 1 个星座武器箱（只送一次，老号第一次读到这一版的时候送）
+    if (!s.zf) s.cases.c8++;
     s.zf = 1;
     s.drop = { w: int(s.drop.w), g: int(s.drop.g, 0, 1e6), n: int(s.drop.n, 0, 1e6), sup: s.drop.sup ? 1 : 0 };
     s.dm = { d: int(s.dm.d), n: int(s.dm.n, 0, 1e6) };
@@ -128,14 +128,24 @@
     if (s.op.w !== wk) Object.assign(s.op, { w: wk, ms: C.genMissions(env.uid, wk), prog: {}, done: [] });
     if (s.dm.d !== day) s.dm = { d: day, n: 0 };
     s.rw = C.rwClean(s.rw, env, day, wk);
-    if (s.tm && !(now - s.tm.t0 < C.TERM.days * 86400e3)) s.tm = null;   // 开封超过 3 天：作废
+    if (s.tm && !(now - s.tm.t0 < C.TERM.days * 86400e3)) s.tm = null;
     C.retireSkins(env);
     return s;
   };
+
+// --- Constants & State ---
   const STAGE_RE = /^([1-9]\d?)\.([1-9])$/;
-  C.stageOk = id => { const m = STAGE_RE.exec(String(id)); return !!m && +m[1] <= C.HERO_IDS.length && +m[2] <= C.RW.stages; };   // 关卡编号「第几章.第几关」：一位侠客一章，每章 5 关
+
+// --- Module Execution ---
+  C.stageOk = id => { const m = STAGE_RE.exec(String(id)); return !!m && +m[1] <= C.HERO_IDS.length && +m[2] <= C.RW.stages; };
+
+// --- Constants & State ---
   const END_RE = /^[a-z0-9_]{1,16}$/;
+
+// --- Internal Helpers ---
   const cnt = o => ({ games: int(o && o.games, 0, 1e6), wins: int(o && o.wins, 0, 1e6), combo: int(o && o.combo, 0, 1e6), ults: int(o && o.ults, 0, 1e6) });
+
+// --- Module Execution ---
   C.rwClean = (r, env, day, wk) => {
     if (!isObj(r)) r = C.rwBlank();
     const o = { d: int(r.d), w: int(r.w), dp: cnt(r.dp), wp: cnt(r.wp), dc: [], wc: [], ev: int(r.ev, 0, 1e6), ec: r.ec ? 1 : 0, comp: r.comp ? 1 : 0, tut: r.tut ? 1 : 0, ss: {}, sg: {}, seeded: r.seeded ? 1 : 0 };
@@ -143,14 +153,13 @@
     o.wc = Array.from(new Set((Array.isArray(r.wc) ? r.wc : []).filter(id => own(C.TASKS, id) && C.TASKS[id][0] === 'w')));
     if (isObj(r.ss)) for (const [id, n] of Object.entries(r.ss)) if (C.stageOk(id)) o.ss[id] = int(n, 0, 3);
     if (isObj(r.sg)) for (const [h, v] of Object.entries(r.sg)) if (C.HERO_IDS.includes(h) && isObj(v)) o.sg[h] = { n: int(v.n, 0, (1 << C.RW.sagaNodes) - 1), e: Array.from(new Set((Array.isArray(v.e) ? v.e : []).filter(x => typeof x === 'string' && END_RE.test(x)))).slice(0, C.RW.sagaEnds) };
-    // 第一次建这份记录：服务器上已经有的关卡星、列传进度当成领过了（老号不能把已经拿过的再领一遍）
     if (!o.seeded && env && isObj(env.seed)) {
       if (isObj(env.seed.ss)) for (const [id, n] of Object.entries(env.seed.ss)) if (C.stageOk(id)) o.ss[id] = Math.max(o.ss[id] || 0, int(n, 0, 3));
       if (isObj(env.seed.sg)) for (const [h, v] of Object.entries(env.seed.sg)) {
         if (!C.HERO_IDS.includes(h) || !isObj(v)) continue;
         const e = (Array.isArray(v.e) ? v.e : []).filter(x => typeof x === 'string' && END_RE.test(x));
         const g = o.sg[h] || { n: 0, e: [] };
-        g.n |= e.length ? (1 << C.RW.sagaNodes) - 1 : (1 << int(v.s, 0, C.RW.sagaNodes)) - 1;   // 节点墨锭只在第一次走、还没拿到结局时给
+        g.n |= e.length ? (1 << C.RW.sagaNodes) - 1 : (1 << int(v.s, 0, C.RW.sagaNodes)) - 1;
         g.e = Array.from(new Set([...g.e, ...e])).slice(0, C.RW.sagaEnds);
         o.sg[h] = g;
       }
@@ -160,13 +169,15 @@
     if (wk !== undefined && o.w !== wk) Object.assign(o, { w: wk, wp: cnt(null), wc: [] });
     return o;
   };
-  // 一局服务器认了：记进今天、这周的任务进度；活动期间的人机局记进活动任务
+
+// --- Internal Helpers ---
   const rwMatch = (s, c, env) => {
     const r = s.rw, win = !!c.win, combo = int(c.combo, 0, 200), ults = int(c.ults, 0, 30);
     for (const p of [r.dp, r.wp]) { p.games++; if (win) p.wins++; p.combo = Math.max(p.combo, combo); p.ults += ults; }
     if (c.mode === 'cpu' && C.inEvent(env.now)) r.ev++;
   };
-  // 任务现在的样子（网页显示用）：进度、领没领过
+
+// --- Module Execution ---
   C.taskView = (s, now) => {
     const r0 = s && s.rw ? s.rw : C.rwBlank(), day = C.day(now), wk = C.week(day);
     const r = { ...r0, dp: r0.d === day ? r0.dp : cnt(null), dc: r0.d === day ? r0.dc : [], wp: r0.w === wk ? r0.wp : cnt(null), wc: r0.w === wk ? r0.wc : [] }, out = [];
@@ -177,9 +188,7 @@
     }
     return out;
   };
-  // 给玩家看的那份：开局领的票只有服务器知道
   C.publicState = s => { const o = JSON.parse(JSON.stringify(s)); delete o.tk; return o; };
-  // 武库专属内容（24 款涂装、5 款 ★、神兵武器箱新增的 7 款和星座武器箱的 36 款）：服务器只认库存里真有的
   C.CS_KEYS = [...C.PAINTS.map(p => p[0]), ...Object.keys(C.FULL)];
   C.genMissions = (uid, wk) => {
     const r = rng(hash32(`ms|${uid}|${wk}`)), out = [];
@@ -197,16 +206,13 @@
     for (let i = opts.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [opts[i], opts[j]] = [opts[j], opts[i]]; }
     return opts;
   };
-  // 今天还能开几个普通武器箱、今天/这周还能开几个神兵（星座）武器箱
   C.openLeft = (s, cid, cfg) => { const col = cid && own(C.COLS, cid); return col && col.prem ? Math.max(0, C.cv(cfg, col.lim) - ((s[col.cnt] && s[col.cnt].n) || 0)) : Math.max(0, C.cv(cfg, 'openDay') - s.od.n); };
 
-  /* ---------- 物品进出库存 ---------- */
   C.mkItem = (s, k, src, rnd, o = {}) => {
     const rawSt = o.st !== undefined ? o.st : (rnd() < (o.stP !== undefined ? o.stP : C.ST_P) ? 0 : -1);
     const st = C.isStOnly(k) ? Math.max(0, Math.floor(+rawSt) || 0) : rawSt;
     return { i: s.nid++, k, st, n: '', t: o.t || 0, src };
   };
-  // 拿到一件：这款皮肤原来没有的话，记进“可穿的皮肤”里，并记下是靠武库才有的
   C.addItem = (s, it, env) => {
     it.t = it.t || env.now;
     s.inv.push(it);
@@ -214,7 +220,6 @@
     return it;
   };
   C.findItem = (s, id) => s.inv.find(x => x.i === id) || null;
-  // 送走一件：同款一件都不剩、又是靠武库才有的，就从可穿的皮肤里拿掉，正穿着的换回默认
   C.dropItem = (s, id, env) => {
     const ix = s.inv.findIndex(x => x.i === id); if (ix < 0) return null;
     const it = s.inv.splice(ix, 1)[0], char = C.charOf(it.k);
@@ -226,9 +231,11 @@
     }
     return it;
   };
+
+// --- Internal Helpers ---
   const histPush = (s, row) => { s.hist.unshift(row); if (s.hist.length > C.HIST_MAX) s.hist.length = C.HIST_MAX; };
   const giveInk = (env, n) => {
-    if (!Number.isFinite(n) || !Number.isFinite(env.ink)) throw new Error('bad ink');   // 算出来不是数：整个动作作废
+    if (!Number.isFinite(n) || !Number.isFinite(env.ink)) throw new Error('bad ink');
     env.ink = Math.max(0, Math.floor(env.ink + n)); env.inkGain = (env.inkGain || 0) + Math.max(0, n);
   };
   const bump = (s, id, v, max) => {
@@ -245,15 +252,15 @@
     return last;
   };
   const pickOf = (rnd, a) => a[Math.floor(rnd() * a.length)];
+
+// --- Module Execution ---
   C.invFull = (s, n = 1) => false;
-  // 货郎报的价：随机一档品质、这一档里随机一件（不含天工传世典藏），五分之一是斩数版；价格是这一件基准价的 1.2~1.5 倍
   C.termOffer = (rnd, cfg) => {
     const pool = C.ofTier(rollTier(rnd, C.TERM.odds)).filter(x => !C.isHeirloom(x));
     const k = pickOf(rnd, pool.length ? pool : C.ofTier('mil')), st = rnd() < C.cv(cfg, 'stP') ? 0 : -1;
     const lo = C.cv(cfg, 'term.lo'), m = lo + rnd() * (C.cv(cfg, 'term.hi') - lo);
     return { k, st, price: Math.max(1, Math.round(C.refVal({ k, st }) * m)) };
   };
-  // 熔铸契能出什么：每件材料平分它所在收藏品里高一档的那些饰品
   C.tradeCheck = (s, ids) => {
     if (!Array.isArray(ids) || !ids.length) return { err: '还没放材料' };
     const uniq = Array.from(new Set(ids.map(Number)));
@@ -276,7 +283,6 @@
     return { ok: full, full, err: full ? '' : `要正好 ${C.NEED[tier]} 件，现在 ${items.length} 件`, items, tier, up, outs, st: stN === items.length };
   };
   C.ctxOk = c => isObj(c) && C.MODES.includes(c.mode) && C.HERO_IDS.includes(c.char);
-  // 找出库存中的所有重复饰品，保留最高斩数/当前穿着，返回待出售列表与总墨锭估值
   C.dupePlan = s => {
     if (!isObj(s) || !Array.isArray(s.inv)) return { items: [], totalGain: 0, byKey: {} };
     const groups = new Map();

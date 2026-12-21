@@ -1,3 +1,5 @@
+/** @module tools/tests/econ/70-badges-and-stances.mjs — 70 Badges And Stances module. */
+
 section('徽记与架势：首枚银徽、绑定装备、KO 解锁和升阶');
 {
   T = nextNoon();

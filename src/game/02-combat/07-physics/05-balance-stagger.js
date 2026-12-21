@@ -1,13 +1,9 @@
-// ============================================================================
-// RenYing Martial Arts Physics — Module 05: Dynamic Balance, Footwork & Stagger
-// Rollback-deterministic stance stability, inverted-pendulum CoG tipping torque,
-// poise & hyper-armor absorption, micro/heavy/stumble state machine,
-// guard-posture & perfect-guard deflection torque, sweep/ankle-break solver,
-// and recovery-frame footwork acceleration curves.
-// ============================================================================
+/** @module src/game/02-combat/07-physics/05-balance-stagger.js — 05 Balance Stagger module. */
 
+// --- Constants & State ---
 var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPhysics || {}) : {});
 
+// --- Module Execution ---
 (function (RY) {
   'use strict';
 
@@ -40,18 +36,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
   function signNonZero(v) {
     return v < 0 ? -1 : 1;
   }
-
-  // ==========================================================================
-  // 1. MARTIAL ARTS STANCE & FOOTWORK PROFILES
-  // ==========================================================================
-  // baseHalfWidth: half-span of the fighter's foot support polygon (px)
-  // cogHeight: center-of-gravity elevation above ground (px)
-  // balanceRegen: stance stability recovery rate (pts/sec)
-  // postureRegen: guard stability recovery rate (pts/sec)
-  // poiseMul: effective poise resilience multiplier
-  // sweepResist: resistance against low-line ankle sweeps
-  // tippingDamp: rotational damping applied to body lean velocity
-  // restoringK: muscular CoG restoring spring stiffness (1/s^2)
 
   var STANCE_PROFILES = {
     neutral: {
@@ -168,10 +152,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return SURFACE_PRESETS.stone;
   }
 
-  // ==========================================================================
-  // 2. ROLLBACK-DETERMINISTIC BALANCE STATE MANAGEMENT
-  // ==========================================================================
-
   function createState(options) {
     var opts = options || {};
     var maxBal = opts.maxBalance || 100;
@@ -187,7 +167,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       grounded: opts.grounded !== undefined ? !!opts.grounded : true,
       face: signNonZero(opts.face !== undefined ? opts.face : 1),
 
-      // Core stability meters (0..100)
       balance: q(maxBal),
       maxBalance: q(maxBal),
       balanceRegenDelay: 0,
@@ -205,18 +184,15 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       perfectGuardWindow: q(opts.perfectGuardWindow || 0.115),
       riposteWindow: 0,
 
-      // Inverted-pendulum Center-of-Gravity dynamics
       cogOffsetX: 0,     // px relative to support base center (+ = world right)
       cogVelX: 0,        // px/s
       leanAngle: 0,      // radians (+ = leaning right, - = leaning left)
       leanVel: 0,        // rad/s
       swayPhase: 0,      // deterministic phase accumulator for drunk_sway
 
-      // Ankle / low-line sweep destabilization
       ankleStrain: 0,    // 0..100
       footSlipVel: 0,    // px/s instantaneous foot slide
 
-      // Stagger & recovery state machine
       staggerState: STAGGER_STATES.STABLE,
       staggerTimer: 0,
       staggerDuration: 0,
@@ -225,7 +201,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       stumbleStepTimer: 0,
       stumbleDriftVx: 0,
 
-      // Recovery-frame acceleration state
       recoveryTimer: 0,
       recoveryDuration: 0,
       recoveryCurve: 'standard',
@@ -278,12 +253,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return target;
   }
 
-  // ==========================================================================
-  // 3. CENTER-OF-GRAVITY (CoG) TIPPING TORQUE & INVERTED PENDULUM SOLVER
-  // ==========================================================================
-
-  // Compute Zero-Moment Point (ZMP) stability margin in [-inf .. 1.0].
-  // 1.0 = perfectly centered; 0.0 = right on edge of foot support base; <0 = tipping over.
   function computeZmpMargin(state) {
     var prof = getStanceProfile(state.stance);
     var halfBase = Math.max(4, prof.baseHalfWidth * state.size);
@@ -291,30 +260,22 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return q(1 - normOffset);
   }
 
-  // Compute tipping torque (N*m equivalent) produced by a directional impact
-  // impulse (impulseX, impulseY) applied at vertical height hitHeight (0=feet .. 112=head).
   function computeTippingTorque(state, impulseX, impulseY, hitHeight) {
     var prof = getStanceProfile(state.stance);
     var cogH = prof.cogHeight * state.size;
     var h = clamp(hitHeight !== undefined ? hitHeight : cogH, 0, 120 * state.size);
 
-    // Lever arm above ankle pivot:
-    // - High strikes (head/chest, h > cogH) exert strong backward toppling torque
-    // - Mid strikes (h ~ cogH) drive translational push + moderate tipping
-    // - Low strikes (ankles/shins, h < 28) undercut the base in opposite rotational sense
-    var leverHeight = (h - 14 * state.size) * 0.01; // convert px -> meters
+    var leverHeight = (h - 14 * state.size) * 0.01;
     var horizTorque = impulseX * leverHeight * 0.028;
 
-    // Vertical impulse creates overturning moment if CoG is already offset
     var cogM = state.cogOffsetX * 0.01;
     var vertTorque = -impulseY * cogM * 0.018;
 
-    // Rotational inertia of human body about ankle pivot I ~ m * h_cog^2 * 1.15
     var hM = Math.max(0.25, cogH * 0.01);
     var inertia = Math.max(8, state.mass * hM * hM * 1.15);
 
     var totalTorque = horizTorque + vertTorque;
-    var angularImpulse = totalTorque / inertia; // rad/s delta to leanVel
+    var angularImpulse = totalTorque / inertia;
     var cogVelImpulse = (impulseX / Math.max(20, state.mass)) * (0.45 + 0.55 * (h / Math.max(1, cogH)));
 
     return {
@@ -328,7 +289,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // Step inverted-pendulum CoG & body lean dynamics for one deterministic frame
   function stepCoGDynamics(state, dt, inputAccelX) {
     var stepDt = dt || DEFAULT_STEP;
     var prof = getStanceProfile(state.stance);
@@ -336,18 +296,15 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var halfBase = Math.max(4, prof.baseHalfWidth * state.size);
     var cogH = Math.max(24, prof.cogHeight * state.size);
 
-    // Desired CoG resting offset (stance bias + optional drunken sway oscillation)
     var targetOffset = prof.forwardBias * state.face * state.size;
     if (state.stance === 'drunk_sway') {
       state.swayPhase = q((state.swayPhase + stepDt * 3.4) % (2 * PI));
       targetOffset += Math.sin(state.swayPhase) * 9.5 * state.size;
     }
 
-    // Footwork acceleration shifts inertial CoG backward slightly (d'Alembert force)
     var footAccel = inputAccelX || 0;
     var inertialShiftAccel = -footAccel * 0.16;
 
-    // Can the fighter actively brace with muscular restoring force?
     var canBrace = state.grounded &&
       state.staggerState !== STAGGER_STATES.HEAVY &&
       state.staggerState !== STAGGER_STATES.TRIPPED &&
@@ -356,11 +313,9 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var gripScale = surf.gripRestore * (0.45 + 0.55 * clamp(state.balance / state.maxBalance, 0, 1));
     var braceMul = canBrace ? gripScale : 0.12;
 
-    // Spring-damper restoring CoG toward targetOffset
     var errX = state.cogOffsetX - targetOffset;
     var restoreAccelX = -prof.restoringK * braceMul * errX - prof.tippingDamp * state.cogVelX;
 
-    // Gravity overturning destabilization when CoG crosses outside support base
     var overshoot = Math.max(0, Math.abs(state.cogOffsetX) - halfBase);
     var gravityToppleX = 0;
     if (overshoot > 0 && state.grounded) {
@@ -371,7 +326,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     state.cogVelX = q(clamp(state.cogVelX + totalCogAccel * stepDt, -480, 480));
     state.cogOffsetX = q(clamp(state.cogOffsetX + state.cogVelX * stepDt, -halfBase * 2.4, halfBase * 2.4));
 
-    // Synchronize angular lean dynamics with CoG displacement
     var targetLean = Math.atan2(state.cogOffsetX, cogH);
     var leanRestore = -prof.restoringK * 0.65 * braceMul * (state.leanAngle - targetLean) - prof.tippingDamp * state.leanVel;
     var gravityLean = state.grounded ? (GRAVITY_PX / cogH) * Math.sin(state.leanAngle) * (overshoot > 0 ? 0.55 : 0.10) : 0;
@@ -379,7 +333,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     state.leanVel = q(clamp(state.leanVel + (leanRestore + gravityLean) * stepDt, -14, 14));
     state.leanAngle = q(clamp(state.leanAngle + state.leanVel * stepDt, -1.35, 1.35));
 
-    // Decay foot slip velocity via Coulomb surface friction
     if (Math.abs(state.footSlipVel) > 0.5) {
       var fricDecel = GRAVITY_PX * surf.friction * 0.85 * stepDt;
       if (Math.abs(state.footSlipVel) <= fricDecel) {
@@ -399,17 +352,12 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ==========================================================================
-  // 4. POISE & HYPER-ARMOR ABSORPTION SOLVER
-  // ==========================================================================
-
   function solvePoiseAbsorption(state, poiseDamage, impactTier) {
     var prof = getStanceProfile(state.stance);
-    var tier = impactTier !== undefined ? impactTier : 1; // 1=light, 2=heavy, 3=ult/unstoppable
+    var tier = impactTier !== undefined ? impactTier : 1;
     var rawDmg = Math.max(0, poiseDamage || 0);
     var effectiveDmg = rawDmg / Math.max(0.4, prof.poiseMul);
 
-    // Hyper-armor level attenuates poise damage unless incoming tier breaks armor class
     var armor = state.hyperArmorLevel || 0;
     var armorIntact = armor > 0 && tier <= armor;
     var armorAttenuation = 1.0;
@@ -417,7 +365,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     if (armorIntact) {
       armorAttenuation = armor >= 3 ? 0.18 : (armor === 2 ? 0.42 : 0.68);
     } else if (armor > 0 && tier > armor) {
-      // Armor-piercing hit cracks hyper-armor with bonus shatter
       armorAttenuation = 1.25;
     }
 
@@ -429,14 +376,12 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var poiseBroken = state.poise <= 0;
     var absorbed = !poiseBroken && (armorIntact || appliedPoiseDmg < state.maxPoise * 0.28);
 
-    // Even when poise absorbs a hit, heavy kinetic shock still chips balance slightly
     var chipBalanceDrain = absorbed ? q(appliedPoiseDmg * (armorIntact ? 0.22 : 0.38)) : 0;
     if (chipBalanceDrain > 0) {
       state.balance = q(Math.max(5, state.balance - chipBalanceDrain));
       state.balanceRegenDelay = q(Math.max(state.balanceRegenDelay, 0.45));
     }
 
-    // Overflow damage carries into stagger severity when poise shatters
     var overflow = poiseBroken ? q(Math.max(0, appliedPoiseDmg - prevPoise)) : 0;
 
     if (poiseBroken && armor > 0 && tier >= armor) {
@@ -455,10 +400,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       damageReductionMul: armorIntact ? (armor >= 3 ? 0.65 : (armor === 2 ? 0.78 : 0.88)) : 1.0
     };
   }
-
-  // ==========================================================================
-  // 5. GUARD-STABILITY POSTURE DRAIN & PERFECT-GUARD DEFLECTION TORQUE
-  // ==========================================================================
 
   function solveGuardImpact(state, impact) {
     var imp = impact || {};
@@ -493,9 +434,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var dir = signNonZero(impulseX || -state.face);
 
     if (isPerfect) {
-      // Perfect Guard / Just Defend:
-      // Zero posture loss, restores posture & balance, redirects rotational deflection
-      // torque back into the attacker's weapon arm to open a riposte window.
       var postureGain = 14;
       var balanceGain = 12;
       state.posture = q(Math.min(state.maxPosture, state.posture + postureGain));
@@ -528,7 +466,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // Standard braced guard: posture drain rises when fighter's balance is already shaken
     var instabilityFactor = 1 + (1 - clamp(state.balance / state.maxBalance, 0, 1)) * 0.48;
     var baseDrain = (10 + impMag * 0.068) * guardBreakMul * instabilityFactor;
     var postureDrain = q(clamp(baseDrain, 4, 85));
@@ -536,7 +473,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     state.posture = q(Math.max(0, state.posture - postureDrain));
     state.postureRegenDelay = q(Math.max(state.postureRegenDelay, 0.95));
 
-    // Braced CoG rock & guard pushback
     var tip = computeTippingTorque(state, impulseX * 0.45, impulseY * 0.30, hitHeight);
     state.cogVelX = q(state.cogVelX + tip.cogVelImpulse * 0.55);
     state.leanVel = q(state.leanVel + tip.angularImpulse * 0.42);
@@ -548,7 +484,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var blockstunSec = q(clamp(0.10 + postureDrain * 0.0045, 0.10, 0.34));
 
     if (state.posture <= 0) {
-      // Guard Break!
       state.guardActive = false;
       state.staggerState = STAGGER_STATES.GUARD_BROKEN;
       state.staggerDuration = q(0.68);
@@ -593,10 +528,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ==========================================================================
-  // 6. ANKLE-BREAK / SWEEP TRIP SOLVER
-  // ==========================================================================
-
   function solveSweepTrip(state, sweepImpulseX, options) {
     var opts = options || {};
     var prof = getStanceProfile(state.stance);
@@ -604,23 +535,18 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var dir = signNonZero(sweepImpulseX || -state.face);
     var mag = Math.abs(sweepImpulseX || 0);
 
-    // Threshold to break foot-ground static friction & stance root
     var frictionForce = (state.mass / 68) * surf.slipThreshold * prof.sweepResist;
     var balanceFactor = 0.55 + 0.45 * clamp(state.balance / state.maxBalance, 0, 1);
     var effectiveThreshold = frictionForce * balanceFactor;
 
-    // Accumulate ankle strain from low hits
     var strainGain = q(clamp((mag / Math.max(40, effectiveThreshold)) * 52, 10, 75));
     state.ankleStrain = q(clamp(state.ankleStrain + strainGain, 0, 100));
 
-    // Foot undercut rotates the torso in the OPPOSITE direction of the foot sweep!
-    // (Sweeping feet forward causes fighter to pitch backward onto their back.)
     var toppleDir = -dir;
     var slipRatio = mag / Math.max(25, effectiveThreshold);
     var tripped = false;
 
     if (!state.grounded) {
-      // Airborne low clips spin the body rather than ground-tripping
       state.leanVel = q(state.leanVel + toppleDir * clamp(slipRatio * 4.5, 1.5, 8.5));
       return {
         tripped: false,
@@ -634,7 +560,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // Check hyper-armor resistance against sweeps
     if (state.hyperArmorLevel >= 2 && !(opts.unstoppableSweep)) {
       state.balance = q(Math.max(10, state.balance - strainGain * 0.30));
       state.footSlipVel = q(dir * clamp(mag * 0.22, 20, 95));
@@ -685,10 +610,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ==========================================================================
-  // 7. STAGGER STATE MACHINE (Micro / Heavy / Stumble / Recovery)
-  // ==========================================================================
-
   function enterStumble(state, dir, steps, driftVx, reason) {
     state.staggerState = STAGGER_STATES.STUMBLE;
     state.staggerDir = signNonZero(dir);
@@ -710,8 +631,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     state.lastTransitionReason = reason || 'recovering';
   }
 
-  // Primary entry point when a fighter takes an unblocked (or guard-checked) directional hit.
-  // Integrates guard solver -> sweep solver -> poise/hyper-armor -> CoG tipping -> stagger FSM.
   function applyDirectionalImpact(state, impact) {
     var imp = impact || {};
     var impulseX = imp.impulseX || 0;
@@ -721,7 +640,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var impactTier = imp.impactTier !== undefined ? imp.impactTier : 1;
     var dir = signNonZero(impulseX || -state.face);
 
-    // 1. Check active guard first (unless hit is low-sweep bypassing high guard or unblockable)
     var isLowSweep = !!imp.isSweep || hitHeight <= 24 * state.size;
     if (state.guardActive && state.grounded && !(isLowSweep && imp.breaksHighGuard)) {
       var guardRes = solveGuardImpact(state, imp);
@@ -739,7 +657,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       }
     }
 
-    // 2. Low-line sweep / ankle-break evaluation
     if (isLowSweep && Math.abs(impulseX) >= 60) {
       var sweepRes = solveSweepTrip(state, impulseX, imp);
       if (sweepRes.tripped) {
@@ -756,12 +673,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       }
     }
 
-    // 3. Poise & hyper-armor absorption
     var poiseRes = solvePoiseAbsorption(state, poiseDamage, impactTier);
     var tip = computeTippingTorque(state, impulseX, impulseY, hitHeight);
 
     if (poiseRes.absorbed) {
-      // Fighter powers through with minor CoG rock
       state.cogVelX = q(state.cogVelX + tip.cogVelImpulse * 0.35);
       state.leanVel = q(state.leanVel + tip.angularImpulse * 0.30);
       return {
@@ -776,7 +691,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // 4. Apply full CoG tipping impulse & balance drain
     state.cogVelX = q(state.cogVelX + tip.cogVelImpulse);
     state.leanVel = q(state.leanVel + tip.angularImpulse);
 
@@ -788,7 +702,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var zmpMargin = computeZmpMargin(state);
     var absLean = Math.abs(state.leanAngle);
 
-    // 5. Classify stagger transition: tripped -> stumble -> heavy_stagger -> micro_stagger
     var outcome = STAGGER_STATES.MICRO;
     if (state.grounded && (absLean > 0.78 || (state.balance <= 0 && zmpMargin < -0.35))) {
       state.staggerState = STAGGER_STATES.TRIPPED;
@@ -831,12 +744,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ==========================================================================
-  // 8. REALISTIC RECOVERY-FRAME ACCELERATION CURVES & PER-FRAME STEPPER
-  // ==========================================================================
-
-  // Evaluate footwork traction, turn authority, and cancel permissions along
-  // normalized recovery progress p in [0..1].
   function evalRecoveryAcceleration(curveType, progress) {
     var p = clamp(progress, 0, 1);
     var accelMul = 1.0;
@@ -846,28 +753,24 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var canDash = false;
 
     if (curveType === 'brace_snap') {
-      // Crisp martial plant: fast exponential traction ramp, early guard cancel
       accelMul = 0.35 + 0.65 * (1 - Math.exp(-5.2 * p));
       turnMul = 0.45 + 0.55 * smoothstep(0, 0.55, p);
       canGuard = p >= 0.25;
       canDash = p >= 0.45;
       canAttack = p >= 0.60;
     } else if (curveType === 'quick_roll') {
-      // Ukemi momentum roll: strong burst mid-roll, clean exit into combat
       accelMul = 0.55 + 0.45 * Math.sin(p * PI * 0.5);
       turnMul = smoothstep(0.35, 0.90, p);
       canGuard = p >= 0.55;
       canDash = p >= 0.65;
       canAttack = p >= 0.78;
     } else if (curveType === 'heavy_getup') {
-      // Heavy weight shift off the mat: sluggish start, strong finish once hips rise
       accelMul = 0.08 + 0.92 * (p * p * p);
       turnMul = 0.10 + 0.90 * smoothstep(0.45, 1.0, p);
       canGuard = p >= 0.72;
       canDash = p >= 0.85;
       canAttack = p >= 0.92;
     } else {
-      // 'standard': smooth Hermite martial footwork ramp
       accelMul = 0.18 + 0.82 * smoothstep(0, 1, p);
       turnMul = 0.25 + 0.75 * smoothstep(0.10, 0.85, p);
       canGuard = p >= 0.42;
@@ -885,8 +788,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // Advance the fighter's balance, CoG pendulum, stagger FSM, and meter regeneration
-  // by one deterministic timestep dt.
   function stepBalance(state, dt, controls) {
     var stepDt = dt || DEFAULT_STEP;
     var ctrl = controls || {};
@@ -898,7 +799,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     if (ctrl.face !== undefined) state.face = signNonZero(ctrl.face);
     if (ctrl.hyperArmorLevel !== undefined) state.hyperArmorLevel = ctrl.hyperArmorLevel;
 
-    // Guard hold timer (tracks perfect-guard window)
     if (ctrl.guardActive !== undefined) {
       if (ctrl.guardActive && !state.guardActive) {
         state.guardActive = true;
@@ -916,15 +816,12 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       state.riposteWindow = q(Math.max(0, state.riposteWindow - stepDt));
     }
 
-    // Decay ankle strain steadily when grounded
     if (state.ankleStrain > 0 && state.grounded) {
       state.ankleStrain = q(Math.max(0, state.ankleStrain - 22 * stepDt));
     }
 
-    // Step CoG pendulum
     var cogRes = stepCoGDynamics(state, stepDt, ctrl.inputAccelX || 0);
 
-    // Step stagger / recovery state machine
     var rootMotionVx = state.footSlipVel;
     var recoveryOutput = {
       progress: 1,
@@ -941,7 +838,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       rootMotionVx = q(rootMotionVx + state.stumbleDriftVx);
       state.stumbleDriftVx = q(state.stumbleDriftVx * Math.pow(0.18, stepDt));
 
-      // Each catch-step pulls CoG back toward the support base
       if (state.stumbleStepTimer <= 0 && state.stumbleSteps > 0) {
         state.stumbleSteps -= 1;
         state.stumbleStepTimer = q(0.14);
@@ -959,7 +855,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
 
       if (state.staggerTimer <= 0) {
-        // If CoG still catastrophically outside base, collapse into tripped
         if (Math.abs(state.leanAngle) > 0.72) {
           state.staggerState = STAGGER_STATES.TRIPPED;
           state.staggerDuration = q(0.45);
@@ -1004,7 +899,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       }
     }
 
-    // Regenerate balance, poise, and posture when delays expire
     if (state.balanceRegenDelay > 0) {
       state.balanceRegenDelay = q(Math.max(0, state.balanceRegenDelay - stepDt));
     } else if (state.grounded && (state.staggerState === STAGGER_STATES.STABLE || state.staggerState === STAGGER_STATES.RECOVERING)) {
@@ -1038,7 +932,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // Export public API onto RYPhysics.Balance
   RY.Balance = {
     VERSION: '1.0.0',
     STANCE_PROFILES: STANCE_PROFILES,

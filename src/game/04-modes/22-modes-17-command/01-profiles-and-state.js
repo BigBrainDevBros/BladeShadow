@@ -1,17 +1,6 @@
-// ======================= 将令：团战里的指挥系统 =======================
-// 三人以上的团战（群雄会战、夺旗争锋、四象争锋）里，每一队有一名统帅（帅旗标在头顶）：
-//   · 你的队伍里统帅就是你；电脑队伍随机抽一名电脑当统帅。统帅有额外 35% 气血，倒下时全队战术暂停。
-//   · 三种战术，各自让队友的打法明显不同，而且首尾相克（石头剪刀布式，像田忌赛马）：
-//       锋矢（1）：集火突击，全队盯同一个人猛攻      克 铁壁
-//       铁壁（2）：抱团固守，在统帅身边守住再反击    克 游袭
-//       游袭（3）：分散缠斗，各找落单的人打了就走    克 锋矢
-//     克制时伤害 +18%，被克制伤害 −12%。看不到对方在用哪一种，只能从他们的站位和目标里猜。
-//   · Tab 轻点循环换战术；按住 Tab 看战况总览。
-//   · Y 选中一名队友（再按下一名，最后回到「全队」），N 给选中的人（或全队）换任务：
-//       主攻：打统帅锁定（G）或正在打的人；牵制：缠住主攻目标身边的人，别让他们去帮忙；
-//       破连：专打正在连击我方队友的人，打断连击；自由：按当前战术自己决定。
-//   · 电脑统帅每十几秒看一眼对面队伍的站位（是不是围着一个人、是不是散开、是不是抱团），再决定要不要换克制它的战术。
-// 找 bug 提示：战术没效果先看 cmdTacticOf（统帅倒下会返回 null）；电脑队友乱走看 cmdPickTarget 和 ai.js 里的 cmdAiMod。
+/** @module src/game/04-modes/22-modes-17-command/01-profiles-and-state.js — 01 Profiles And State module. */
+
+// --- Constants & State ---
 const CMD_TACTICS = {
   auto: { n: '智策', sub: '智能自适应', key: '4', rgb: '233,196,106', hex: '#e9c46a', beats: null },
   spear: { n: '锋矢', sub: '集火突击', key: '1', rgb: '255,165,100', hex: '#ffa564', beats: 'wall' },
@@ -20,7 +9,7 @@ const CMD_TACTICS = {
 };
 const CMD_ORDER = ['spear', 'wall', 'raid'];
 const CMD_UI_ORDER = ['auto', 'spear', 'wall', 'raid'];
-const CMD_BEATEN_BY = { wall: 'spear', raid: 'wall', spear: 'raid' };   // 谁克它
+const CMD_BEATEN_BY = { wall: 'spear', raid: 'wall', spear: 'raid' };
 const CMD_ROLES = [
   { id: 'auto',    n: '自由', g: '' },
   { id: 'main',    n: '主攻', g: '攻' },
@@ -42,7 +31,6 @@ const CMD_FORMATIONS = [
 const CMD_HP_BONUS = 1.35;
 const CMD_BEAT_MUL = 1.18, CMD_BEATEN_MUL = 0.88;
 
-// 二十位侠客团队战术画像：覆盖六大职责亲和度（主攻/牵制/破连/保护/支援/收割）、射程、机动、招式定位与团队协同
 const HERO_TACTIC_PROFILE = {
   qingfeng:   { arch: 'skirmisher', prefRole: 'main',    rangeBand: 0.96, peel: 0.68, burst: 0.84, flank: 0.68, retreatHp: 0.26, synergy: ['cc', 'vanguard'],    stanceAggr: 1.08, roles: { main: 0.92, lure: 0.68, peel: 0.68, guard: 0.52, support: 0.56, execute: 0.84 }, tags: { cc: 1, anti: 1, rush: 1 } },
   feiying:    { arch: 'assassin',   prefRole: 'execute', rangeBand: 0.86, peel: 0.42, burst: 0.92, flank: 0.96, retreatHp: 0.32, synergy: ['vanguard', 'cc'],    stanceAggr: 1.12, roles: { main: 0.78, lure: 0.88, peel: 0.42, guard: 0.28, support: 0.36, execute: 0.96 }, tags: { rush: 1, proj: 1, burst: 1 } },
@@ -69,20 +57,24 @@ const _DEFAULT_TACTIC_PROFILE = {
   arch: 'skirmisher', prefRole: 'main', rangeBand: 1.0, peel: 0.55, burst: 0.72, flank: 0.55, retreatHp: 0.28, synergy: [], stanceAggr: 1.0,
   roles: { main: 0.75, lure: 0.65, peel: 0.60, guard: 0.55, support: 0.55, execute: 0.65 }, tags: {},
 };
+
+// --- Internal Helpers ---
 function heroTacticProfile(f) {
   const id = f && f.ch && f.ch.id;
   return HERO_TACTIC_PROFILE[id] || _DEFAULT_TACTIC_PROFILE;
 }
 
-// 赛前默认战术偏好（持久化于 localStorage，默认为 auto 智能自适应）
+// --- Constants & State ---
 let defaultTeamTactic = 'auto';
+
+// --- Module Execution ---
 try {
   const savedTac = localStorage.getItem('renying-default-tactic');
   if (savedTac && CMD_TACTICS[savedTac]) defaultTeamTactic = savedTac;
 } catch (e) {}
+
+// --- Internal Helpers ---
 function getDefaultTeamTactic() { return CMD_TACTICS[defaultTeamTactic] ? defaultTeamTactic : 'auto'; }
-// 这一局开打用的默认战术：赛前偏好只是本机设置，联机两边可能不一样，回放时看的人也可能改过，
-// 所以联机一律「智策」，回放用录像里记下的那一个（录像 meta.tac0，见 recBegin）
 function matchDefaultTactic() {
   if (M.mode === 'net') return 'auto';
   if (M.mode === 'replay') { const t = REPLAY.m && REPLAY.m.tac0; return CMD_TACTICS[t] ? t : 'auto'; }
@@ -100,7 +92,6 @@ const cmdFighter = t => { const T = M.cmd && M.cmd.team[t]; return T ? FIGHTERS[
 const cmdIs = f => !!(M.cmd && f && M.cmd.team[fighterTeam(f)] && M.cmd.team[fighterTeam(f)].cmdr === f.idx);
 const cmdIsPlayerCtrl = c => !!(c && (human.includes(c) || c.net));
 const cmdIsHumanTeam = t => { const c = cmdFighter(t); return !!(c && cmdIsPlayerCtrl(c.ctrl)); };
-// 这一队现在生效的战术姿态（spear/wall/raid）：当选「智策」时返回实时推演的子战术；统帅倒下时为 null
 function cmdTacticOf(t) {
   const T = M.cmd && M.cmd.team[t];
   if (!T || !T.tactic) return null;
@@ -119,13 +110,13 @@ const cmdRand = (a, b) => a + grnd() * (b - a);
 
 function cmdRoundInit() {
   M.cmd = null;
-  if (!isLargeTeam() || M.watchAi || M.mode === 'demo') return;   // 回放也要建统帅：统帅加气血、电脑统帅换战术都在模拟里，少了回放就和实战对不上
+  if (!isLargeTeam() || M.watchAi || M.mode === 'demo') return;
   const tc = teamCount();
   const C = { team: [], role: new Array(MAX_FIGHTERS).fill(0), sel: -1, tgtCount: new Array(MAX_FIGHTERS).fill(0), obsT: 0, tabAt: 0, hint: 0 };
   for (let t = 0; t < tc; t++) {
     const members = sideFighters(t);
     const humans = members.filter(f => cmdIsPlayerCtrl(f.ctrl));
-    const pool = humans.length ? humans : members;   // 有真人就从真人里随机，没有就从电脑里随机
+    const pool = humans.length ? humans : members;
     const cmdr = pool[(grnd() * pool.length) | 0];
     C.team.push({
       cmdr: cmdr ? cmdr.idx : t, tactic: null, autoSub: 'spear', autoReason: '均衡协同', since: clock, nextEval: clock + cmdRand(4, 7), focus: -1, focusT: 0,
@@ -146,7 +137,6 @@ function cmdRoundInit() {
       C.team[t].log.push('auto');
     }
   }
-  // 新一回合还没人选过目标：上一局留下的 f.target 不能算进「集火程度」，不然实战和回放（从录像快照恢复）开局算出的战术不一样
   for (const f of allFighters()) { f.cmdTgt = -1; f.cmdTgtT = 0; f.cmdHitBy = -1; f.cmdHitT = -99; f.target = null; }
   cmdObserve();
   for (let t = 0; t < tc; t++) if (C.team[t].tactic === 'auto') cmdAdaptiveEval(t);
@@ -156,7 +146,6 @@ function cmdRoundInit() {
 function cmdApplyHp(f) {
   f.maxHp = Math.round(f.maxHp * CMD_HP_BONUS); f.hp = f.lagHp = f.maxHp;
 }
-// 复活后、重开一回合后：气血被重置了，统帅的额外气血补回来
 function cmdAfterReset(f) {
   if (cmdIs(f)) cmdApplyHp(f);
   f.cmdTgt = -1; f.cmdTgtT = 0;
@@ -174,7 +163,6 @@ function cmdOnFall(f) {
 }
 function cmdOnTeamOut(t) { if (M.cmd && M.cmd.team[t]) M.cmd.team[t].tactic = null; }
 
-// ----- 下令（真人统帅按键，或电脑统帅自己决定） -----
 function cmdSet(t, tac, byHuman) {
   const T = M.cmd && M.cmd.team[t];
   if (!T || !CMD_TACTICS[tac] || T.tactic === tac) return false;
@@ -199,7 +187,6 @@ function cmdCycleTactic() {
   const i = CMD_UI_ORDER.indexOf(T.tactic);
   cmdSet(t, CMD_UI_ORDER[(i + 1) % CMD_UI_ORDER.length], true);
 }
-// 统帅的按键：1/2/3/4 直接选战术，Y 选队友，N 给他分任务。返回 true 表示这个人在带队
 function cmdHandleKeys(f, c) {
   if (!M.cmd || !cmdIs(f) || !cmdIsPlayerCtrl(f.ctrl)) return false;
   const t = fighterTeam(f);
@@ -215,7 +202,7 @@ function cmdSelectNext(t) {
   const C = M.cmd, mates = sideFighters(t).filter(m => m.idx !== C.team[t].cmdr && !m.hidden);
   if (!mates.length) return;
   const i = C.sel < 0 ? -1 : mates.findIndex(m => m.idx === C.sel);
-  C.sel = i + 1 >= mates.length ? -1 : mates[i + 1].idx;   // 全队 → 队友 1 → 队友 2 … → 最后一下回到全队
+  C.sel = i + 1 >= mates.length ? -1 : mates[i + 1].idx;
 }
 function cmdRoleCycle(t) {
   const C = M.cmd, mates = sideFighters(t).filter(m => m.idx !== C.team[t].cmdr && !m.hidden);
@@ -226,4 +213,3 @@ function cmdRoleCycle(t) {
   const c = cmdFighter(t);
   if (c && !RESIM) addP({ type: 'text', text: `${C.sel >= 0 ? cvT(targets[0].look.name) : cvT('全队')} · ${cvT(CMD_ROLES[next].n)}`, x: c.x, y: c.y - 128, life: 0.9, max: 0.9, rgb: '255,235,150' });
 }
-// 严格模式白名单：仅在含 AI 队友的真实多人对抗模式显示战术面板与战术条（排除训练、教学、单挑、观战、闯关、列传、爬塔、无尽、百戏、回放、蹴鞠）

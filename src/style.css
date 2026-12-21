@@ -1,34 +1,27 @@
-/* 样式第 1 层（最先加载）：设计 token、基础排版、通用组件、对局界面。
-   src/styles/ 里两位数字开头的文件按文件名顺序接在后面，后加载的会覆盖前面同名的规则。
-   找 bug 提示：一个样式改了没效果，先在浏览器开发者工具里看是哪个文件后面又写了一遍同一个选择器；
-   构建时注释会被去掉、整份样式压成一段，所以改注释不会改网页。 */
-  /* =====================================================================
-     设计 token：颜色、字体、字号、间距、圆角、切角、阴影、动效时长都在这一处。
-     说明见 docs/design/design-tokens.md。下面各层原来分散的 :root 变量都搬到了这里，值没改；
-     新加的字号 / 间距 / 圆角 / 阴影 / 动效 token 是现有写法里最常用的那几档，新代码直接用它们。
-     ===================================================================== */
-  :root {
-    /* ---- 底色、文字 ---- */
+/* src/style.css — Style stylesheet. */
+
+:root {
+    
     --bg: #0a0b1c; --ink: #efe8d8; --dim: rgba(239, 232, 216, 0.62); --faint: rgba(239, 232, 216, 0.16);
-    /* ---- 主题色：1P 青、2P 红、印章朱砂、金 ---- */
+    
     --p1: #46d3ea; --p2: #ff4a5f; --seal: #b8392e; --gold: #e9c46a;
-    /* ---- 字体 ---- */
+    
     --title: "Ma Shan Zheng", "STKaiti", "KaiTi", "Kaiti SC", serif;
     --body: "Noto Serif SC", "STZhongsong", "Songti SC", "SimSun", serif;
     --seal-font: "FangSong", "STFangsong", "SimSun", "Noto Serif SC", serif;
     --num-font: "Fira Code", "JetBrains Mono", "Roboto Mono", "Consolas", monospace;
     --badge-font: "Noto Sans SC", "PingFang SC", system-ui, -apple-system, sans-serif;
     --nav-serif: "Cinzel", "Noto Serif SC", "STZhongsong", "Songti SC", "SimSun", serif;
-    /* ---- 对战大厅（竞技风）---- */
+    
     --v-red: #ff4655; --v-navy: #0f1923; --v-navy2: #1f2a36; --v-white: #ece8e1; --v-cond: "Oswald", "DIN Condensed", "Arial Narrow", "Noto Sans SC", sans-serif;
-    /* ---- 顶栏、面板 ---- */
+    
     --nav-h: 58px; --line: rgba(236,232,225,.12); --panel: rgba(13,21,30,.84); --panel2: rgba(22,32,44,.9);
-    /* ---- 水墨层：墨牌、宣纸、朱砂、笔触底图 ---- */
+    
     --ink-black: #1c2433; --rice: #f4ecdc; --seal-red: #b8392e; --ink-violet: #31255a;
     --brush-ink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 64' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23283347'/%3E%3Cstop offset='55%25' stop-color='%231d2536'/%3E%3Cstop offset='100%25' stop-color='%23161d2b'/%3E%3C/linearGradient%3E%3Cfilter id='r' x='-4%25' y='-15%25' width='108%25' height='130%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.03 .5' numOctaves='2' seed='7'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='6'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M6 11 Q60 6 120 8 T234 10 L235 53 Q175 58 120 56 T5 54 Z' fill='url(%23g)' stroke='%23e9c46a' stroke-opacity='0.48' stroke-width='1.5' filter='url(%23r)'/%3E%3C/svg%3E");
     --brush-jade: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 64' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='gj' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%231e3a3a'/%3E%3Cstop offset='100%25' stop-color='%2314282b'/%3E%3C/linearGradient%3E%3Cfilter id='r' x='-4%25' y='-15%25' width='108%25' height='130%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.03 .5' numOctaves='2' seed='5'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='6'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M6 11 Q60 6 120 8 T234 10 L235 53 Q175 58 120 56 T5 54 Z' fill='url(%23gj)' stroke='%2346d3ea' stroke-opacity='0.45' stroke-width='1.5' filter='url(%23r)'/%3E%3C/svg%3E");
     --brush-violet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 64' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='gv' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23382a66'/%3E%3Cstop offset='100%25' stop-color='%23241b45'/%3E%3C/linearGradient%3E%3Cfilter id='r' x='-4%25' y='-15%25' width='108%25' height='130%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.03 .5' numOctaves='2' seed='3'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='6'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M6 11 Q60 6 120 8 T234 10 L235 53 Q175 58 120 56 T5 54 Z' fill='url(%23gv)' stroke='%23b48cff' stroke-opacity='0.48' stroke-width='1.5' filter='url(%23r)'/%3E%3C/svg%3E");
-    /* ---- 墨金层（v5）：按钮三档色、纸纹、发丝边、切角 ---- */
+    
     --x-red: #dc4147; --x-red-hi: #f0565b; --x-red-lo: #a92a33;
     --x-jade: #2c8d7b; --x-jade-hi: #3aa891; --x-jade-lo: #1c5f53;
     --x-violet: #6650cf; --x-violet-hi: #7d67e6; --x-violet-lo: #432f98;
@@ -36,18 +29,18 @@
     --x-paper: #f3ede2; --x-line: rgba(236,226,204,.18); --x-line-hi: rgba(233,196,106,.62);
     --x-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E");
     --x-cut: 10px;
-    /* ---- 字号（最常用的几档）---- */
+    
     --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 26px; --fs-title: 30px;
-    /* ---- 间距（4 的倍数）---- */
+    
     --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
-    /* ---- 圆角 ---- */
+    
     --r-sm: 4px; --r-md: 8px; --r-lg: 12px; --r-pill: 999px;
-    /* ---- 阴影、遮罩 ---- */
+    
     --sh-pop: 0 10px 30px rgba(0,0,0,.45); --sh-inset: inset 0 1px 0 rgba(255,255,255,.26), inset 0 -2px 0 rgba(0,0,0,.22);
     --scrim: rgba(5,8,12,.72);
-    /* ---- 动效时长 ---- */
+    
     --dur-fast: .15s; --dur: .2s; --dur-slow: .42s; --ease-out: cubic-bezier(.2,.8,.2,1);
-    /* ---- 层级 ---- */
+    
     --z-toast: 40; --z-modal: 60;
     box-sizing: border-box;
     padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -59,7 +52,7 @@
   html, body { height: 100%; margin: 0; }
   body { background: var(--bg); color: var(--ink); font-family: var(--body); overflow: hidden; -webkit-user-select: none; user-select: none; }
   small { font-size: max(12px, 0.88em); }
-  /* Native controls inherit the same readable font and ink color even without remote fonts. */
+  
   :where(button, input, select, textarea) { font-family: inherit; color: inherit; }
   :where(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, textarea) {
     background-color: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm);
@@ -75,8 +68,7 @@
     opacity: 0; pointer-events: none; transition: opacity .4s ease, top .22s ease;
   }
   .scr.on { opacity: 1; pointer-events: auto; }
-  /* 还没打开过的面板不排版：opacity 为 0 的面板照样排版，浏览器就会把里面所有文字要用的字体分片都下载下来，
-     首屏多下几百 KB 字体。第一次打开时 showScreen 加上 scr-seen，之后和以前一样靠 opacity 淡入淡出 */
+  
   .scr:not(.on):not(.scr-seen) { content-visibility: hidden; }
   p, dd, li, .sub, .td, .dhitdesc, .ai-desc, .tp-desc, .netnote, .tips, .vs-line { text-wrap: pretty; line-break: strict; }
   h1, h2, h3, h4, .spt, .tt { text-wrap: balance; }
@@ -96,7 +88,7 @@
   .seg button:not(.sel):not(:disabled):hover { background: rgba(255,255,255,.08); color: var(--ink); }
   .seg button:disabled, .seg button[aria-disabled="true"] { opacity: .45; cursor: default; }
   .seg button:focus-visible, .go:focus-visible, .ghost:focus-visible { outline: 2px solid var(--p1); outline-offset: 3px; }
-  /* every other button-like control gets the same visible keyboard ring */
+  
   button:focus-visible, summary:focus-visible { outline: 2px solid var(--p1); outline-offset: 2px; }
   #levels.hide { visibility: hidden; }
   .single-nav-deck {
@@ -207,7 +199,7 @@
   .levels-grid button[data-lv="god"].sel .lv-name { color: #ffd84a; text-shadow: 0 0 12px rgba(255, 216, 74, 0.5); }
   .levels-grid .lv-sub { font-size: 12px; color: var(--dim); line-height: 1.25; text-align: center; white-space: nowrap; }
   .levels-grid button.sel .lv-sub { color: rgba(239, 232, 216, 0.9); }
-  /* 山河异境：投票选地图的卡片 */
+  
   .map-vote { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin: 6px 0 4px; }
   .map-card {
     display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; min-width: 0;
@@ -258,7 +250,7 @@
   .ghost:disabled, .ghost[aria-disabled="true"] { opacity: .45; cursor: default; }
   .ghost.sel { background: var(--ink); color: #14121f; border-color: var(--ink); }
   .ghost.sel:hover { background: var(--ink); border-color: var(--ink); }
-  /* 返回按钮专有防畸变防拉伸规整 */
+  
   button[data-back], #bpQuit, #accBack, #lbBack, #quitBtn, #menuBtn, #tutMenu, #feMenu {
     display: inline-flex;
     align-items: center;
@@ -275,7 +267,7 @@
     text-align: center;
     letter-spacing: 0.05em;
   }
-  /* 右下角固定浮动返回按钮，彻底避免被界面操作按钮遮挡或挤出屏幕 */
+  
   #single button[data-back], #netp button[data-back], #accBack {
     position: fixed;
     right: max(24px, env(safe-area-inset-right, 24px));
@@ -368,7 +360,7 @@
   .menuscr { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(0,0,0,.35)); display: block; }
   .mtitle { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; pointer-events: none; text-shadow: 0 6px 40px rgba(0,0,0,.6); }
   .mtitle h1 { font-size: clamp(90px, 13vw, 170px); display: flex; }
-  .mtitle .seal { margin-right: 6px; }   /* the 3deg stamp rotation overhangs its own box; keep the corner inside the title block */
+  .mtitle .seal { margin-right: 6px; }   
   .mtitle h1 span, .mtitle .seal { display: inline-block; transition: transform .8s cubic-bezier(.2,.8,.2,1), opacity .6s, filter .6s; }
   #menu.hl-single .mtitle .seal, #menu.hl-netp .mtitle .seal { transform: translateY(40px) scale(.7); opacity: 0; }
   #menu.hl-single .mcard.left, #menu.hl-netp .mcard.right { transform: translateY(-8px) scale(1.07); border-color: rgba(233,196,106,.7); box-shadow: 0 20px 60px rgba(233,196,106,.22); }
@@ -561,4 +553,4 @@
   }
   .toast { position: fixed; left: 50%; top: 20px; transform: translateX(-50%) translateY(-20px); z-index: 40; padding: 10px 20px; border-radius: 10px; background: rgba(12,12,30,.95); border: 1px solid rgba(233,196,106,.5); color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; white-space: nowrap; }
   .toast.on { opacity: 1; transform: translateX(-50%); }
-  .toast { width: max-content; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }   /* 长提示在窄屏上换行，不跑出屏幕 */
+  .toast { width: max-content; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }

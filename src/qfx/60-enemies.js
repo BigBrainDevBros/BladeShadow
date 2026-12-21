@@ -1,6 +1,6 @@
-/* ---------------- 敌人 ---------------- */
-// 本文件：敌人：种类表 ET（血量、攻击、出招方式）、生成和唤醒、受伤 / 破架 / 被弹反 / 死亡、选招和出招、每帧 updateEnemy。
-// 找 bug 提示：同一时间能出手的敌人数量有限（攻击令牌 releaseToken），敌人站着不动多半是没拿到令牌。
+/** @module src/qfx/60-enemies.js — 60 Enemies module. */
+
+// --- Constants & State ---
 const skinA = 0xc49a78;
 const ET = {
   bandit: {
@@ -57,10 +57,14 @@ const ET = {
   },
 };
 const _eb = new V3(), _et = new V3();
-/* 不可弹反的招式：跳劈、旋风、突进、地震、剑雨；出手前刀尖闪红光，其余闪寒光 */
+
+// --- Internal Helpers ---
 const unblockable = a => !!(a.unblock || a.quake || a.kind === 'leap' || a.kind === 'spin' || a.kind === 'dash' || a.kind === 'rain');
+
+// --- Constants & State ---
 const GLINT = new Set(['melee', 'pounce', 'dash', 'leap', 'spin']);
-/* 在玩家镜头背后：这类敌人要多等一会儿才出手 */
+
+// --- Internal Helpers ---
 const behindCam = e => { const dx = e.pos.x - Pl.pos.x, dz = e.pos.z - Pl.pos.z, d = Math.hypot(dx, dz) || 1; return (dx * Math.sin(Cam.yaw) + dz * Math.cos(Cam.yaw)) / d < -.3; };
 
 function spawnEnemy(type, x, z, o = {}) {
@@ -73,7 +77,6 @@ function spawnEnemy(type, x, z, o = {}) {
   FX.smoke(e.pos, cfg.boss ? 22 : 10, cfg.boss ? 1.5 : .9); if (cfg.boss) { G.boss = e; FX.ring(e.pos, 1, 9, 0xff3a22, .7); Cam.shake = .5; Snd.gong(); }
   G.enemies.push(e); return e;
 }
-/* 营中的敌人：一个被惊动，整营都扑上来 */
 function wakeEnemy(e) {
   if (e.state !== 'idle' && e.state !== 'return') return; e.state = 'chase'; e.st = 0; e.alerted = true;
   FX.num({ x: e.pos.x, y: e.hitY + 1.1, z: e.pos.z }, '！', 'word', .9);
@@ -93,7 +96,6 @@ function damageEnemy(e, dmg, o = {}) {
     e.poiseD += o.poise || 1;
     if (e.poiseD >= e.cfg.poise * (e.elite ? 1.6 : 1)) {
       const super_ = e.atk && (e.atk.kind === 'leap' || e.atk.kind === 'dash') && e.state === 'active';
-      // 力士、头领架势一破就露破绽；小卒只是踉跄，挨了重手（破山、瞬斩）才露破绽
       if (!super_) { if (e.boss || e.cfg.poise > 4 || (o.poise || 1) >= 4) breakPoise(e); else { e.poiseD = 0; cancelAttack(e); e.state = 'stagger'; e.st = 0; e.stagger = .42; } }
     }
   }
@@ -103,7 +105,6 @@ function breakPoise(e) {
   e.poiseD = 0; cancelAttack(e); e.state = 'stagger'; e.st = 0; e.stagger = e.stun = e.boss ? 2.6 : e.cfg.poise > 4 ? 1.8 : 1.3;
   FX.num({ x: e.pos.x, y: e.hitY + 1.3, z: e.pos.z }, '破绽', 'word', 1.2); Snd.clang(); FX.ring(e.pos, .5, 4, 0xffd060, .4);
 }
-/* 被弹反：小卒当场露出破绽，力士与头领吃一大截架势 */
 function parriedBy(e) {
   if (e.state === 'dead' || e.execd) return false; const c = e.cfg, dx = e.pos.x - Pl.pos.x, dz = e.pos.z - Pl.pos.z, d = Math.hypot(dx, dz) || 1, cap = c.poise * (e.elite ? 1.6 : 1);
   e.kx += dx / d * 4 / c.mass; e.kz += dz / d * 4 / c.mass;
@@ -191,7 +192,6 @@ function updateEnemy(e, dt0, t) {
   else if (e.state === 'down') { fall = e.st < 1.9 ? smooth(e.st / .35) : 1 - smooth((e.st - 1.9) / .5); rate = 20; if (e.st >= 2.4) { e.state = 'chase'; e.st = 0; e.stun = 0; FX.wisp({ x: e.pos.x, y: e.hitY, z: e.pos.z }, 0x5affc8, 8, 1.2); } }
   else if (e.state === 'stagger') { hurt = sat(1 - e.st / Math.max(.3, e.stagger)) * .8 + .2; rate = 24; if (e.st >= e.stagger) { e.state = 'chase'; e.st = 0; } }
   else if (e.state === 'idle') {
-    // 守营：原地站岗、偶尔踱两步；人走近、或看见同伴挨打，就扑上来
     const hd = Math.hypot(e.pos.x - e.home.x, e.pos.z - e.home.z);
     if (!e.wander || e.st > e.wander.t) { const a = rand(TAU), r = rand(0, 4.5); e.wander = { x: e.home.x + Math.cos(a) * r, z: e.home.z + Math.sin(a) * r, t: e.st + rand(3, 7) }; }
     const wx = e.wander.x - e.pos.x, wz = e.wander.z - e.pos.z, wd = Math.hypot(wx, wz);
@@ -200,7 +200,6 @@ function updateEnemy(e, dt0, t) {
     if (hd > 20) { e.state = 'return'; e.st = 0; }
   }
   else if (e.state === 'return') {
-    // 脱战：走回营地，一路回血
     const hx = e.home.x - e.pos.x, hz = e.home.z - e.pos.z, hd = Math.hypot(hx, hz), a = Math.atan2(hx, hz); e.yaw = dampAng(e.yaw, a, 6, dt);
     mvx = Math.sin(a) * c.spd * 1.15; mvz = Math.cos(a) * c.spd * 1.15; speed = 1.15 * c.spd / (rig.kind === 'wolf' ? 6 : 4.5); e.hp = Math.min(e.maxHp, e.hp + e.maxHp * .25 * dt);
     if (hd < 2) { e.state = 'idle'; e.st = 0; e.hp = e.maxHp; } else if (d < 7 && e.st > 1.5) wakeEnemy(e);
@@ -212,7 +211,6 @@ function updateEnemy(e, dt0, t) {
     const ai = d < 30 ? chooseAttack(e, d) : -1; let started = false;
     if (ai >= 0 && e.st > .25) {
       const a = c.atks[ai], needTok = (a.kind === 'melee' || a.kind === 'pounce') && !e.boss, ranged = a.kind === 'shoot' || a.kind === 'cast';
-      // 围攻也讲节奏：近身出手要等令牌和全局间隔；镜头背后的多等一会儿；同时最多两人开弓施法
       let ok = !needTok || (G.tokens < G.maxTokens && G.atkGap <= 0);
       if (ok && needTok && behindCam(e)) { e.waitT = (e.waitT || 0) + dt; if (e.waitT < 1.3) ok = false; }
       if (ok && ranged && G.enemies.reduce((n, o) => n + (o !== e && o.atk && (o.state === 'windup' || o.state === 'active') && (o.atk.kind === 'shoot' || o.atk.kind === 'cast') ? 1 : 0), 0) >= 2) ok = false;
@@ -256,7 +254,6 @@ function updateEnemy(e, dt0, t) {
   }
   else if (e.state === 'recover') { const a = e.atk; if (a) { const tot = e.wind + a.act + a.rec; action = { name: a.kind === 'spin' ? 'slam' : a.anim, u: Math.min(1, (e.wind + a.act + e.st) / tot), w: e.wind / tot, a: (e.wind + a.act) / tot }; } rate = 12; if (e.st >= (e.rec || .5)) { releaseToken(e); e.atk = null; e.state = 'chase'; e.st = 0; } }
 
-  // 位移与分离
   if (e.state !== 'dead') {
     e.pos.x += (mvx + e.kx) * dt; e.pos.z += (mvz + e.kz) * dt; const kd = Math.exp(-8 * dt); e.kx *= kd; e.kz *= kd;
     for (const o of G.enemies) { if (o === e || o.state === 'dead') continue; const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od = Math.hypot(ox, oz), rr = e.radius + o.radius + .15; if (od < rr && od > .001) { const k = (rr - od) / od * .5 * (o.cfg.mass / (e.cfg.mass + o.cfg.mass)) * 2; e.pos.x += ox * k * .5; e.pos.z += oz * k * .5; } }

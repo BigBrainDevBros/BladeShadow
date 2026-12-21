@@ -1,6 +1,6 @@
-// 英文界面词条 · 任务面板和各个功能面板：{ 中文原文: 英文译文 }，由 src/i18n.js 查表。
-// 规则：键必须和源码里的中文一字不差（改了中文要同步改这里，否则那句会退回中文）；同一个键只写一次，
-// 后写的会悄悄盖掉先写的（tools/checks/data-check.mjs 会查重、查过期）。
+/** @module src/data/30-ui-copy-02-tasks-and-panels.js — 30 UI Copy 02 Tasks And Panels module. */
+
+// --- Module Execution ---
 Object.assign(UI_COPY_EN, {
   "连势": "Flow",
   "凝锋": "Focus",
@@ -98,7 +98,6 @@ Object.assign(UI_COPY_EN, {
   "重击更重，前后摇都更长。": "Heavier attacks with longer startup and recovery.",
   "命中硬直更久，伤害略低，攻击距离缩短。": "Longer hitstun and shorter reach, at slightly lower damage.",
   "空中出招更快，空中攻击收招略长。": "Faster aerial startup, with slightly longer aerial recovery.",
-  // 任务面板：整块是 renderTasks 现拼的，词条漏一个就整句留中文
   "登录之后，方可领任务": "Log in to claim tasks",
   "进度先替你记着，登录之后就能领": "Progress is kept; log in to claim it",
   "领取": "Claim",
@@ -112,7 +111,6 @@ Object.assign(UI_COPY_EN, {
   "名扬四海：赢得 3 场胜利": "Renown: win 3 matches",
   "融会贯通：施展 5 次终极奥义": "Mastery: use 5 ultimates",
   "打满 3 局人机（输赢都算）": "Play 3 CPU matches (win or lose)",
-  // 回放面板
   "对战回放": "Replays",
   "本地同袍肉鸽": "Local Co-op Roguelike",
   "联机同袍肉鸽": "Online Co-op Roguelike",
@@ -148,7 +146,6 @@ Object.assign(UI_COPY_EN, {
   "每周一 0 点刷新": "Resets Monday midnight",
   "限时福利": "Limited Event",
   "礼包兑换": "Redeem",
-  // 各面板的标题、标签和按钮（正文长句还没翻，留着以后补）
   "天魔讨伐 · 全服共斗": "Demon Raid · Server-wide",
   "对战电脑": "Vs CPU",
   "守关挑战": "Stage Challenge",

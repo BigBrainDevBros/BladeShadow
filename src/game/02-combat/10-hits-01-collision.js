@@ -1,9 +1,6 @@
-// ======================= 判定 =======================
-// 本文件：攻击判定和打中之后的结算。
-//   hitbox / hurtbox：攻击框和受击框；tryHit：这一帧有没有打中；predictHit：给 AI 用的"现在出手打不打得到"
-//   applyHit：打中以后的一切（伤害、格挡、破防、击退、挑飞、顿帧、加气、秘卷效果）
-//   fighterDown / hitStopOf / hitVisual：倒地、顿帧长短、打击特效；pushApart：两人别重叠
-// 找 bug 提示：训练场里按 F1 打开判定框透视（debugHitbox）能直接看到框；伤害数字不对就在 applyHit 里按顺序看各个倍率。
+/** @module src/game/02-combat/10-hits-01-collision.js — 10 Hits 01 Collision module. */
+
+// --- Internal Helpers ---
 function hitbox(f, b) {
   const x0 = f.x + f.face * b[0], x1 = f.x + f.face * b[2];
   const y0 = f.y + b[1], y1 = f.y + b[3];
@@ -11,33 +8,29 @@ function hitbox(f, b) {
 }
 function hurtbox(f) {
   const s = f.size || 1;
-  if (f.state === 'knockdown') return [f.x - 44 * s, f.y - 48 * s, f.x + 44 * s, f.y];   // 躺着的人框高一点，站着的普攻也能补到刀
+  if (f.state === 'knockdown') return [f.x - 44 * s, f.y - 48 * s, f.x + 44 * s, f.y];
   if (f.state === 'launched' || f.state === 'held') return [f.x - 28 * s, f.y - 92 * s, f.x + 28 * s, f.y + 4];
   if (f.state === 'block' || f.state === 'blockstun' || f.state === 'getup') return [f.x - 18 * s, f.y - 92 * s, f.x + 18 * s, f.y];
   return [f.x - 18 * s, f.y - 112 * s, f.x + 18 * s, f.y];
 }
 const overlap = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
-// 命中带来的短暂无敌（挑飞保护、格挡卸力）只防「打出这一下的人」。
-//   1v1 照旧写进 def.invul；多人对局记在 def.hitGuard[打的人]，别的对手照样能打，电脑队友看 def.invul 也不会以为他无敌而不出手。
-//   以前这里只记一个人：谁最后打中谁就「接管」了保护，前一个人反而打不到，围攻时看起来只有一个人的伤害生效。
-// 闪避、大招这类自己带来的无敌不受影响，仍然防所有人。
 function hitInvul(def, att, dur) {
   if (isMulti() && att && att !== def) { (def.hitGuard || (def.hitGuard = {}))[att.idx] = clock + dur; return; }
   def.invul = dur;
 }
-// 倒地追击：被打倒、被摔在地上的人以前整段倒地都无敌，现在能补刀，但有上限，免得一直压着打。
-//   mul：补刀伤害倍率；solo：1v1 每次倒地最多挨几下；team：多人对局每次倒地最多挨几下（每个对手各一下）
-//   补刀不会把人重新打飞、也不重置倒地时间，起身照常。格挡满蓄力斩被压倒的「快速起身」不能补刀。
+
+// --- Constants & State ---
 const OTG = { mul: 0.7, solo: 1, team: 3 };
+
+// --- Internal Helpers ---
 function otgOpen(def, att) {
   if (def.state !== 'knockdown' || !(def.hp > 0) || def.escInvul || def.quickGetup || def.quickGetupPhase) return false;
-  if (typeof cujuOn === 'function' && cujuOn()) return false;   // 墨球蹴鞠不比气血，倒地照旧整段无敌，大家去抢球
+  if (typeof cujuOn === 'function' && cujuOn()) return false;
   const by = def.otgBy || [];
   if (!isMulti()) return by.length < OTG.solo;
   return by.length < OTG.team && !(att && by.includes(att.idx));
 }
-// 对这个出手的人来说还剩多少秒无敌（0 就是打得到）。电脑出手前也看这个
 function invulLeft(def, att) {
   const g = att && def.hitGuard ? def.hitGuard[att.idx] : 0;
   const own = g > clock ? g - clock : 0;
@@ -46,7 +39,6 @@ function invulLeft(def, att) {
 }
 function invulVs(def, att) { return invulLeft(def, att) > 0; }
 
-// 多目标伤害衰减：1v1 与 2v2 保持 100% 原始平衡；大型团战（>=6人）同时命中多敌时平滑递减避免瞬间团灭
 function multiTargetScale(hitIndex) {
   if (hitIndex <= 0) return 1;
   const total = typeof allFighters === 'function' ? allFighters().length : 2;
@@ -54,9 +46,7 @@ function multiTargetScale(hitIndex) {
   return Math.max(0.68, 1 - hitIndex * 0.1);
 }
 
-// ======================= 确定性空间分桶（32 人同屏碰撞/判定优化） =======================
-// 仅在 >= 6 名同屏侠客时启用，1v1 / 2v2 / 同袍肉鸽走原路径保持 100% 字节级兼容。
-// 所有桶按 f.idx 升序填入，查询结果以距离 + idx 次序排序，确保回滚与回放完全确定。
+// --- Constants & State ---
 const SPATIAL_CELL = 128;
 const SPATIAL_OFFSET = 512;
 const SPATIAL_BUCKETS = 48;
@@ -67,6 +57,8 @@ const SPATIAL = {
   dirty: true,
   ver: -1,
 };
+
+// --- Internal Helpers ---
 function spatialCell(x) {
   const c = ((x + SPATIAL_OFFSET) * (1 / SPATIAL_CELL)) | 0;
   return c < 0 ? 0 : c >= SPATIAL_BUCKETS ? SPATIAL_BUCKETS - 1 : c;
@@ -92,7 +84,11 @@ function spatialEnsure() {
   SPATIAL.ver = _afCacheVer;
   return SPATIAL;
 }
+
+// --- Constants & State ---
 const _spatialCand = [];
+
+// --- Internal Helpers ---
 function spatialFoesInXRange(f, minX, maxX, out) {
   const dst = out || _spatialCand;
   dst.length = 0;
@@ -125,7 +121,6 @@ function spatialFoesInXRange(f, minX, maxX, out) {
   return dst;
 }
 
-// 统一矩形判定框多目标检索（支持 1v1 / 2v2 / 3v3 / 5v5 / 8v8 / 16v16 / 四象 4 队及跨层垂直判定）
 function findTargetsInBox(f, hb, opts) {
   const o = opts || {};
   const multi = isMulti();
@@ -168,7 +163,6 @@ function findTargetsInBox(f, hb, opts) {
   return out;
 }
 
-// 统一椭圆/圆形范围多目标检索（适配震波、雷暴、箭雨爆炸等五层战场 AoE）
 function findTargetsInRadius(f, cx, cy, rx, ry, opts) {
   const o = opts || {};
   const rY = ry || rx;
@@ -216,7 +210,6 @@ function findTargetsInRadius(f, cx, cy, rx, ry, opts) {
   return out;
 }
 
-// 调试模式判定框与帧优势透视 (Hitbox & Frame Advantage Overlay)
 function drawHitboxOverlay(fighters) {
   const hc = !!(typeof SETTINGS !== 'undefined' && SETTINGS.highContrastHitbox);
   ctx.save();
@@ -237,7 +230,6 @@ function drawHitboxOverlay(fighters) {
   };
   for (const f of fighters) {
     if (!f || f.hidden || f.hp <= 0) continue;
-    // 1. 受击框 (Hurtbox) - 绿色 / 无敌蓝色（高对比模式使用青色虚线 + 黑色描边）
     const hu = hurtbox(f);
     const huStroke = hc
       ? (f.invul > 0 ? '#ffffff' : '#00f5d4')
@@ -247,7 +239,6 @@ function drawHitboxOverlay(fighters) {
       : (f.invul > 0 ? 'rgba(120, 200, 255, 0.15)' : 'rgba(80, 240, 120, 0.15)');
     drawBox(hu[0], hu[1], hu[2] - hu[0], hu[3] - hu[1], huStroke, huFill, [8, 4]);
 
-    // 2. 攻击框 (Hitbox) - 前摇黄色 / 活跃帧红色 / 后摇收招蓝色
     if (f.state === 'attack' && f.move && f.move.box) {
       const su = f.move.su || 0.04, ac = f.move.ac || 0.08, rec = (f.move.rec !== undefined ? f.move.rec : 0.18);
       const isStart = f.t < su;
@@ -294,7 +285,6 @@ function drawHitboxOverlay(fighters) {
     ctx.fillStyle = advText.includes('+') ? '#70ff90' : advText.includes('-') ? '#ff7070' : '#efe8d8';
     ctx.fillText(stDesc, f.x, sy);
   }
-  // 3. 飞行道具判定框 (Projectile Hitboxes)
   if (typeof projs !== 'undefined' && Array.isArray(projs)) {
     for (const p of projs) {
       if (!p || !p.w || !p.h) continue;
@@ -324,7 +314,6 @@ function tryHit(f, foe, m) {
   if (!targets.length) return;
   const primary = targets[0];
 
-  // 真实物理拼刀截击机制（Dynamic Blade Clash）：活跃攻击帧相撞，按两方武器动能与体量动态判定弹刀与压制
   if (!m.isProj && !m.ult && !m.unblockable && primary.state === 'attack' && primary.move && primary.move.box && !primary.hitDone) {
     const foeSu = primary.move.su || 0.04, foeAc = primary.move.ac || 0.08;
     if (primary.t >= foeSu && primary.t <= foeSu + foeAc) {
@@ -387,7 +376,11 @@ function tryHit(f, foe, m) {
   }
   if (!isMulti()) f.hitDone = true;
 }
+
+// --- Constants & State ---
 const predicted = [];
+
+// --- Internal Helpers ---
 function predictHit(att, def, m, pt) {
   if (att.idx !== localIdx() || m.isProj) return;
   const holdingBlock = !!(def.ctrl && def.ctrl.held && def.ctrl.held.down);

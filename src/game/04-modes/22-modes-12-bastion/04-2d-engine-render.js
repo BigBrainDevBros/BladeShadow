@@ -1,3 +1,6 @@
+/** @module src/game/04-modes/22-modes-12-bastion/04-2d-engine-render.js — 04 2d Engine Render module. */
+
+// --- Internal Helpers ---
 function b2dDrawWorld() {
   const cv = document.getElementById('bastionCanvas'); if (!cv) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -14,7 +17,6 @@ function b2dDrawWorld() {
   const ox = w / 2 - B2D.camX, oy = h / 2 - B2D.camY;
   c2.translate(ox, oy);
 
-  // 1. 四大 2D 平面地貌分区
   for (const bm of B2D_BIOMES) {
     c2.fillStyle = bm.bg;
     c2.fillRect(bm.x0, bm.y0, bm.x1 - bm.x0, bm.y1 - bm.y0);
@@ -33,12 +35,10 @@ function b2dDrawWorld() {
     c2.fillText(`${bm.name} (T${bm.tier})`, (bm.x0 + bm.x1) / 2, (bm.y0 + bm.y1) / 2 - 220);
   }
 
-  // 四方驰道（连接主城与四方驿站）
   c2.fillStyle = 'rgba(233,196,106,0.06)';
   c2.fillRect(B2D_CITADEL.x - 42, 460, 84, B2D_H - 920);
   c2.fillRect(700, B2D_CITADEL.y - 42, B2D_W - 1400, 84);
 
-  // 2. 天枢主城（城墙、核心、炮台、七座建筑）
   c2.beginPath(); c2.arc(B2D_CITADEL.x, B2D_CITADEL.y, B2D_CITADEL.r, 0, Math.PI * 2);
   c2.fillStyle = '#151925'; c2.fill();
   c2.lineWidth = 8; c2.strokeStyle = 'rgba(233,196,106,0.48)'; c2.stroke();
@@ -67,7 +67,6 @@ function b2dDrawWorld() {
     c2.fillText(`${bDef ? bDef.name : bs.id} L${p.buildings[bs.id] || 1}`, bs.x, bs.y - 32);
   }
 
-  // 3. 四方驿站
   for (const ws of B2D_WAYSTATIONS) {
     c2.beginPath(); c2.arc(ws.x, ws.y, ws.r, 0, Math.PI * 2);
     c2.fillStyle = 'rgba(110,235,175,0.12)'; c2.fill();
@@ -76,7 +75,6 @@ function b2dDrawWorld() {
     c2.fillText(`⛩ ${ws.name}`, ws.x, ws.y - ws.r - 8);
   }
 
-  // 4. 地面掉落与 SOS 信标
   for (const d of B0.drops) {
     const rgb = d.kind === 'silver' ? '245,215,110' : ((BASTION_MAT_BY[d.id] && BASTION_MAT_BY[d.id].rgb) || '180,220,255');
     c2.fillStyle = `rgb(${rgb})`;
@@ -88,7 +86,6 @@ function b2dDrawWorld() {
     c2.beginPath(); c2.arc(sb.x, sb.y, pulse, 0, Math.PI * 2); c2.stroke();
   }
 
-  // 5. 敌人
   for (const e of B2D.enemies) {
     c2.fillStyle = `rgba(${e.rgb},0.88)`;
     c2.beginPath(); c2.arc(e.x, e.y, e.r, 0, Math.PI * 2); c2.fill();
@@ -99,7 +96,6 @@ function b2dDrawWorld() {
     c2.fillText(e.name, e.x, e.y - e.r - 16);
   }
 
-  // 6. 冲刺残影、队友、同房玩家、灵侍与本地玩家（分层俯视角武侠身形）
   for (const g of B2D.ghosts) {
     const a = (g.life / g.max) * 0.45;
     c2.save();
@@ -159,7 +155,6 @@ function b2dDrawWorld() {
     const flutter = Math.sin(B2D.clock * 8 + act.x * 0.02) * (spd > 20 ? 5.5 : 2.2);
 
     c2.save();
-    // 地面投影
     c2.save();
     c2.translate(act.x + 2, act.y + 6);
     c2.scale(1.18, 0.72);
@@ -167,7 +162,6 @@ function b2dDrawWorld() {
     c2.beginPath(); c2.arc(0, 0, r * 0.96, 0, Math.PI * 2); c2.fill();
     c2.restore();
 
-    // 无敌 / 护盾 / 倒地外环
     if (act.downed) {
       const pulse = 0.45 + 0.35 * Math.sin(B2D.clock * 7);
       c2.strokeStyle = `rgba(255,95,95,${pulse})`; c2.lineWidth = 3;
@@ -181,13 +175,11 @@ function b2dDrawWorld() {
       c2.beginPath(); c2.arc(act.x, act.y, r + 5, 0, Math.PI * 2); c2.fill(); c2.stroke();
     }
 
-    // 旋转至面朝方向绘制角色身形
     c2.save();
     c2.translate(act.x, act.y);
     c2.rotate(act.aim || 0);
     if (act.downed) c2.scale(0.9, 0.72);
 
-    // 飘动披风/绶带
     c2.fillStyle = `rgba(${fillRgb},0.48)`;
     c2.beginPath();
     c2.moveTo(-r * 0.35, -r * 0.62);
@@ -196,13 +188,11 @@ function b2dDrawWorld() {
     c2.closePath();
     c2.fill();
 
-    // 行走双足
     c2.fillStyle = '#1d2230';
     for (const [fx, fy] of [[stride, -r * 0.46], [-stride, r * 0.46]]) {
       c2.beginPath(); c2.arc(fx, fy, 4.2, 0, Math.PI * 2); c2.fill();
     }
 
-    // 武器与双掌（随攻击挥砍摆动）
     c2.save();
     c2.rotate(swing);
     drawWeapon(genre, r, accentRgb);
@@ -212,18 +202,15 @@ function b2dDrawWorld() {
     }
     c2.restore();
 
-    // 宽肩武袍与护肩
     c2.save();
     c2.scale(0.76, 1.16);
     c2.fillStyle = `rgb(${fillRgb})`;
     c2.strokeStyle = 'rgba(255,255,255,0.88)'; c2.lineWidth = 1.8;
     c2.beginPath(); c2.arc(0, 0, r * 0.92, 0, Math.PI * 2); c2.fill(); c2.stroke();
-    // 交领前襟
     c2.strokeStyle = 'rgba(22,26,36,0.65)'; c2.lineWidth = 2;
     c2.beginPath(); c2.moveTo(r * 0.15, -r * 0.45); c2.lineTo(r * 0.68, r * 0.25); c2.stroke();
     c2.restore();
 
-    // 头部、束发发髻与护额
     c2.fillStyle = '#202432';
     c2.beginPath(); c2.arc(2, 0, r * 0.56, 0, Math.PI * 2); c2.fill();
     c2.fillStyle = '#f3d2b5';
@@ -234,7 +221,6 @@ function b2dDrawWorld() {
     c2.beginPath(); c2.arc(-3, 0, r * 0.13, 0, Math.PI * 2); c2.fill();
     c2.restore();
 
-    // 血条与姓名
     c2.fillStyle = 'rgba(0,0,0,0.68)'; c2.fillRect(act.x - 24, act.y - r - 18, 48, 5);
     c2.fillStyle = act.downed ? '#eb5f5f' : '#6fe89f';
     c2.fillRect(act.x - 24, act.y - r - 18, 48 * Math.max(0, act.hp / act.maxHp), 5);
@@ -274,7 +260,6 @@ function b2dDrawWorld() {
     c2.fillText(def.name, o.x, o.y + bob - 18);
   }
 
-  // 7. 挥砍弧光、光环、投射物与飘字
   for (const s of B2D.slashes) {
     const a = s.life / s.max;
     c2.strokeStyle = `rgba(${s.rgb},${a})`; c2.lineWidth = 10 * a;
@@ -296,7 +281,6 @@ function b2dDrawWorld() {
     c2.fillText(tx.text, tx.x, tx.y);
   }
 
-  // 附近交互提示
   if (B2D.nearInteract) {
     c2.font = '700 13px "Noto Serif SC", sans-serif';
     c2.fillStyle = '#ffe596';
@@ -305,7 +289,6 @@ function b2dDrawWorld() {
   }
   c2.restore();
 
-  // 屏幕左下提示队列
   if (B2D.toasts.length) {
     c2.save();
     c2.scale(dpr, dpr);
@@ -446,7 +429,7 @@ function b2dBindDom() {
     }
   });
   window.addEventListener('keyup', e => { B2D.keys.delete(e.code); });
-  window.addEventListener('blur', () => { B2D.keys.clear(); B2D.mouse.down = false; });   // 切出窗口时松开所有键，回来不会自己一直走
+  window.addEventListener('blur', () => { B2D.keys.clear(); B2D.mouse.down = false; });
 }
 
 function openBastion() {

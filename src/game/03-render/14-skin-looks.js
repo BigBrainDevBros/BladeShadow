@@ -1,20 +1,16 @@
-// ======================= 皮肤造型：头饰、背饰、披风、武器特效 =======================
-// 本文件：皮肤的造型部分。
-//   drawDeco：头饰、背饰、披风、武器特效（按皮肤 key 分支，最长的一个函数）
-//   drawTaperedSeg / drawFace / drawBody：身体的画法（四肢是两头粗细不同的线段）
-//   headAcc：发型和头饰；flailSim：勾陈链锤的链子模拟（只用来画，不影响判定）
-// 找 bug 提示：搜皮肤 key（比如 'qf_p1'）就能找到它在 drawDeco 里的那一段。
+/** @module src/game/03-render/14-skin-looks.js — 14 Skin Looks module. */
+
+// --- Internal Helpers ---
 function drawDeco(sk, f, L, layer) {
   const D = L.deco; if (!D) return;
   const t = typeof clock === 'number' ? clock : 0;
   const hx = sk.head[0], hy = sk.head[1], nx = sk.neck[0], ny = sk.neck[1];
-  let ux = hx - nx, uy = hy - ny; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;   // 头的“上”方向
-  const fx = -uy * sk.face, fy = ux * sk.face;                                                // 头的“前”方向
-  const P = (a, b, bx = hx, by = hy) => [bx + fx * a + ux * b, by + fy * a + uy * b];      // 以头为原点：a 向前，b 向上
+  let ux = hx - nx, uy = hy - ny; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+  const fx = -uy * sk.face, fy = ux * sk.face;
+  const P = (a, b, bx = hx, by = hy) => [bx + fx * a + ux * b, by + fy * a + uy * b];
   const sway = Math.sin(t * 3 + (f.idx || 0)) * 3 - clamp((f.vx || 0) * sk.face / 60, -8, 8);
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (layer === 'back') {
-    // 背后的大装饰（在身体后面）
     const bc = P(-16, -4, nx, ny);
     if (drawBackPiece(D.back, D, sk, f, L, t, bc, sway)) { /* 传说专属背饰 */ }
     else if (D.back === 'sundisk' || D.back === 'bloodmoon' || D.back === 'eclipse') {
@@ -64,7 +60,7 @@ function drawDeco(sk, f, L, layer) {
       const ax = top[0] - hand[0], ay = top[1] - hand[1], al = Math.hypot(ax, ay) || 1, vx = ax / al, vy = ay / al, wx = -vy, wy = vx;
       const rc = [top[0] - vx * 12, top[1] - vy * 12], R = 30;
       const rim = k => [rc[0] + wx * R * k + vx * (1 - k * k) * -3, rc[1] + wy * R * k + vy * (1 - k * k) * -3];
-      ctx.strokeStyle = '#4a3a2a'; ctx.lineWidth = 1.6; line(hand, top);   // 伞柄
+      ctx.strokeStyle = '#4a3a2a'; ctx.lineWidth = 1.6; line(hand, top);
       ctx.lineWidth = 2.6; line(hand, [hand[0] + vx * 7, hand[1] + vy * 7]);
       const g = ctx.createLinearGradient(top[0], top[1], rc[0], rc[1]); g.addColorStop(0, 'rgba(196,224,216,0.95)'); g.addColorStop(1, 'rgba(120,170,165,0.9)');
       ctx.fillStyle = g; ctx.beginPath(); const L0 = rim(-1); ctx.moveTo(L0[0], L0[1]);
@@ -74,7 +70,7 @@ function drawDeco(sk, f, L, layer) {
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(40,80,78,0.55)'; ctx.lineWidth = 0.8;
       for (let k = 0; k <= 8; k++) { const q = rim(-1 + k * 0.25); ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.quadraticCurveTo(lerp2(top, q, 0.5)[0] + vx * 2, lerp2(top, q, 0.5)[1] + vy * 2, q[0], q[1]); ctx.stroke(); }
-      ctx.strokeStyle = 'rgba(30,60,60,0.5)'; ctx.lineWidth = 2.2; ctx.beginPath();   // 伞面一圈墨色宽边
+      ctx.strokeStyle = 'rgba(30,60,60,0.5)'; ctx.lineWidth = 2.2; ctx.beginPath();
       for (let k = 0; k <= 16; k++) { const q = rim(-1 + k / 8); const p2 = [q[0] + (top[0] - q[0]) * 0.18, q[1] + (top[1] - q[1]) * 0.18]; k ? ctx.lineTo(p2[0], p2[1]) : ctx.moveTo(p2[0], p2[1]); }
       ctx.stroke();
       ctx.fillStyle = '#2f5a56'; circle(top, 1.8);
@@ -118,7 +114,6 @@ function drawDeco(sk, f, L, layer) {
       }
       ctx.fillStyle = 'rgba(255,220,100,0.7)'; circle(bc, 5);
     }
-    // 披风：从肩膀往后飘
     if (D.cape || D.back === 'aurora') {
       const a = sk.sh, h = sk.hip, back = -sk.face;
       const tipX = h[0] + back * (26 + Math.abs(sway) * 1.5), tipY = h[1] + 22 + sway;
@@ -137,11 +132,10 @@ function drawDeco(sk, f, L, layer) {
         ctx.strokeStyle = `rgba(${D.shawl},${al})`; ctx.lineWidth = w;
         ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.quadraticCurveTo(c1[0], c1[1], p1[0], p1[1]); ctx.quadraticCurveTo(c2[0], c2[1], e[0], e[1]); ctx.stroke();
       }
-      const e2 = [sk.eb[0] + back * (14 + Math.abs(sway)), sk.eb[1] + 22 + sway];   // 另一头从后臂垂下来
+      const e2 = [sk.eb[0] + back * (14 + Math.abs(sway)), sk.eb[1] + 22 + sway];
       ctx.strokeStyle = `rgba(${D.shawl},0.5)`; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.quadraticCurveTo(sk.eb[0] + back * 4, sk.eb[1], e2[0], e2[1]); ctx.stroke();
     }
-    // 天工传世 · 器灵纪：国宝印记灵环与攻守双境气场（团战多于 6 人自动精简以保流畅）
     if (D.transform === 'heirloom') {
       const crowded = typeof allFighters === 'function' && allFighters().length > 6;
       const sc = f.relicStance === 2 ? '110,230,205' : f.relicStance === 1 ? '255,112,72' : (L.fx && L.fx.c) || '238,196,102';
@@ -168,12 +162,10 @@ function drawDeco(sk, f, L, layer) {
         ctx.beginPath(); ctx.ellipse(f.x, f.y - 2, gr, gr * 0.24, 0, 0, Math.PI * 2); ctx.stroke();
         if (!crowded) {
           if (f.relicStance === 1) {
-            // 攻境：前指锐锋气浪矢印
             const tipX = f.x + sk.face * (gr + 10), tipY = f.y - 2;
             ctx.strokeStyle = `rgba(255,215,120,${0.55 * pulse})`; ctx.lineWidth = 1.8;
             ctx.beginPath(); ctx.moveTo(tipX - sk.face * 10, tipY - 5); ctx.lineTo(tipX, tipY); ctx.lineTo(tipX - sk.face * 10, tipY + 5); ctx.stroke();
           } else {
-            // 守境：双层护体玉环
             ctx.strokeStyle = `rgba(210,255,245,${0.38 * pulse})`; ctx.lineWidth = 1.4;
             ctx.beginPath(); ctx.ellipse(f.x, f.y - 2, gr * 0.72, gr * 0.17, 0, 0, Math.PI * 2); ctx.stroke();
           }
@@ -183,7 +175,6 @@ function drawDeco(sk, f, L, layer) {
     }
     ctx.restore(); return;
   }
-  // ---------- 前面一层：差异化定制头饰 ----------
   const hd = D.head;
   if (hd === 'douli' || hd === 'veilhat' || hd === 'bamboohat' || hd === 'talismanhat') {
     const L1 = P(-27, 5), R1 = P(27, 5), T1 = P(0, 21);
@@ -362,7 +353,7 @@ function drawDeco(sk, f, L, layer) {
       ctx.strokeStyle = 'rgba(233,196,106,0.9)'; ctx.lineWidth = 0.7; line(top, bot);
       ctx.fillStyle = k ? '#ffd7df' : '#e9c46a'; circle(bot, 1.3);
     }
-    const m = P(6.5, 6.5);   // 花钿
+    const m = P(6.5, 6.5);
     ctx.fillStyle = '#d8344f'; for (let k = 0; k < 5; k++) { const an = k * Math.PI * 0.4 - Math.PI / 2; circle([m[0] + Math.cos(an) * 1.2, m[1] + Math.sin(an) * 1.2], 0.75); }
   } else if (hd === 'jadepin') {   // 烟雨：一根青玉簪横穿发髻，簪头垂一缕青穗
     const a = P(-11, 12), b = P(3, 17);
@@ -405,7 +396,6 @@ function drawDeco(sk, f, L, layer) {
     }
     ctx.fillStyle = '#f3e5f5'; circle(P(8, 5.5), 2.3);
   } else if (hd === 'loomcrown') {   // 凌雀·天罗星杼（★绝世）：织女双金梭凤冠 + 八角星钻 + 双侧垂珠星光步摇
-    // 交叉双金梭发簪横贯发髻
     for (const [dx0, dy0, dx1, dy1] of [[-15, 9, 9, 19], [-13, 19, 11, 9]]) {
       const a = P(dx0, dy0), b = P(dx1, dy1), m = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
       const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
@@ -416,18 +406,15 @@ function drawDeco(sk, f, L, layer) {
       ctx.beginPath(); ctx.ellipse(0, 0, 13, 2.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
-    // 华丽金紫织女凤冠主梁
     ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = '#ff7ad9'; ctx.lineWidth = 1.3;
     const cPts = [P(-9, 6), P(-11, 14), P(-5, 11), P(-2, 21), P(2, 13), P(6, 19), P(10, 8), P(7, 5)];
     ctx.beginPath(); ctx.moveTo(cPts[0][0], cPts[0][1]); for (const q of cPts) ctx.lineTo(q[0], q[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // 冠心八角星钻与星芒
     const gemP = P(1, 12);
     ctx.fillStyle = '#ff7ad9'; circle(gemP, 3.0);
     ctx.fillStyle = '#ffffff'; circle(gemP, 1.4);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     glint(gemP[0], gemP[1], 5.5 + Math.sin(t * 4) * 1.5, '255,190,245', 0.95);
     ctx.restore();
-    // 两侧垂珠星光步摇与流苏飘带
     for (const [k, ox] of [[0, -9], [1, 7]]) {
       const top = P(ox, 6), mid = P(ox - 2 + sway * 0.4, -2 - k * 2), bot = P(ox - 4 + sway * 0.75, -10 - k * 3);
       ctx.strokeStyle = 'rgba(255,215,110,0.9)'; ctx.lineWidth = 1.1;
@@ -437,13 +424,11 @@ function drawDeco(sk, f, L, layer) {
       ctx.fillStyle = '#ffffff'; circle(bot, 1.0);
     }
   } else if (hd === 'wraithveil') {   // 离影·幽夜星魄（★绝世）：冥魄断魂黑曜半面傩 + 掠空双星魄角 + 额心竖瞳魂印（彻底区别于绯影狐面）
-    // 1. 深渊暗夜高领兜帽底衬
     const a0 = Math.atan2(uy, ux);
     ctx.fillStyle = '#07111a'; ctx.strokeStyle = '#1c4a66'; ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.arc(hx, hy, 12.6, a0 - Math.PI * 0.72, a0 + Math.PI * 0.28);
     const hoodTail = P(-20 + sway * 0.5, -9);
     ctx.lineTo(hoodTail[0], hoodTail[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // 2. 向后上方斜掠的流线型寒晶双冥角（修长锋刃状，非兽耳）
     for (const [s2, hOff, len] of [[-1, 8, 22], [1, 11, 27]]) {
       const b0 = P(s2 * 3 - 1, hOff), b1 = P(s2 * 3 + 3.5, hOff - 1);
       const c1 = P(-10 + s2 * 2, hOff + 9), tp = P(-len + s2 * 3, hOff + 14 + sway * 0.2);
@@ -453,24 +438,19 @@ function drawDeco(sk, f, L, layer) {
       ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.quadraticCurveTo(c1[0], c1[1], tp[0], tp[1]);
       ctx.lineTo(b1[0], b1[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
-    // 3. 下半脸精雕黑曜断魂鬼傩面甲（只覆下颌与鼻梁，露出上半脸冷冽双眸与额印）
     const m0 = P(-2, 1.5), m1 = P(11.5, 1.0), m2 = P(9.5, -9.2), m3 = P(-4, -7.5);
     ctx.fillStyle = '#0b1924'; ctx.strokeStyle = '#5ef0ff'; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m1[0], m1[1]); ctx.lineTo(m2[0], m2[1]); ctx.lineTo(m3[0], m3[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // 面甲上的青金断魂獠牙纹
     ctx.strokeStyle = '#b8faff'; ctx.lineWidth = 1.1;
     line(P(2, -1.5), P(9.5, -2.0));
     line(P(4, -4.5), P(8.8, -5.0));
     line(P(5.5, 0.5), P(4.2, -6.5));
-    // 4. 独目幽冥寒芒 + 额间裂空竖瞳星钻
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const eyeP = P(6.2, 3.8), browP = P(7.8, 8.2);
     ctx.fillStyle = '#5ef0ff'; circle(eyeP, 2.2);
     ctx.fillStyle = '#ffffff'; circle(eyeP, 1.0);
-    // 眼尾拖曳的幽蓝魂火光痕
     ctx.strokeStyle = 'rgba(94,240,255,0.85)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(eyeP[0], eyeP[1]); ctx.quadraticCurveTo(P(1, 5.5)[0], P(1, 5.5)[1], P(-6 + sway * 0.3, 7)[0], P(-6 + sway * 0.3, 7)[1]); ctx.stroke();
-    // 额心竖瞳菱形星钻
     const dTop = P(7.8, 11.5), dRight = P(9.6, 8.2), dBot = P(7.8, 5.2), dLeft = P(6.0, 8.2);
     ctx.fillStyle = '#7feeff';
     ctx.beginPath(); ctx.moveTo(dTop[0], dTop[1]); ctx.lineTo(dRight[0], dRight[1]); ctx.lineTo(dBot[0], dBot[1]); ctx.lineTo(dLeft[0], dLeft[1]); ctx.closePath(); ctx.fill();
@@ -478,16 +458,13 @@ function drawDeco(sk, f, L, layer) {
     ctx.restore();
   } else if (hd === 'polarhalo') {   // 磁仙·极星乾坤（★绝世）：紫金两仪乾坤帝冕 + 悬浮阴阳星轨环（区别于雷鸣/墨羽星冠）
     const pol = sk.pol || 1;
-    // 1. 紫金乾坤帝冕冠座（双翼高耸金冠）
     ctx.fillStyle = '#24183c'; ctx.strokeStyle = '#ffb24a'; ctx.lineWidth = 1.5;
     const g0 = P(-7, 8), g1 = P(-9, 17), g2 = P(-3, 14), g3 = P(0, 22), g4 = P(3, 14), g5 = P(9, 17), g6 = P(7, 8);
     ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); for (const q of [g1, g2, g3, g4, g5, g6]) ctx.lineTo(q[0], q[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // 冠心阴阳太极双色宝珠
     const cP = P(0, 13);
     ctx.fillStyle = '#ffb24a'; circle([cP[0] + fx * 1.2, cP[1] + fy * 1.2], 2.2);
     ctx.fillStyle = '#5ef0ff'; circle([cP[0] - fx * 1.2, cP[1] - fy * 1.2], 2.2);
     ctx.fillStyle = '#ffffff'; circle(cP, 1.1);
-    // 2. 头顶上方悬浮旋转的阴阳两仪微缩星轨环
     const haloC = P(0, 25);
     const ang = Math.atan2(uy, ux) + Math.PI / 2 + Math.sin(t * 2) * 0.18;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -506,7 +483,6 @@ function drawDeco(sk, f, L, layer) {
     ctx.fillStyle = D.shoulder; ctx.strokeStyle = `rgba(${L.slash},0.75)`; ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.ellipse(sk.sh[0], sk.sh[1] + 2, 10.5, 6.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     if (D.robe === 'celestial_loom' || D.robe === 'abyss_wraith' || D.robe === 'polar_robe') {
-      // ★ 绝世专属：双层流光金/星肩甲翼片
       const swingP = [sk.sh[0] - sk.face * 9, sk.sh[1] - 3];
       ctx.fillStyle = D.robe === 'abyss_wraith' ? '#5ef0ff' : '#ffd24a';
       circle([sk.sh[0] + sk.face * 2, sk.sh[1] + 1], 2.2);
@@ -539,7 +515,6 @@ function drawDeco(sk, f, L, layer) {
     ctx.beginPath(); ctx.moveTo(h[0] - 6, h[1]); ctx.lineTo(h[0] + 6, h[1]);
     ctx.quadraticCurveTo(kf[0] + 8, kf[1], rTipX, rTipY);
     ctx.quadraticCurveTo(kb[0] - 8, kb[1], h[0] - 6, h[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // ★ 绝世战袍专属：双层流光金边/星纹刺绣与腰封佩玉
     if (D.robe === 'celestial_loom' || D.robe === 'abyss_wraith' || D.robe === 'polar_robe') {
       const trimC = D.robe === 'abyss_wraith' ? '#5ef0ff' : '#ffd24a';
       ctx.strokeStyle = trimC; ctx.lineWidth = 1.1;
@@ -560,7 +535,7 @@ function drawDeco(sk, f, L, layer) {
     const mid = [(hemF[0] + hemB[0]) / 2, Math.max(hemF[1], hemB[1]) + 3];
     ctx.quadraticCurveTo(mid[0] + Math.sin(t * 4) * 3, mid[1], hemB[0], hemB[1]);
     ctx.quadraticCurveTo(kb[0] + bk * 8, kb[1], wB[0], wB[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.8;   // 两道褶
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.8;
     for (const q of [0.35, 0.65]) { const a = lerp2(wB, wF, q), b = lerp2(hemB, hemF, q); ctx.beginPath(); ctx.moveTo(a[0], a[1] + 3); ctx.quadraticCurveTo((a[0] + b[0]) / 2 + bk * 2, (a[1] + b[1]) / 2, b[0], b[1] - 3); ctx.stroke(); }
     if (D.sash) {
       ctx.strokeStyle = D.sash; ctx.lineWidth = 3; line([wB[0] - fc, wB[1] + 1], [wF[0] + fc, wF[1] + 1]);
@@ -653,7 +628,6 @@ function drawBody(sk, f, o) {
   const hideBaseHead = !!(L.deco && L.deco.hideBaseHead);
   if (lod === 0 && L.legend && L.fx && !o.flash) skinGlow([...segs, ...arm], sk, f, L);
   ctx.globalAlpha = alpha;
-  // 外轮廓（LOD 2 远景大团战省去二次描边，保留清晰剪影与武器）
   if (lod < 2) {
     ctx.strokeStyle = L.outline; ctx.fillStyle = L.outline;
     ctx.globalAlpha = alpha * L.outlineA;
@@ -663,9 +637,7 @@ function drawBody(sk, f, o) {
     weapon(sk, L, true, false, f);
     ctx.globalAlpha = alpha;
   }
-  // 身体与流派服饰细节
   for (const s of segs) drawTaperedSeg(s[0], s[1], s[2], s[3], o.flash ? '#fff' : (s[4] ? L.shade : L.body));
-  // 腰封 / 战甲裙甲点缀
   if (!o.flash && lod < 2) {
     ctx.strokeStyle = L.scarf; ctx.lineWidth = isHeavy ? 4.2 : 2.8;
     line([sk.hip[0] - 6, sk.hip[1]], [sk.hip[0] + 6, sk.hip[1]]);
@@ -674,10 +646,8 @@ function drawBody(sk, f, o) {
   if (lod < 2) drawFace(sk, f, L, o.flash);
   if (!hideBaseHead) headAcc(sk, 0, o.flash ? '#fff' : L.body, L);
   weapon(sk, L, false, o.flash, f);
-  // 绞带的曲线与坠子直接使用皮肤配色，不沿骨架画直线刃光。
   if (lod < 2 && L.fx && !o.flash && L.weapon !== 'dyelash') { if (L.legend) skinBlade(sk, f, L); else skinTint(sk, f, L); }
   if (lod === 0 && L.deco && L.deco.zw && !o.flash) drawZodiacGleam(sk, L);
-  // 前手臂（在剑柄之上）
   for (const s of arm) drawTaperedSeg(s[0], s[1], s[2], s[3], o.flash ? '#fff' : L.body);
   if (!o.flash && !isRobed && lod < 2) {
     ctx.strokeStyle = L.scarf; ctx.lineWidth = 2.0;
@@ -686,7 +656,6 @@ function drawBody(sk, f, o) {
   ctx.globalAlpha = 1;
   if (L.deco && lod < 2) drawDeco(sk, f, L, 'front');
 }
-// 头饰：topknot 发髻 hat 斗笠 hood 兜帽 helm 头盔 ponytail 马尾 bun 双髻 band 头带 moon 月牙簪
 function headAcc(sk, grow, color, L) {
   const h = sk.head, nx = h[0] - sk.neck[0], ny = h[1] - sk.neck[1], nl = Math.hypot(nx, ny) || 1;
   const ux = nx / nl, uy = ny / nl, px = -uy, py = ux, bk = -sk.face;
@@ -878,6 +847,8 @@ function headAcc(sk, grow, color, L) {
     }
   }
 }
+
+// --- Constants & State ---
 const HERO_BASE_DECO = {
   liying: { sash: '#5cc8d6', cape: '#102026' },
   chixiao: { shoulder: '#6b241c', sash: '#ff4d2e', cape: '#3b1510' },
@@ -885,9 +856,10 @@ const HERO_BASE_DECO = {
   qingluan: { robe: 'phoenix', robeC: '#163a36', cape: '#0e2b27', back: 'peacock' },
   xuanwu: { robe: 'heavy', breastplate: '#4a5c4e', shoulder: '#384a3d', back: 'crystals' },
 };
-// 武器：sword 剑 dual 双刀 greatsword 巨剑 spear 长枪 fan 扇 fists 拳套 brush 大笔 moonblade 月刃
 const FLAIL = new WeakMap();
 let DRAW_F = null;
+
+// --- Internal Helpers ---
 function flailSim(sk, L, step) {
   const N = 9, hand = sk.hf, key = DRAW_F || L;
   let s = FLAIL.get(key);
@@ -901,7 +873,7 @@ function flailSim(sk, L, step) {
   if (dt <= 0) return s;
   const mode = L.flMode || 'hang', to = L.flTo || hand, far = mode === 'out' || mode === 'ult';
   const want = far ? Math.hypot(to[0] - hand[0], to[1] - hand[1]) : mode === 'spin' ? 140 : mode === 'whip' ? 80 : 62;
-  s.len = far ? want : s.len + (want - s.len) * Math.min(1, dt * 9);   // 收链：长度慢慢缩回去，锤子像被拽回来
+  s.len = far ? want : s.len + (want - s.len) * Math.min(1, dt * 9);
   const sub = 3, h = dt / sub, seg = s.len / (N - 1), P = s.p, O = s.o;
   for (let it = 0; it < sub; it++) {
     P[0][0] = O[0][0] = hand[0]; P[0][1] = O[0][1] = hand[1];
@@ -928,7 +900,7 @@ function flailSim(sk, L, step) {
       const k = (d - seg) / d / w;
       a[0] += dx * k * wa; a[1] += dy * k * wa; b[0] -= dx * k * wb; b[1] -= dy * k * wb;
     }
-    for (let i = 1; i < N; i++) { const gy = i === N - 1 ? -11 : -2; if (P[i][1] > gy && !(kin && i === N - 1)) { P[i][1] = gy; O[i][0] += (P[i][0] - O[i][0]) * 0.3; } }   // 落地拖着走
+    for (let i = 1; i < N; i++) { const gy = i === N - 1 ? -11 : -2; if (P[i][1] > gy && !(kin && i === N - 1)) { P[i][1] = gy; O[i][0] += (P[i][0] - O[i][0]) * 0.3; } }
   }
   return s;
 }

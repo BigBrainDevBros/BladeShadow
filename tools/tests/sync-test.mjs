@@ -1,16 +1,10 @@
-// 云存档“两边新增加起来”的端到端测试：本机把 cloudflare/worker.js 跑起来（D1 用 node:sqlite 模拟），
-// 再开几台“设备”（各自一份 localStorage、各自一份 src/cloud/），走真实的注册、登录、存档、加载。
-// 覆盖：两台设备各自新增的胜负、碎片在云端加起来；重试、刷新、重新登录、断线重连都不重复加；
-//       老存档第一次对账不丢也不多；换号不串；老版本服务器照旧能用；关卡星、侠客、列传、排位按规则合并。
-// 用法：node tools/tests/sync-test.mjs           （Node 22 以上，不用装任何包）
-//       node tools/tests/sync-test.mjs --bundle  测打包好的 cloudflare/worker.bundle.js
-//
-// 找 bug 提示：每个 section 是一个场景；设备之间共用一个 Worker 和数据库。测试里的 sleep 是在等客户端的防抖和自动重试，
-// 不要随便缩短，否则会变成"测试通过但其实没等到同步"。
+/** @module tools/tests/sync-test.mjs — Sync Test module. */
+
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+// --- Constants & State ---
 const ROOT = new URL('../..', import.meta.url);
 const FILE = process.argv.includes('--bundle') ? 'cloudflare/worker.bundle.js' : 'cloudflare/worker.js';
 const { default: worker } = await import(new URL(FILE, ROOT));
@@ -20,6 +14,8 @@ const CLOUD_JS = "(function() {\n  'use strict';\n"
   + "\n})();\n";
 
 let pass = 0, fail = 0;
+
+// --- Internal Helpers ---
 const ok = (cond, label, extra) => {
   if (cond) { pass++; console.log('  ✓ ' + label); }
   else { fail++; console.log('  ✗ ' + label + (extra !== undefined ? '  →  ' + JSON.stringify(extra).slice(0, 300) : '')); }
@@ -27,7 +23,6 @@ const ok = (cond, label, extra) => {
 const section = t => console.log('\n' + t);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/* ---------- D1：和 econ-test 一样用 node:sqlite ---------- */
 function makeD1() {
   const db = new DatabaseSync(':memory:');
   const exec1 = (sql, params) => {
@@ -53,13 +48,19 @@ function makeD1() {
     },
   };
 }
+
+// --- Constants & State ---
 const ENV = { DB: makeD1(), ADMIN_SECRET: 'admin-pass-0123456789' };
+
+// --- Internal Helpers ---
 const row = (sql, ...p) => ENV.DB.raw.prepare(sql).get(...p);
 const cloudProf = name => JSON.parse(row('SELECT profile_json FROM users WHERE username = ?', name).profile_json);
 
-/* ---------- 网络：所有设备共用一个 Worker；可以断网、可以“服务器做完了但回包丢了”、可以假装是老版本服务器 ---------- */
+// --- Constants & State ---
 const NET = { down: false, loseReply: 0, oldServer: false, posts: 0, refresh: 0 };
 let ipN = 0;
+
+// --- Internal Helpers ---
 async function netFetch(url, opts = {}) {
   if (NET.down) throw new TypeError('Failed to fetch');
   const u = new URL(String(url));
@@ -71,11 +72,10 @@ async function netFetch(url, opts = {}) {
   if (NET.loseReply > 0 && u.pathname === '/api/profile' && opts.method === 'POST') { NET.loseReply--; throw new TypeError('connection reset'); }
   if (!NET.oldServer) return res;
   const j = await res.json().catch(() => ({}));
-  delete j.prog;   // 老版本服务器不认识 prog
+  delete j.prog;
   return new Response(JSON.stringify(j), { status: res.status, headers: { 'Content-Type': 'application/json' } });
 }
 
-/* ---------- 一台设备：一份 localStorage；reload() 换一份新的 cloud.js，存储不变（等于刷新网页） ---------- */
 function makeDevice(label, store = new Map()) {   // 传同一个 store：同一个浏览器的两个标签页
   const localStorage = {
     getItem: k => (store.has(k) ? store.get(k) : null),
@@ -101,7 +101,6 @@ function makeDevice(label, store = new Map()) {   // 传同一个 store：同一
     vm.runInContext(CLOUD_JS, vm.createContext(g), { filename: 'cloud.js' });
     dev.CS = g.CloudSave;
     dev.CS.setConfig({ endpoint: 'https://w.test' });
-    // 和游戏里 src/game/05-ui/19-progress-02-profile.js 一样：别的设备加的，加到当前存档上
     if (dev.CS.onProgress) dev.CS.onProgress(d => {
       dev.heard.push(d);
       if (!dev.PROF) return;
@@ -112,17 +111,19 @@ function makeDevice(label, store = new Map()) {   // 传同一个 store：同一
     });
     return dev;
   };
-  // 和游戏一样：载入存档，当成当前的 PROF
   dev.load = async () => { dev.PROF = JSON.parse(JSON.stringify(await dev.CS.loadProfile())); await sleep(1300); return dev.PROF; };
-  // 改一下当前存档再存（立刻上传），等上传结束
   dev.play = async fn => { fn(dev.PROF); dev.CS.saveProfile(dev.PROF, true); await sleep(30); return dev.PROF; };
   return dev.reload();
 }
 const wins = p => p.netWins || 0;
 
-/* ======================================================================= */
+// --- Module Execution ---
 section('两台设备各自新增的胜负、碎片，在云端加起来（不是取大的、也不是后传的覆盖）');
+
+// --- Constants & State ---
 const A = makeDevice('A'), B = makeDevice('B');
+
+// --- Module Execution ---
 await A.CS.register('Sam', 'sampass123');
 await A.load();
 await A.play(p => { p.netWins = 2; });
@@ -132,7 +133,11 @@ await B.load();
 ok(wins(B.PROF) === 2, 'B 登录同一个号，看到 2');
 await A.play(p => { p.netWins += 3; p.netLosses = 1; });
 await B.play(p => { p.netWins += 4; p.frags = { moyu: 5 }; });
+
+// --- Constants & State ---
 let c = cloudProf('Sam');
+
+// --- Module Execution ---
 ok(c.netWins === 9 && c.netLosses === 1 && c.frags.moyu === 5, 'A 又赢 3 输 1、B 又赢 4 拿 5 个碎片：云端 9 胜 1 负 5 碎片（2 + 3 + 4）', [c.netWins, c.netLosses, c.frags]);
 ok(wins(B.PROF) === 9, 'B 上传时服务器带回总数：A 那 3 场加到 B 当前的存档上（不用刷新）', B.PROF.netWins);
 await A.load();
@@ -144,7 +149,7 @@ section('重复同步不重复加：回包丢了重试、刷新网页、重新�
 NET.loseReply = 1;
 await A.play(p => { p.netWins += 1; });
 ok(cloudProf('Sam').netWins === 10, '服务器记上了，但回包丢了', cloudProf('Sam').netWins);
-await sleep(2200);   // 客户端 2 秒后自动重试同一条
+await sleep(2200);
 ok(cloudProf('Sam').netWins === 10, '重试同一条：服务器认得编号，不再加（还是 10）', cloudProf('Sam').netWins);
 A.reload(); await A.load();
 ok(wins(A.PROF) === 10, '刷新网页：显示 10，没有把记过的那条再算一遍', A.PROF.netWins);
@@ -167,21 +172,32 @@ await B.load();
 ok(wins(B.PROF) === 12, 'B 加载：12');
 
 section('老存档第一次走新逻辑：不丢、不多，只把本机多出来的补上去');
-NET.oldServer = true;   // 先用“老版本服务器”造一个老号：云端 10 胜，存档按绝对数存
+NET.oldServer = true;
+
+// --- Constants & State ---
 const O1 = makeDevice('O1');
+
+// --- Module Execution ---
 await O1.CS.register('Old', 'oldpass123'); await O1.load();
-// 老版本服务器按网页报的绝对数存；现在的服务器不再收绝对数（能拿来把进度退回去重新领），这里直接把老服务器存下的写进库
+
+// --- Internal Helpers ---
 const oldStore = (name, f) => { const p = cloudProf(name); f(p); ENV.DB.raw.prepare('UPDATE users SET profile_json = ? WHERE username = ?').run(JSON.stringify(p), name); };
+
+// --- Module Execution ---
 await O1.play(p => { p.netWins = 10; p.frags = { yanling: 4 }; });
 oldStore('Old', p => { p.netWins = 10; p.frags = { yanling: 4 }; });
 ok(cloudProf('Old').netWins === 10, '老服务器：绝对数，云端 10');
 ok(!O1.store.has('renying-prog-' + O1.CS.getUser().uid) || JSON.parse(O1.store.get('renying-prog-' + O1.CS.getUser().uid)).seen === null, '老服务器不回 prog：网页不建账本，照旧传绝对数');
-await O1.play(p => { p.netWins = 12; });   // 本机又赢 2 场，还是老服务器
+await O1.play(p => { p.netWins = 12; });
 oldStore('Old', p => { p.netWins = 12; });
+
+// --- Constants & State ---
 const O2 = makeDevice('O2');
+
+// --- Module Execution ---
 await O2.CS.login('Old', 'oldpass123'); await O2.load();
-O2.store.set('renying-prof-' + O2.CS.getUser().uid, JSON.stringify({ ...O2.PROF, netWins: 8 }));   // O2 的本机镜像比较旧：8
-NET.oldServer = false;   // 服务器升级
+O2.store.set('renying-prof-' + O2.CS.getUser().uid, JSON.stringify({ ...O2.PROF, netWins: 8 }));
+NET.oldServer = false;
 O1.reload(); await O1.load();
 ok(wins(O1.PROF) === 12 && cloudProf('Old').netWins === 12, 'O1 第一次对账：本机 12、云端 12，不多不少', [O1.PROF.netWins, cloudProf('Old').netWins]);
 O2.reload(); await O2.load();
@@ -189,7 +205,11 @@ ok(wins(O2.PROF) === 12 && cloudProf('Old').netWins === 12, 'O2 本机只有旧�
 await O1.play(p => { p.netWins += 1; });
 await O2.play(p => { p.netWins += 1; });
 ok(cloudProf('Old').netWins === 14, '之后两边各赢 1：14', cloudProf('Old').netWins);
-const O3 = makeDevice('O3');   // 迁移时本机比云端多：多出来的补上去
+
+// --- Constants & State ---
+const O3 = makeDevice('O3');
+
+// --- Module Execution ---
 await O3.CS.login('Old', 'oldpass123');
 O3.store.set('renying-prof-' + O3.CS.getUser().uid, JSON.stringify({ name: 'Old', netWins: 20, frags: { yanling: 4 } }));
 await O3.load();
@@ -198,7 +218,11 @@ O3.reload(); await O3.load();
 ok(cloudProf('Old').netWins === 20, '再加载：不会再补一次', cloudProf('Old').netWins);
 
 section('换号不串：A 号没报的增量不会进 B 号');
+
+// --- Constants & State ---
 const S = makeDevice('S');
+
+// --- Module Execution ---
 await S.CS.register('Xia', 'xiapass123'); await S.load();
 NET.down = true;
 await S.play(p => { p.netWins = 50; });
@@ -222,50 +246,86 @@ ok(c.rk.pts === 3000, '排位：B 传的那份更旧（at 小），云端留 A �
 ok(c.netWins === 12, '胜场在这期间没被绝对数覆盖：还是 12', c.netWins);
 
 section('短效令牌 + 续期令牌：过期了网页自己换，几个标签页一起换也不掉线；偷来的续期令牌一用，这台设备整组退出');
+
+// --- Internal Helpers ---
 const admin = (path, body) => worker.fetch(new Request('https://w.test' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ENV.ADMIN_SECRET, 'CF-Connecting-IP': '10.8.0.1' }, body: JSON.stringify(body) }), ENV).then(r => r.json());
+
+// --- Constants & State ---
 const L = makeDevice('L');
-await L.CS.register('Lao', 'laopass123'); await L.load();   // 开关没开：老式令牌
+
+// --- Module Execution ---
+await L.CS.register('Lao', 'laopass123'); await L.load();
+
+// --- Constants & State ---
 const legacyTok = L.store.get('renying-cloud-token');
+
+// --- Module Execution ---
 ok(legacyTok && !L.store.has('renying-cloud-refresh'), '开关没开：老式 30 天令牌，没有续期令牌');
 ok((await admin('/api/admin/flags', { k: 'auth.refresh', mode: 'all', why: '测试' })).ok, '开关改成所有人');
 L.reload(); L.CS.init(); await sleep(50);
 ok(L.store.has('renying-cloud-refresh') && L.store.get('renying-cloud-token') !== legacyTok, '刷新网页：老令牌自动换成新的一套，不用重新登录');
 await L.load(); await L.play(p => { p.netWins = 3; });
 ok(cloudProf('Lao').netWins === 3, '换完照常存档', cloudProf('Lao').netWins);
+
+// --- Constants & State ---
 const R = makeDevice('R');
+
+// --- Module Execution ---
 await R.CS.register('Ren', 'renpass123'); await R.load();
+
+// --- Constants & State ---
 const r0 = R.store.get('renying-cloud-refresh'), t0 = R.store.get('renying-cloud-token');
+
+// --- Module Execution ---
 ok(r0 && t0 && +R.store.get('renying-cloud-exp') - Date.now() > 29 * 60e3, '新登录：30 分钟的令牌加续期令牌');
-ENV.DB.raw.prepare("UPDATE sessions SET expires_at = 1 WHERE user_id = (SELECT id FROM users WHERE username = 'Ren')").run();   // 令牌在服务器那边过期了，网页还不知道
+ENV.DB.raw.prepare("UPDATE sessions SET expires_at = 1 WHERE user_id = (SELECT id FROM users WHERE username = 'Ren')").run();
 NET.refresh = 0;
 await R.play(p => { p.netWins = 5; });
 await sleep(50);
 ok(cloudProf('Ren').netWins === 5 && NET.refresh === 1 && R.store.get('renying-cloud-token') !== t0 && R.store.get('renying-cloud-refresh') !== r0, '存档时服务器回 401：网页换一次令牌再传，进度没丢', [cloudProf('Ren').netWins, NET.refresh]);
 ok(R.CS.getSyncState().state === 'ok', '同步状态是正常，不是“登录过期”', R.CS.getSyncState());
-R.store.set('renying-cloud-exp', String(Date.now() + 20e3));   // 快过期了
+R.store.set('renying-cloud-exp', String(Date.now() + 20e3));
 NET.refresh = 0;
+
+// --- Constants & State ---
 const r1 = R.store.get('renying-cloud-refresh');
+
+// --- Module Execution ---
 await R.play(p => { p.netWins += 1; });
 await sleep(50);
 ok(NET.refresh === 1 && R.store.get('renying-cloud-refresh') !== r1 && cloudProf('Ren').netWins === 6, '快过期时：先换再传，不等 401', NET.refresh);
-// 同一个浏览器两个标签页（共用 localStorage）同时发现过期
+
+// --- Constants & State ---
 const R2 = makeDevice('R2', R.store);
+
+// --- Module Execution ---
 await R2.load();
 ENV.DB.raw.prepare("UPDATE sessions SET expires_at = 1 WHERE user_id = (SELECT id FROM users WHERE username = 'Ren')").run();
 R.store.set('renying-cloud-exp', '1');
 NET.refresh = 0;
 await Promise.all([R.play(p => { p.netWins += 1; }), R2.play(p => { p.frags = { moyu: 2 }; })]);
 await sleep(1500);
+
+// --- Constants & State ---
 const dRen = row("SELECT COUNT(*) AS n FROM devices d JOIN users u ON u.id = d.user_id WHERE u.username = 'Ren'").n;
+
+// --- Module Execution ---
 ok(cloudProf('Ren').netWins === 7 && (cloudProf('Ren').frags || {}).moyu === 2, '两个标签页同时换令牌：两边的存档都传上去了', [cloudProf('Ren').netWins, cloudProf('Ren').frags, NET.refresh]);
 ok(dRen === 1 && R.CS.getSyncState().state !== 'expired' && R2.CS.getSyncState().state !== 'expired', '没有被当成偷用：设备还在，两个标签页都没掉线', [dRen, R.CS.getSyncState().state, R2.CS.getSyncState().state]);
-// 有人偷走了续期令牌：本人先换了，偷的人再拿旧的来用
+
+// --- Constants & State ---
 const stolen = R.store.get('renying-cloud-refresh');
+
+// --- Module Execution ---
 ENV.DB.raw.prepare("UPDATE sessions SET expires_at = 1 WHERE user_id = (SELECT id FROM users WHERE username = 'Ren')").run();
 await R.play(p => { p.netWins += 1; });
 await sleep(50);
 ok(cloudProf('Ren').netWins === 8 && R.store.get('renying-cloud-refresh') !== stolen, '本人照常用，令牌换过了');
+
+// --- Constants & State ---
 const thief = await worker.fetch(new Request('https://w.test/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '6.6.6.6' }, body: JSON.stringify({ refresh: stolen, insist: true }) }), ENV).then(r => r.json());
+
+// --- Module Execution ---
 ok(!thief.ok && thief.reused, '偷的人拿旧的来换：不给，这台设备整组退出', thief);
 await R.play(p => { p.netWins += 1; });
 await sleep(50);
@@ -275,13 +335,24 @@ await sleep(1500);
 ok(cloudProf('Ren').netWins === 9 && wins(R.PROF) === 9, '重新登录：没传上去的那 1 场补传了', [cloudProf('Ren').netWins, R.PROF.netWins]);
 await R.CS.logout();
 ok(!R.store.has('renying-cloud-refresh') && !R.store.has('renying-cloud-token') && !R.store.has('renying-cloud-exp'), '退出登录：令牌和续期令牌都清掉');
-// 设备列表：A 在列表里退出 B，B 下一个请求就是 401（续期也换不到）
+
+// --- Constants & State ---
 const DA = makeDevice('DA'), DB = makeDevice('DB');
+
+// --- Module Execution ---
 await DA.CS.register('Dui', 'duipass123'); await DA.load();
 await DB.CS.login('Dui', 'duipass123'); await DB.load();
+
+// --- Constants & State ---
 const dl = await DA.CS.devices();
+
+// --- Module Execution ---
 ok(dl.ok && dl.devices.length === 2 && dl.devices.filter(d => d.current).length === 1, 'A 看到两台设备，标出了自己这台', dl);
+
+// --- Constants & State ---
 const bId = dl.devices.find(d => !d.current).id;
+
+// --- Module Execution ---
 await DA.CS.logoutDevice(bId);
 await DB.play(p => { p.netWins = 4; });
 await sleep(50);
@@ -301,7 +372,7 @@ section('同一个浏览器的几个标签页：一个退出、换号，别的�
   await sleep(50);
   ok(T2.CS.getUser() && T2.CS.getUser().name === 'Tab2' && heardT2.some(m => m.type === 'login'), '标签页 1 登录：标签页 2 跟着变成这个号，游戏收到通知', [T2.CS.getUser(), heardT2]);
   await T2.load();
-  T2.CS.saveProfile({ ...T2.PROF, netWins: 77 }, false);   // 标签页 2 有一份还没传的存档（防抖中）
+  T2.CS.saveProfile({ ...T2.PROF, netWins: 77 }, false);
   await T1.CS.logout(); await T1.CS.login('Tab1', 'tabpass123');
   await sleep(1500);
   ok(cloudProf('Tab1').netWins === 0 && cloudProf('Tab2').netWins === 0, '标签页 1 换成别的号：标签页 2 那份旧账号的存档不会写进新号（也不会这时候再传）', [cloudProf('Tab1').netWins, cloudProf('Tab2').netWins]);
@@ -319,10 +390,14 @@ section('同一个浏览器的几个标签页：一个退出、换号，别的�
 }
 
 section('乱报的增量：编号不对、键不认识、一次加太多，都不认');
+
+// --- Constants & State ---
 const tok = A.CS.getUser().token;
 const bad = await worker.fetch(new Request('https://w.test/api/profile', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, 'CF-Connecting-IP': '10.9.9.9' },
   body: JSON.stringify({ profile: { netWins: 999999 }, prog: { deltas: [{ id: 'nothex!', d: { netWins: 5 } }, { id: 'abcdef01', d: { ink: 5000, rating: 9, 'frags.<x>': 3 } }, { id: 'abcdef02', d: { netWins: 99999 } }, { id: 'abcdef03', d: { netWins: -99999 } }] } }) }), ENV);
 const bj = await bad.json();
+
+// --- Module Execution ---
 c = cloudProf('Sam');
 ok(bad.status === 200 && c.netWins === 12 && !('<x>' in (c.frags || {})), '都没加上，报上来的绝对数 999999 也不认', [c.netWins, bj.prog]);
 

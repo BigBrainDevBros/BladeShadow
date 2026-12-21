@@ -1,8 +1,7 @@
-// 英文界面词条 · 补漏：说明页、电脑难度、模式介绍、列传页面、社区、武库、架势与徽记、地图地利。
-// 这些句子在英文界面里一直显示中文，tools/audits/en-coverage-audit.mjs 扫出来以后补在这里。
-// 规则和其他 30-ui-copy 文件一样：键必须和源码里的中文一字不差；带数字的句子写在 src/i18n.js 的 PATTERNS_EN。
+/** @module src/data/30-ui-copy-20-gaps.js — 30 UI Copy 20 Gaps module. */
+
+// --- Module Execution ---
 Object.assign(UI_COPY_EN, {
-  // 首页和模式大厅（src/page.html 的 #single 和各模式说明）
   "2D 俯视角多人守城与肉鸽远征": "2D top-down co-op defense and roguelike expedition",
   "故事与试炼": "Stories and Trials",
   "挑选三位豪杰排定出战顺序，胜者保留残血守擂，直至一方全灭！": "Pick three heroes and set their order. The winner stays in with the health they have left, until one side is wiped out!",
@@ -21,7 +20,6 @@ Object.assign(UI_COPY_EN, {
   "选定电脑境界后点击开启，进入点将台点选你的神魔出战侠客。": "Pick the AI difficulty and start, then choose your hero in the draft.",
   "切换架势": "Switch Stance",
   "敌方阵线": "Enemy Lineup",
-  // 电脑难度（src/data/20-levels.js 的 desc 和 traits）
   "反应很慢（0.42~0.7 秒），很少格挡（15%），一套最多打 2 下，技能常常乱放，三成动作会失误。适合熟悉移动、按键手感和技能命中。": "Very slow reactions (0.42–0.7s), rarely guards (15%), combos of at most 2 hits, often wastes skills and fumbles three moves in ten. Good for learning movement, controls and landing skills.",
   "反应 0.4 秒以上": "Reacts in 0.4s+",
   "很少格挡 (15%)": "Rarely guards (15%)",
@@ -41,7 +39,6 @@ Object.assign(UI_COPY_EN, {
   "自我对弈训练": "Self-play trained",
   "九成精准招架": "90% perfect parries",
   "骗闪与压起身": "Baits and wake-up pressure",
-  // 说明页（src/page.html 的 #help）：键位说明被 <kbd> 切成几段，每段单独一条
   "，可二段跳；燕翎在空中按住可以飞": ", double jump available; Yan Ling can hold it in the air to fly",
   "鼠标左键或": "Left click or",
   "，连点五段": ", tap for a five-hit chain",
@@ -71,7 +68,6 @@ Object.assign(UI_COPY_EN, {
   "（按住左键再点右键）：都会把对手短暂打飞，打中后可以接着连。": " (hold left click, then tap right click): every one briefly launches the opponent, so you can keep comboing after it lands.",
   "连招示例：五段连击的最后一下把对手打飞，马上跳起追上去，空中连点两下左键（第二下是下砸）；远程招式也会把对手短暂打飞，可以接着连。": "Combo example: the last hit of the five-hit chain launches the opponent. Jump after them right away and tap left click twice in the air (the second hit slams down). Ranged moves also briefly launch the opponent, so you can follow up.",
   "触控板两指点按就是右键。单人练习时按 P 暂停，M 静音。": "On a trackpad, a two-finger tap is a right click. In solo practice press P to pause and M to mute.",
-  // 侠客列传（src/game/04-modes/22-saga.js）：页面上的状态和按钮；剧情本身另算
   "每位侠客自己的故事：五节、一个抉择、两个结局": "Each hero's own story: five chapters, one choice, two endings",
   "每人一条路": "One Road Each",
   "每位侠客各有各的来路：五节故事、一个抉择、两个结局。每位侠客的进度分开存。": "Every hero has a road of their own: five chapters, one choice, two endings. Progress is saved separately for each hero.",
@@ -87,7 +83,6 @@ Object.assign(UI_COPY_EN, {
   "再战一次": "Fight Again",
   "返回列传": "Back to Sagas",
   "最近走完的：": "Recently finished:",
-  // 社区（src/social.js）
   "所有在线玩家都能看到，点名字可以加好友": "Everyone online can see this. Click a name to add a friend",
   "正在连接大厅…": "Connecting to the lobby…",
   "你好": "Hello",
@@ -100,7 +95,6 @@ Object.assign(UI_COPY_EN, {
   "好局": "Good game",
   "承让": "Well fought",
   "无法连接到云端服务器，请检查网络连接或接口配置": "Can't reach the cloud server. Check your network connection or the server settings",
-  // 武库（src/armory/、src/armory-core.js）：标签页、说明和武器箱名
   "皮肤图鉴": "Skin Codex",
   "武学": "Martial Arts",
   "徽记 · 灵宠 · 装备": "Badges · Pets · Loadouts",
@@ -175,7 +169,6 @@ Object.assign(UI_COPY_EN, {
   "自选赤霄饰品": "Crimson Cosmetic of Your Choice",
   "（武库获取或破关解锁）": "(from the Armory or by clearing stages)",
   "个 · 商店价": "· Shop price",
-  // 架势与武学徽记（src/game/05-ui/27-combat-loadouts.js）
   "攻击硬直更长，伤害略低，攻击距离缩短。": "Longer hitstun, slightly less damage, shorter reach.",
   "轻击判定更窄更远，蓄力斩后摇增加。": "Light attack hitboxes are narrower and reach further; charged slashes recover slower.",
   "打开连段追步窗口；紫金阶可改接技能。": "Opens a chase-step window; Purple Gold can cancel into a skill instead.",
@@ -185,7 +178,6 @@ Object.assign(UI_COPY_EN, {
   "腾空时最多续一次空中冲刺；紫金阶可接空中技能。": "Restores up to one air dash while airborne; Purple Gold can cancel into an aerial skill.",
   "打开退步窗口；紫金阶退步带短暂无敌。": "Opens a retreat-step window; at Purple Gold the step grants brief invincibility.",
   "窗口延长 30%，踏进距离略增。": "Window 30% longer, slightly longer step-in.",
-  // 地图地利（src/data/12-maps.js 的 fav）
   "链锤强袭：近崖拽击力道强劲，坠崖判定门槛降低。": "Chain Assault: pulls near the cliff hit harder and knock opponents over the edge more easily.",
   "极性推拒：两极磁场排斥增强，更易将敌弹落断崖。": "Polar Repulsion: stronger magnetic push makes it easier to knock enemies off the cliff.",
   "凌空渡虚：浮空滞空与三段跳，身处险境不易失足。": "Sky Walker: hovering and a triple jump make it hard to fall off.",
@@ -208,14 +200,12 @@ Object.assign(UI_COPY_EN, {
   "机簧润滑：酒雾浸润傀丸，蓄力出击冷却恢复提速。": "Oiled Springs: the wine mist soaks the puppet ball, so charged strikes recover faster.",
   "破防": "Guard Break",
   "破防推掌": "Guard-Break Palm",
-  // 点将台角色卡的无障碍标签（src/game/05-ui/23-prematch-04-ban-pick-ui.js）：「青锋，游龙剑客，已禁用」按逗号逐段查
   "已禁用": "banned",
   "当前不可选": "not available",
   "已选中": "selected",
   "已被选择": "already picked",
   "未拥有": "Not owned",
   "本周限免": "Free this week",
-  // 2v2 组队、蹴鞠、社区（src/page.html、src/social.js）
   "主导航": "Main navigation",
   "战场异变": "Battle mutator",
   "两人一组默契配合，可带电脑同袍或同屏对决！": "Team up in pairs: bring an AI teammate or face off on the same screen!",
@@ -229,7 +219,6 @@ Object.assign(UI_COPY_EN, {
   "观战 4 天道 AI 对决": "Watch 4 Transcendent AIs Fight",
   "制胜球数": "Goals to win",
   "连不上牵线服务器，检查网络": "Can't reach the matchmaking server. Check your network",
-  // Milestone 1：8v8 大型团战、空中蓄力与扩展键位
   "攻击（地面/空中蓄力）": "Attack (Hold: Ground / Air Charge)",
   "虚招翻滚（C）": "Feint Roll (C)",
   "聚气弹反（F）": "Qi Surge Parry (F)",
@@ -259,7 +248,6 @@ Object.assign(UI_COPY_EN, {
   "战意号令!": "Rally Cry!",
   "墨灵聚气": "Ink Spirit Surge",
   "我在此": "Here!",
-  // Milestone 2：8 只灵宠、招式自选、8 枚新武学徽记
   "铁壁": "Ironwall",
   "疾电": "Tempest",
   "血怒": "Bloodlust",
@@ -285,7 +273,6 @@ Object.assign(UI_COPY_EN, {
   "携宠": "Assign Pet",
   "灵宠": "Pet",
   "招式自选流派": "Custom Skill Variants",
-  // Milestone 4 & 5：新模式与首页分类
   "人机切磋 · 8v8 团战 · 历练闯关": "Play vs AI · 8v8 Battles · Story & Trials",
   "大型团战": "Large-Scale",
   "群雄会战": "Grand Melee",
@@ -601,7 +588,6 @@ Object.assign(UI_COPY_EN, {
   "铁壁护阵": "Wall Defense",
   "包抄后排": "Backline Flank",
   "智策自适应": "Smart Adaptive Tactic",
-  // v1.3.0: 援护换阵、跨侠客武学共鸣、泼墨山河与复盘接管
   "援": "Ast",
   "援护": "Assist",
   "换阵连携": "Hot-Tag Swap",
@@ -620,7 +606,6 @@ Object.assign(UI_COPY_EN, {
   "复盘接管 · 8秒残局演练": "Replay Takeover · 8s Drill",
   "已重置残局接管帧": "Takeover frame reset",
   "已导出本局战局墨卷": "Battle Scroll PNG exported",
-  // v1.5.0: 回放置顶筛选预览、观战遥测与历史赛季履历
   "置顶": "Pin",
   "已置顶": "Pinned",
   "全部回放": "All Replays",

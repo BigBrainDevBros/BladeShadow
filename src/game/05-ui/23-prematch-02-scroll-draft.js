@@ -1,12 +1,17 @@
-// ======================= 对局秘卷选择 =======================
-// 本文件：对局秘卷选择（开打前每位侠客选一卷）：推荐、倒计时、锁定、联机两边同步。
+/** @module src/game/05-ui/23-prematch-02-scroll-draft.js — 23 Prematch 02 Scroll Draft module. */
+
+// --- Internal Helpers ---
 function skipInteractiveDraft() {
   return (typeof navigator !== 'undefined' && /node|jsdom/i.test(navigator.userAgent || '')) ||
     (typeof window !== 'undefined' && (window.RENYING_TEST || window.__RENYING_TEST__)) ||
     (typeof process !== 'undefined' && process.env && (process.env.NODE_TEST_CONTEXT || process.env.RENYING_TEST));
 }
+
+// --- Constants & State ---
 let competitiveDraft = null, competitiveDraftTimer = null, onlineCompetitiveDraft = null;
 const COMPETITIVE_DRAFT_SECONDS = 7.5;
+
+// --- Internal Helpers ---
 function competitiveRecommendations(state) {
   return state.picks.map((team, side) => team.map((_, slot) => {
     const ids = state.candidates[side][slot] || [];
@@ -116,7 +121,7 @@ function competitiveDraftAdvance() {
     const cb = d.onComplete;
     const state = d.state;
     competitiveDraft = null;
-    if (currentScreen === 'buffDraft') showScreen(null);   // 选完密卷就收起这一页，不然开打了还盖在场上
+    if (currentScreen === 'buffDraft') showScreen(null);
     if (cb) cb(state);
     return;
   }
@@ -166,7 +171,6 @@ function competitiveDraftStart(state, mode, opts, onComplete, online = false) {
   const sides = online ? [NET.role === 'host' ? 0 : 1] : [0, 1];
   for (let side = 0; side < 2; side++) for (let slot = 0; slot < state.picks[side].length; slot++) {
     const human = sides.includes(side) && competitiveHumanSlots(state, mode, opts, side).includes(slot);
-    // Keep the other player's online slots empty so their client can choose them.
     const remoteHuman = online && side !== sides[0] && competitiveHumanSlots(state, mode, opts, side).includes(slot);
     if (!human && !remoteHuman && !state.selections[side][slot] && recommendations[side][slot]) preMatchSelect(state, side, slot, recommendations[side][slot]);
   }
@@ -214,6 +218,8 @@ function competitiveDraftStart(state, mode, opts, onComplete, online = false) {
   }, 50);
   if (online && NET.role === 'host') competitiveDraftMaybeFinishOnline();
 }
+
+// --- Module Execution ---
 window.addEventListener('keydown', e => {
   if (currentScreen !== 'buffDraft' || !competitiveDraft || e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^Digit[1-5]$/.test(e.code) || /^Numpad[1-5]$/.test(e.code)) {

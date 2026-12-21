@@ -1,25 +1,12 @@
-// ======================= 居合斩穴（居合拔刀与八脉点穴）物理与招式系统 =======================
-// 本模块实现《刃影》完全可回滚确定性的「居合斩穴」武学体系（RYPhysics.IaidoAcupoint）：
-//   一、居合蓄势（Iaido Sheath-Draw Stance）：
-//     1. 拔刀张力蓄积曲线（收心 -> 蓄势 -> 瞬拔甜点 -> 满弓 -> 过蓄势衰）
-//     2. 居合瞬拔完美帧窗口（精确核心帧判定、零起手瞬闪、破甲与点穴精度加成）
-//     3. 穿身居合一闪轨迹（三次缓动速度剖面、连续线段-胶囊扫掠防穿模、纳刀迟斩队列）
-//     4. 居合见切反击闪（蓄势迎击窗口、招架化解、穿身反斩与自动点穴）
-//   二、八脉点穴（8-Meridian Acupoint System）：
-//     1. 八大核心穴位：百会(Crown)、膻中(Chest)、气海(Dantian)、曲池(Arm)、
-//        合谷(Hand)、风池(Neck)、涌泉(Foot)、命门(Spine)
-//     2. 基于攻击高度、入射角度、背击/破招与受击姿态的身体分区瞄准算法
-//     3. 封穴减益聚合（移速迟滞、气海封气、护体脆弱、招式冷却冻结、内劲衰减）
-//     4. 经脉共振链与「经脉震爆」（2穴经典配对共振、3穴及以上内气引爆与震荡击退）
-//     5. 主动「运功冲穴」反解时机窗口（完美脉冲全清+气浪反震、良性半解、走火反噬）
-// 全程无非确定性随机源与时间依赖，严格量化，完整支持联机回滚与状态校验。
+/** @module src/game/02-combat/07-physics/09-iaido-acupoint.js — 09 Iaido Acupoint module. */
 
+// --- Constants & State ---
 var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPhysics || {}) : {});
 
+// --- Module Execution ---
 (function (root) {
   'use strict';
 
-  // ----------------------- 确定性数学与常量 -----------------------
   var FIXED_DT = 1 / 60;
   var QUANT_SCALE = 10000;
   var INV_QUANT = 0.0001;
@@ -60,7 +47,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return hash >>> 0;
   }
 
-  // ----------------------- 居合蓄势配置参数 -----------------------
   var IAIDO_PROFILES = Object.freeze({
     standard: Object.freeze({
       id: 'standard',
@@ -115,7 +101,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     })
   });
 
-  // ----------------------- 八脉点穴定义表 -----------------------
   var ACUPOINT_ORDER = Object.freeze([
     'baihui', 'tanzhong', 'qihai', 'quchi',
     'hegu', 'fengchi', 'yongquan', 'mingmen'
@@ -279,7 +264,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     })
   });
 
-  // 经典双穴共振配对表（触发额外经脉震爆倍率与特效标识）
   var RESONANCE_PAIRS = Object.freeze({
     'baihui+yongquan': Object.freeze({ name: '天地贯通', dmgMul: 1.45, kbScale: 1.35, guardShatter: 42 }),
     'qihai+tanzhong': Object.freeze({ name: '任脉闭锁', dmgMul: 1.38, kbScale: 1.15, guardShatter: 58 }),
@@ -288,7 +272,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     'baihui+mingmen': Object.freeze({ name: '督脉逆冲', dmgMul: 1.42, kbScale: 1.30, guardShatter: 48 })
   });
 
-  // ----------------------- 状态创建与回滚序列化 -----------------------
   function createIaidoState(profileKey) {
     var key = IAIDO_PROFILES[profileKey] ? profileKey : 'standard';
     return {
@@ -304,7 +287,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       counterTriggered: false,
       sheathCooldown: 0,
 
-      // 穿身居合一闪轨迹状态
       dashActive: false,
       dashFrames: 0,
       dashDuration: 0,
@@ -319,7 +301,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       dashAcupointBonus: 0,
       dashHitTargets: [],
 
-      // 纳刀迟斩队列
       delayedCuts: []
     };
   }
@@ -344,7 +325,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       resonanceCount: 0,
       sealImmunityFrames: 0,
 
-      // 主动运功冲穴状态
       unsealActive: false,
       unsealFrames: 0,
       unsealTotalFrames: 0,
@@ -458,7 +438,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return h >>> 0;
   }
 
-  // ----------------------- 一、居合蓄势与拔刀张力曲线 -----------------------
   function computeTensionCurve(frames, profileKey) {
     var prof = IAIDO_PROFILES[profileKey] || IAIDO_PROFILES.standard;
     var f = Math.max(0, frames | 0);
@@ -467,20 +446,17 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var postureStability = 1.0;
 
     if (f <= prof.settleFrames) {
-      // 收心阶段：张力平缓启动（二次缓入）
       var t0 = f / Math.max(1, prof.settleFrames);
       tension = 0.14 * t0 * t0;
       phase = 'settling';
       postureStability = 1.10;
     } else if (f < prof.sweetSpotStart) {
-      // 蓄势拉升阶段：快速 S 曲线攀升至 0.88
       var t1 = (f - prof.settleFrames) / Math.max(1, prof.sweetSpotStart - prof.settleFrames);
       var sCurve = t1 * t1 * (3 - 2 * t1);
       tension = 0.14 + 0.74 * sCurve;
       phase = 'building';
       postureStability = 1.05;
     } else if (f <= prof.sweetSpotEnd) {
-      // 居合瞬拔甜点区间：张力达到巅峰 1.00（核心帧额外增益）
       var mid = (prof.sweetSpotStart + prof.sweetSpotEnd) * 0.5;
       var halfSpan = Math.max(1, (prof.sweetSpotEnd - prof.sweetSpotStart) * 0.5);
       var bell = 1 - abs(f - mid) / halfSpan;
@@ -488,13 +464,11 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       phase = 'sweetspot';
       postureStability = 1.25;
     } else if (f <= prof.peakHoldEnd) {
-      // 满弓维持阶段：略微回落并维持高压
       var t3 = (f - prof.sweetSpotEnd) / Math.max(1, prof.peakHoldEnd - prof.sweetSpotEnd);
       tension = lerp(0.90, 0.82, t3);
       phase = 'peak_hold';
       postureStability = 0.96;
     } else {
-      // 过蓄势衰阶段：虎口酸麻，张力与身法稳定性下滑
       var t4 = clamp((f - prof.peakHoldEnd) / Math.max(1, prof.maxHoldFrames - prof.peakHoldEnd), 0, 1);
       tension = lerp(0.82, 0.42, t4);
       phase = 'overdrawn';
@@ -525,7 +499,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     iaidoSt.counterWindowLeft = iaidoSt.counterArmed ? prof.counterWindowFrames : 0;
     iaidoSt.counterTriggered = false;
 
-    // 纳刀沉腰：大幅制动水平滑移速度
     fighter.vx = q((fighter.vx || 0) * 0.25);
     return {
       entered: true,
@@ -605,7 +578,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     iaidoSt.counterWindowLeft = 0;
     iaidoSt.sheathCooldown = prof.sheathCooldownFrames;
 
-    // 启动穿身居合一闪轨迹
     iaidoSt.dashActive = true;
     iaidoSt.dashFrames = 0;
     iaidoSt.dashDuration = grade === 'perfect_sweetspot' ? Math.max(6, prof.dashDurationFrames - 2) : prof.dashDurationFrames;
@@ -636,7 +608,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // 居合见切反击闪（敌招入距瞬间拔刀化解并穿身反斩）
   function evaluateCounterIaido(defender, iaidoSt, incomingAttack, attacker, stageW, wallMargin) {
     if (!iaidoSt.stanceActive || !iaidoSt.counterArmed || iaidoSt.counterWindowLeft <= 0) {
       return { triggered: false };
@@ -689,7 +660,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // 穿身居合一闪运动学与连续线段-胶囊扫掠碰撞
   function stepDashSlash(fighter, iaidoSt, targets, dt) {
     if (!iaidoSt.dashActive) return { active: false, hits: [] };
     var stepDt = Number.isFinite(dt) ? dt : FIXED_DT;
@@ -700,7 +670,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     iaidoSt.dashPrevY = q(fighter.y || 0);
 
     var u = clamp(iaidoSt.dashFrames / Math.max(1, iaidoSt.dashDuration), 0, 1);
-    // 三次爆发-急停缓动：前 25% 极速启动，中段巡航，末尾干脆刹停
     var ease = u < 0.5
       ? (4 * u * u * u)
       : (1 - Math.pow(-2 * u + 2, 3) * 0.5);
@@ -713,7 +682,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     fighter.x = nextX;
     fighter.y = nextY;
 
-    // 连续线段扫掠判定：防止超高速穿身跳过目标身体碰撞盒
     var hits = [];
     if (Array.isArray(targets)) {
       var minX = Math.min(iaidoSt.dashPrevX, nextX);
@@ -733,7 +701,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
         if (xOverlap && yOverlap) {
           iaidoSt.dashHitTargets.push(tgId);
           var cutDamage = q(32 * iaidoSt.dashPowerMul);
-          // 将迟斩伤害排入纳刀迟斩队列
           iaidoSt.delayedCuts.push({
             targetIdx: tgId,
             framesLeft: prof.delayedCutFrames,
@@ -770,20 +737,17 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 二、八脉点穴身体分区瞄准与封穴 -----------------------
   function resolveAcupointTarget(attackInfo, defender) {
     var atk = attackInfo || {};
     var def = defender || {};
     var defHeight = 114 * clamp(def.size || 1, 0.7, 1.6);
     var posture = def.state || 'idle';
 
-    // 姿态导致的身体有效高度与局部暴露系数
     var heightScale = posture === 'crouch' ? 0.68 : (posture === 'knockdown' ? 0.35 : 1.0);
     var effectiveH = Math.max(36, defHeight * heightScale);
     var defGroundY = def.y || 0;
     var hitY = Number.isFinite(atk.hitY) ? atk.hitY : (defGroundY - effectiveH * 0.55);
 
-    // 归一化命中高度 relY：0 为足底，1 为头顶
     var relY = clamp((defGroundY - hitY) / effectiveH, 0, 1);
     var angleDeg = clamp(Number.isFinite(atk.angleDeg) ? atk.angleDeg : 0, -85, 85);
     var isBackHit = !!atk.isBackHit;
@@ -800,16 +764,13 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       var id = ACUPOINT_ORDER[i];
       var pt = ACUPOINTS[id];
 
-      // 1. 高度分区匹配分
       var dy = abs(relY - pt.centerY);
       var inZone = relY >= pt.zoneYMin && relY <= pt.zoneYMax;
       var score = (inZone ? 1.0 : 0.45) - dy * 2.15;
 
-      // 2. 攻击入射角度匹配分
       var angleDiff = abs(angleDeg - pt.idealAngleDeg);
       score += clamp(1 - angleDiff / 75, 0, 1) * 0.48;
 
-      // 3. 背击/破招/防反/空中姿态加权
       if (pt.preferBack) {
         score += isBackHit ? 0.85 : -0.45;
       } else if (isBackHit && (id === 'tanzhong' || id === 'qihai')) {
@@ -869,10 +830,8 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       acupointSt.sealOrder.push(acupointId);
     }
 
-    // 注入经脉共振能量
     acupointSt.resonanceCharge = q(clamp(acupointSt.resonanceCharge + 38 * pt.sealPower, 0, 150));
 
-    // 自动检查是否触发「经脉震爆」
     var resonance = evaluateMeridianResonance(acupointSt);
 
     return {
@@ -887,7 +846,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // 聚合所有激活封穴的战斗修正系数
   function computeSealModifiers(acupointSt) {
     var mods = {
       moveSpeedMul: 1.0,
@@ -952,7 +910,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return mods;
   }
 
-  // ----------------------- 经脉共振链与「经脉震爆」 -----------------------
   function findBestResonancePair(activeIds) {
     var best = null;
     for (var i = 0; i < activeIds.length; i++) {
@@ -1012,12 +969,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var knockbackVy = q(isMajorChain ? -540 : -360);
     var guardShatter = Math.round((pairMatch ? pairMatch.pair.guardShatter : 32) * (isMajorChain ? 1.35 : 1.0));
 
-    // 引爆后消耗部分或全部封穴，并给予短暂免疫窗口防止同帧循环引爆
     if (isMajorChain) {
       clearAllSeals(acupointSt);
       acupointSt.resonanceImmunityFrames = 90;
     } else {
-      // 双穴共振保留最短残余时间以维持压制，但清空共振槽并开启冷却
       for (var k = 0; k < activeIds.length; k++) {
         var sk = acupointSt.seals[activeIds[k]];
         sk.framesLeft = Math.min(sk.framesLeft, 75);
@@ -1056,12 +1011,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     acupointSt.sealOrder = [];
   }
 
-  // ----------------------- 主动「运功冲穴」反解时机窗口 -----------------------
   function beginCounterUnseal(acupointSt) {
     if (acupointSt.activeCount <= 0 || acupointSt.unsealActive || acupointSt.unsealCooldown > 0) {
       return { started: false };
     }
-    // 封穴越多、或气海被封时，运功脉冲窗口略微收紧但仍保持公平可读
     var qihaiSealed = acupointSt.seals.qihai && acupointSt.seals.qihai.active;
     var totalFrames = 28 + Math.min(10, acupointSt.activeCount * 3);
     var windowCenter = Math.round(totalFrames * 0.58);
@@ -1092,7 +1045,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var purgedCount = acupointSt.activeCount;
     acupointSt.unsealActive = false;
 
-    // 1. 完美脉冲：清空全部封穴 + 护体气浪震退近身敌人 + 恢复护体与内气 + 短暂免疫
     if (f >= acupointSt.unsealPerfectStart && f <= acupointSt.unsealPerfectEnd) {
       clearAllSeals(acupointSt);
       acupointSt.resonanceCharge = 0;
@@ -1110,7 +1062,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // 2. 良性脉冲：冲开最早一个封穴，其余封穴剩余时间减半
     if (f >= acupointSt.unsealWindowStart && f <= acupointSt.unsealWindowEnd) {
       var removedId = acupointSt.sealOrder.length > 0 ? acupointSt.sealOrder.shift() : '';
       if (removedId && acupointSt.seals[removedId]) {
@@ -1135,7 +1086,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // 3. 时机失误：走火反噬（短暂硬直 + 冷却）
     acupointSt.unsealCooldown = 72;
     acupointSt.unsealBacklashFrames = 14;
     return {
@@ -1146,12 +1096,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 三、统一每帧步进管线 -----------------------
   function stepIaidoAcupoint(fighter, iaidoSt, acupointSt, targets, dt) {
     var stepDt = Number.isFinite(dt) ? dt : FIXED_DT;
     var events = [];
 
-    // 1. 居合状态步进
     if (iaidoSt) {
       var prof = IAIDO_PROFILES[iaidoSt.profile] || IAIDO_PROFILES.standard;
       if (iaidoSt.sheathCooldown > 0) iaidoSt.sheathCooldown--;
@@ -1190,7 +1138,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
         }
       }
 
-      // 推进纳刀迟斩队列
       for (var c = iaidoSt.delayedCuts.length - 1; c >= 0; c--) {
         var cut = iaidoSt.delayedCuts[c];
         cut.framesLeft--;
@@ -1209,7 +1156,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       }
     }
 
-    // 2. 八脉点穴与运功冲穴步进
     var sealModifiers = null;
     if (acupointSt) {
       if (acupointSt.resonanceImmunityFrames > 0) acupointSt.resonanceImmunityFrames--;
@@ -1217,7 +1163,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       if (acupointSt.unsealCooldown > 0) acupointSt.unsealCooldown--;
       if (acupointSt.unsealBacklashFrames > 0) acupointSt.unsealBacklashFrames--;
 
-      // 衰减激活的封穴计时器
       var expired = [];
       for (var i = 0; i < ACUPOINT_ORDER.length; i++) {
         var id = ACUPOINT_ORDER[i];
@@ -1239,7 +1184,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
         events.push({ type: 'acupoint_expired', points: expired });
       }
 
-      // 推进运功冲穴进度，超时未按键则自动结算为走火反噬
       if (acupointSt.unsealActive) {
         acupointSt.unsealFrames++;
         if (acupointSt.unsealFrames === acupointSt.unsealWindowStart) {
@@ -1251,7 +1195,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
         }
       }
 
-      // 无新封穴注入时缓慢衰减共振能量
       if (acupointSt.resonanceCharge > 0) {
         acupointSt.resonanceCharge = q(Math.max(0, acupointSt.resonanceCharge - 6.5 * stepDt));
       }
@@ -1265,7 +1208,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 导出 RYPhysics.IaidoAcupoint -----------------------
   root.IaidoAcupoint = {
     VERSION: '1.0.0',
     FIXED_DT: FIXED_DT,

@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/qianji.js — Qianji module. */
+
 Object.assign(SKILLS, {
-  // ---- 千机 · Q：金丝回环（throwball） ----
   throwball: { name: '金丝回环', cd: 0, desc: '沿当前朝向放出傀丸。金丝让它在有限距离内持续往返；普攻与蓄力攻击可以击打傀丸，改变方向并加速。傀丸回到身边后会再次出发。',
     can: f => !projs.some(p => p.kind === 'ironball' && p.owner === f.idx && !p.dead),
     lack: () => '傀丸已在阵中',
@@ -22,8 +23,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['qf_charge', 20] : ['l1a', 50],
     ai: (me, foe, d) => !projs.some(p => p.kind === 'ironball' && p.owner === me.idx && !p.dead) && d > 120 },
-  // R snaps the tether into a fast lash and remains available as a hitstun breakout.
-  // ---- 千机 · R：穿丝急袭（ballspike） ----
   ballspike: { name: '穿丝急袭', cd: 8, breakout: true, desc: '牵引傀丸沿当前朝向高速穿击，随后回到往返环。即使千机正处于受击硬直或浮空，也能强制解控发动；需要傀丸在场。',
     can: f => projs.some(p => p.kind === 'ironball' && p.owner === f.idx && !p.dead),
     lack: () => '阵中无傀丸',

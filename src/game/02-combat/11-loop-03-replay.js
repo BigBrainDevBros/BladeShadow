@@ -1,6 +1,9 @@
-// ======================= 对战回放 =======================
-// 对战的逻辑完全由“开场状态 + 每一帧双方的操作”决定，所以只记操作，回放时重新算一遍
+/** @module src/game/02-combat/11-loop-03-replay.js — 11 Loop 03 Replay module. */
+
+// --- Constants & State ---
 const RP_KEY = 'renying-replays', RP_MAX = 10, RP_PIN_MAX = 5, RP_KEYFRAME_EVERY = 120, RP_KEYFRAME_MAX = 240, RP_CODE_PREFIX = 'RYRP2:';
+
+// --- Internal Helpers ---
 function rpStripForCode(m) {
   if (!m || typeof m !== 'object') return null;
   const keep = ['v', 'kind', 'mode', 'room', 'ranked', 'sub', 'four', 'raid', 'large', 'teamCount', 'teamSize', 'fighterCount', 'ch', 'ch4', 'chAll', 'pl', 'slots', 'names', 'skins', 'w', 'wins', 'frames', 't', 'level', 'playerSide', 'mapActive', 'stats', 'competitiveScrolls', 'raidSquadSize', 'raidWave', 'tag3', 'teams', 'teamIdx', 'round', 'mutator', 'towerFloor', 'scrolls', 'chapter', 'chapterNode', 'runId', 'st0', 'ev'];
@@ -9,7 +12,11 @@ function rpStripForCode(m) {
   if (Array.isArray(m.segments) && m.segments.length) out.segments = m.segments.map(s => rpStripForCode(s)).filter(Boolean);
   return out;
 }
+
+// --- Constants & State ---
 const RP_B64_ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+// --- Internal Helpers ---
 function rpB64UrlEncode(str) {
   const bytes = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(str) : Array.from(unescape(encodeURIComponent(str)), c => c.charCodeAt(0));
   let out = '';
@@ -60,10 +67,11 @@ function rpDecodeCode(code) {
   if (!obj.t) obj.t = Date.now();
   return obj;
 }
-// 训AI 用的真实轨迹：录这一局时每 TR_EVERY 帧采一条「状态 + 双方操作」，一局最多留 TR_PER_MATCH 条。
-// 以前这里导出的是写死的常量数组（同一个假状态、同一个动作、奖励只看输赢），拿这种数据训练只会学到乱按。
+
+// --- Constants & State ---
 const TR_KEY = 'renying-train-set', TR_SET_MAX = 4000, TR_EVERY = 4, TR_LEGACY_EVERY = 6, TR_PER_MATCH = 3600;
 
+// --- Internal Helpers ---
 function ctrlKey(c) {
   const b = c.buf;
   let s = inBits(c.held) + ':' + c.atkT;
@@ -76,7 +84,6 @@ function recBegin(kind) {
   Object.assign(REC, { on: true, bad: false, kind, f: 0, nf: 0, ev: [], tr: [], trStart: null, post: ['', ''], last: [-1, -1],
     meta: { v: VERSION, kind, mode: M.mode, playerSide: localIdx(), trainSlots: kind === 'net' ? [...((ROLL.slots || [])[localIdx()] || [])] : active.filter(f => human.includes(f.ctrl)).map(f => f.idx), mapActive: !!mapNow(), level: M.level || '', tac0: typeof getDefaultTeamTactic === 'function' ? getDefaultTeamTactic() : 'auto', ch: [A.chIdx, B.chIdx], trEvery: TR_EVERY, st0: capState(), t: Date.now() } });
   if (M.hasBuffs && M.competitiveScrolls) REC.meta.competitiveScrolls = JSON.parse(JSON.stringify(M.competitiveScrolls));
-  // pl：哪几个人按玩家的规则选目标。回放里大家都是普通 Ctrl，不记的话玩家会被当成电脑去配合队友，回放就走样了
   if (isLargeTeam()) {
     const tc = teamCount(), n = active.length;
     Object.assign(REC.meta, { large: true, teamCount: tc, teamSize: M.teamSize || Math.max(1, Math.floor(n / tc)), fighterCount: n, chAll: active.map(f => f.chIdx), pl: active.map(f => !cpuTeamwork(f)) });
@@ -87,22 +94,19 @@ function recBegin(kind) {
   if (kind === 'loc' && M.mode === 'tag3') Object.assign(REC.meta, { tag3: true, teams: jclone(M.teams || []), teamIdx: [...(M.teamIdx || [0, 0])], round: M.round || 1, mutator: M.teamMutator || 'normal' });
   if (kind === 'loc' && M.mode === 'tower') Object.assign(REC.meta, { towerFloor: M.towerFloor || 1, scrolls: [...(M.towerPerks || [])] });
   if (kind === 'loc' && M.mode === 'saga' && typeof SG !== 'undefined') Object.assign(REC.meta, { chapter: SG.hero || '', chapterNode: SG.node || 0 });
-  // 联机：按键是按“每台电脑”记的（一台可能管两个人），回放时要知道每台电脑管哪几个人；2v2 / 大团战里没人管的是电脑，回放时照样让它想
   if (kind === 'net') {
-    Object.assign(REC.meta, { slots: ROLL.slots.map(s => s.slice()), room: netRoomMode, ranked: !!NET.isRanked });   // 房间规则也记下：回放时按它判断 2v2、同袍肉鸽、四象、群雄、神决
+    Object.assign(REC.meta, { slots: ROLL.slots.map(s => s.slice()), room: netRoomMode, ranked: !!NET.isRanked });
     if (isRaid()) REC.meta.raidWave = M.raidWave || 1;
     if (active.length > 2 || isRaid()) Object.assign(REC.meta, { four: is2v2(), raid: isRaid(), sub: netRoomMode, ch4: [A.chIdx, B.chIdx, C.chIdx, D.chIdx] });
   }
 }
-// 回放要恢复/记录的人：支持 1v1、2v2、同袍肉鸽，以及最多 4 队 32 人的大型团战/四象争锋
 const rpFighters = m => {
   if (m && m.fighterCount > 2) return FIGHTERS.slice(0, Math.min(MAX_FIGHTERS, m.fighterCount));
   const tc = (m && m.teamCount) || ((m && (m.mode === 'quad' || m.room === 'quad')) ? 4 : 2);
   const size = (m && m.teamSize) || (m && m.st0 && m.st0.M && m.st0.M.teamSize) || 0;
   if (size > 2 || (tc > 2 && size > 0)) return FIGHTERS.slice(0, Math.min(MAX_FIGHTERS, size * tc));
   return m && (m.four || m.raid) ? [A, B, C, D] : [A, B];
-};   // 同袍肉鸽：A、C、D 打魔首 B（两人队时 D 藏着）
-// 本地对战：在角色读操作之前记下双方控制器的状态（只记变化）
+};
 function rpPoint() {
   if (REC.on && REC.kind === 'loc') {
     rpFighters(REC.meta).forEach((f, i) => { if (ctrlKey(f.ctrl) !== REC.post[i]) REC.ev.push([REC.f, i, inBits(f.ctrl.held), f.ctrl.atkT, { ...f.ctrl.buf }]); });
@@ -116,7 +120,6 @@ function rpPoint() {
   }
 }
 function rpPost() { if (REC.on && REC.kind === 'loc') REC.post = rpFighters(REC.meta).map(f => ctrlKey(f.ctrl)); }
-// 联机：只记两边都确认过的帧
 function recNet() {
   if (!REC.on || REC.kind !== 'net') return;
   const R = ROLL, me = localIdx(), upto = Math.min(R.F, R.remLast + 1);
@@ -141,7 +144,6 @@ function rpStore(list) {
   for (;;) {
     try { localStorage.setItem(RP_KEY, JSON.stringify(list)); return; }
     catch (e) {
-      // 空间不够：先丢最旧的训练轨迹（几十 KB 一条），再丢最旧的整场回放
       const fat = list.find(m => m && Array.isArray(m.tr) && m.tr.length);
       if (fat) { delete fat.tr; continue; }
       if (list.length <= 1) return;
@@ -149,8 +151,6 @@ function rpStore(list) {
     }
   }
 }
-// 一帧的状态特征（18 维：血量、护甲、内力、奥义槽、站位、朝向、滞空、硬直、正对与否）。
-// 数值全部来自这一局真实的角色对象，不是编的。
 function trFeat(f, o) {
   const r3 = v => Math.round(v * 100) / 100;
   return [
@@ -173,12 +173,11 @@ function trActionBits(c) {
     | (buf.drop !== undefined ? 1 << 11 : 0) | (buf.heavy !== undefined ? 1 << 12 : 0);
 }
 function trSample() {
-  if (RESIM || !REC.on || REC.bad || !REC.meta || !A || !B || A.hidden || B.hidden) return;   // RESIM 是回滚重算，同一帧会再走一遍
-  if (REPLAY.on) return;   // 看回放不重复上传
+  if (RESIM || !REC.on || REC.bad || !REC.meta || !A || !B || A.hidden || B.hidden) return;
+  if (REPLAY.on) return;
   const tf = REC.kind === 'net' && typeof ROLL !== 'undefined' ? ROLL.F : REC.f;
   if (tf % TR_EVERY) return;
   if (!A.ctrl || !B.ctrl) return;
-  // 前 28 项保持旧训练轨迹兼容；末尾为每名本机玩家记录其自身视角的状态与输入。
   const players = [];
   for (const slot of REC.meta.trainSlots || []) {
     const f = fighterByIdx(slot);
@@ -192,8 +191,11 @@ function trSample() {
   if (REC.trStart === null) REC.trStart = tf;
   if (REC.tr.length > TR_PER_MATCH) { REC.tr.shift(); REC.trStart += TR_EVERY; }
 }
-// 样本记录的格式：s 是 19 维状态，a 是玩家这一帧按住的键（位掩码），r 由血量/护甲变化和胜负算出来。
+
+// --- Constants & State ---
 const TR_STATE_DIM = 19;
+
+// --- Internal Helpers ---
 function trEpisodes(m) {
   const rows = Array.isArray(m && m.tr) ? m.tr : [], slots = Array.isArray(m && m.trainSlots) && m.trainSlots.length ? m.trainSlots : [m && m.kind === 'net' ? Math.max(0, Math.min(1, +m.playerSide || 0)) : 0];
   const episodes = [];
@@ -241,7 +243,6 @@ function trDownload(rows, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return true;
 }
-// 逐行解析训练集文件：一行一个样本，坏行跳过并报行号（返回 { added, bad, total }）
 function trImportText(txt) {
   const rows = [], bad = [];
   String(txt || '').split(/\r?\n/).forEach((line, i) => {
@@ -430,7 +431,6 @@ function matchReviewData(m) {
   const practiceSignal = falls > 0 || combo >= 3 || taken > dealt * 1.2 || (attacks >= 8 && (far / attacks >= 0.25 || misfaced / attacks >= 0.2));
   const worthwhile = duration >= 120 * 12 && (practiceSignal || closeFinish);
   const reviewReason = falls > 0 ? 'edge' : closeFinish ? 'close' : combo >= 5 ? 'combo' : 'decision';
-  // Match Review 2.0: structured event timeline, neutral efficiency score, and per-segment breakdown
   const timeline = [];
   const pushMarker = (frame, kind, label, detail) => {
     const f = Math.max(0, Math.floor(+frame || 0));
@@ -559,6 +559,8 @@ function replayJump(m, frame) {
   if ($id('rpPause')) $id('rpPause').textContent = cvT('继续');
   replaySeek(frame);
 }
+
+// --- Module Execution ---
 $id('endReview').addEventListener('click', e => {
   const vote = e.target.closest('[data-review-vote]');
   if (vote) {
@@ -580,7 +582,8 @@ $id('endReviewBtn').addEventListener('click', () => {
   panel.classList.toggle('hidden', !open);
   btn.setAttribute('aria-expanded', String(open));
 });
-// 联机录像两队的名字：双人共斗是两个人一队打电脑，其余是房主一队、加入的人一队
+
+// --- Internal Helpers ---
 function rpNetNames(m) {
   const h = (NET.names || {}).host || '游客', c = (NET.names || {}).client || '游客';
   return m.raid ? [h + ' · ' + c, '魔首'] : m.four && m.sub === 'pp_cc' ? [h + ' · ' + c, '电脑'] : [h, c];
@@ -636,7 +639,6 @@ function replayModeTag(m) {
   if (m.mode === 'saga') return `${cvT('侠客列传')} · ${cvT(CHARS.find(c => c.id === m.chapter)?.name || '')} · ${cvT('第')} ${(m.chapterNode || 0) + 1}`;
   return cvT('本地对战');
 }
-// 回放库界面、置顶保护、筛选搜索与回放码预览已拆分至 11-loop-03c-replay-ui.js
 function startReplay(m) {
   if (!m || !m.ev || !m.st0) return;
   debugHitbox = false;
@@ -717,7 +719,6 @@ function replayInspectRender() {
   }
   if (advance) advance.disabled = !REPLAY.on || !REPLAY.paused || M.phase === 'end';
 }
-// 联机录像里每台电脑管哪几个人（fighter 序号）；以前的录像没记，那时只有 1v1：房主 A、加入的人 B
 const rpSlots = m => (m && Array.isArray(m.slots) && m.slots.length === 2) ? m.slots : [[0], [1]];
 function replayFrame() {
   if (REPLAY.kind === 'net') {
@@ -782,6 +783,8 @@ function replayEnd(w) {
   endReviewShow(REPLAY.m);
   setTimeout(() => showScreen('end'), 300);
 }
+
+// --- Module Execution ---
 $id('rpWatch').addEventListener('click', () => { if (RP.last) startReplay(RP.last); });
 $id('rpPause').addEventListener('click', () => { REPLAY.paused = !REPLAY.paused; $id('rpPause').textContent = cvT(REPLAY.paused ? '继续' : '暂停'); rpInfo(); });
 $id('rpHz').addEventListener('input', e => { REPLAY.hz = Math.max(1, Math.min(120, Math.round(+e.target.value || 120))); REPLAY.frameAcc = 0; replayInspectRender(); });
@@ -803,8 +806,6 @@ for (const b of document.querySelectorAll('#rpBar [data-sp]')) b.addEventListene
 });
 window.addEventListener('keydown', e => { if (REPLAY.on && e.code === 'Space' && M.phase !== 'end') { e.preventDefault(); e.stopImmediatePropagation(); $id('rpPause').click(); } }, true);
 
-// 复盘接管残局演练模块已拆分至 11-loop-03b-replay-takeover.js
-
-// ======================= 青锋行打通：每破一章的首领，在刃影领奖励（青锋行发来 3、6、10，依次是第一、二、三章） =======================
+// --- Constants & State ---
 const QFX_REW = [[3, 200, ''], [6, 300, ''], [10, 500, 'qf_qfx']];
 const QFX = { busy: false };

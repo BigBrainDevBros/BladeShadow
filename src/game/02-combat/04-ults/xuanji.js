@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/xuanji.js — Xuanji module. */
+
 Object.assign(ULTS, {
-  // ---- 玄玑 · 大招 E：星宿归元（celestial） ----
   celestial: { name: '星宿归元', desc: '布下北斗七星天枢阵，七道星辉星丸自高空跨层追踪齐射敌阵并引落紫微星雷，同时为自身及附近队友回复气血与满架势。',
     begin(f, foe) {
       f.sp = 'cast'; f.spN = 0; f.vx = 0; f.spPose = 'yx_play'; f.invul = 0.55;

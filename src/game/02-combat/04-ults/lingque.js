@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/lingque.js — Lingque module. */
+
 Object.assign(ULTS, {
-  // ---- 凌雀 · 大招 E：万线归宗（needlestorm） ----
   needlestorm: { name: '万线归宗', desc: '凌雀跃至半空织就漫天悬丝罗网，子母梭如疾风暴雨全屏交错绞杀敌人（7 段 12 伤害 + 终结 56 伤害），附加【雀芒】印记并重置换影冷却。',
     begin(f, foe) {
       f.sp = 'cast'; f.spN = 0; f.spPose = 'du_l1s'; f.invul = 0.40; f.vx = 0; f.vy = -360; f.plat = -1; f.y -= 1; SFX.superOn();
@@ -30,7 +31,7 @@ Object.assign(ULTS, {
         for (let i = 0; i < targets.length; i++) {
           const tf = targets[i];
           const sc = typeof multiTargetScale === 'function' ? multiTargetScale(i) : 1;
-          applyHit(f, tf, { dmg: Math.max(1, Math.round(56 * sc)), kb: [300, -700], stun: 0.55, hs: i === 0 ? 0.16 : 0.04, launch: true, unblockable: true, ult: true, noScale: true, big: i === 0, dir: f.face }, [tf.x, tf.y - 50]);   // kb 只写大小，方向由 dir 带
+          applyHit(f, tf, { dmg: Math.max(1, Math.round(56 * sc)), kb: [300, -700], stun: 0.55, hs: i === 0 ? 0.16 : 0.04, launch: true, unblockable: true, ult: true, noScale: true, big: i === 0, dir: f.face }, [tf.x, tf.y - 50]);
           addNeedleMark(tf, 1);
         }
         if (targets.length) {

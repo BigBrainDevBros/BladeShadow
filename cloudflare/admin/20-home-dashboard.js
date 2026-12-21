@@ -1,4 +1,6 @@
-/* ---------- 总览看板 ---------- */
+/** @module cloudflare/admin/20-home-dashboard.js — 20 Home Dashboard module. */
+
+// --- Internal Helpers ---
 async function vHome() {
   const [s, a] = await Promise.all([api('stats'), api('audit')]);
   const rows = a.rows.slice(0, 8);

@@ -1,11 +1,6 @@
-// ======================= 墨球蹴鞠：把墨球打进对方球门 =======================
-// 本文件：墨球蹴鞠的规则、墨球的物理（旋转、带球、神扑、异象球场）、进球和开球、电脑踢球的思路（CujuAICtrl）、球场和比分的画法、模式卡上的按钮。
-// 规则：两边各一个球门（A/C 守左门、B/D 守右门），场中一颗墨球。普攻和技能打中墨球就把它打飞，先达到制胜球数（默认 3 球）的一方赢；
-//   到时间比分领先的一方赢，平分进「金球决胜」，谁先进球谁赢。不比气血：侠客挨打照样硬直、倒地，但气血一直是满的。
-// 各侠客的技能自然变成不同的踢法：勾陈的飞锤勾住墨球拽回身前，磁仙负极吸球、正极把球弹飞，千机铁球/傀儡与离影分身可截球，铁山震地挑球，凌霜寒冰滑球，
-//   格挡（↓）能挡下飞来的墨球（精准格挡触发神扑）。
-// 状态全在 M.cuju 里（球的位置速度、比分、进球后的停顿），跟着 M 进回滚存档；物理只用固定步长，不用随机数。
-// 找 bug 提示：球被打出去的方向和力度在 cujuHit；撞人、撞门框在 cujuBallStep；进球判定在 cujuGoalCheck；电脑在 CujuAICtrl.think。
+/** @module src/game/04-modes/22-modes-09-cuju/01-physics.js — 01 Physics module. */
+
+// --- Constants & State ---
 const CUJU = {
   W: 2400,          // 球场宽度（含两边的墙）
   R: 24,            // 墨球默认半径
@@ -35,15 +30,20 @@ const CUJU_CHAOS_LIST = [
   { id: 'fire', name: '烈焰疾球' },
   { id: 'fastmeter', name: '双倍蓄气' },
 ];
+
+// --- Internal Helpers ---
 const cujuOn = () => M.mode === 'cuju' || !!(typeof netRoom === 'function' && netRoom() && netRoom().rule === 'cuju');
 const cujuBall = () => (M.cuju && M.cuju.ball) || null;
 const cujuTarget = () => (M.cuju && M.cuju.target) || M.cujuTarget || CUJU.target;
 const cujuBallR = () => (M.cuju && M.cuju.chaos === 'big' ? 36 : CUJU.R);
-const cujuSide = f => (f && f.idx % 2) || 0;               // 0 是 A/C 一边（守左门、攻右门），1 是 B/D 一边
+const cujuSide = f => (f && f.idx % 2) || 0;
 const cujuAttackDir = f => cujuSide(f) === 0 ? 1 : -1;
 const cujuFighters = () => (typeof allFighters === 'function' ? allFighters() : [A, B]);
-const CUJU_TRAIL = [];   // 墨球的拖影：只是画面，不进存档
 
+// --- Constants & State ---
+const CUJU_TRAIL = [];
+
+// --- Internal Helpers ---
 function cujuNewBall() {
   return { x: STAGE_W / 2, y: -320, vx: 0, vy: 0, spin: 0, spinV: 0, iced: 0, last: -1, cd: [0, 0, 0, 0], held: 0, resting: false };
 }
@@ -55,7 +55,6 @@ function cujuPickChaos() {
   M.cuju.chaosT = 25;
   if (!RESIM) say(`球场异象 · ${chosen.name}`, 1.4, 'big');
 }
-// 每回合（startRound）开局：摆好双方和墨球
 function cujuRoundInit() {
   const target = M.cujuTarget || CUJU.target;
   if (!M.cuju) {
@@ -81,7 +80,6 @@ function cujuRoundInit() {
   CUJU_TRAIL.length = 0;
   if (M.cujuChaos) cujuPickChaos();
 }
-// 进球后重新开球：侠客回到各自半场，气、极性和冷却保留，墨球从中圈落下
 function cujuKickoff() {
   const cj = M.cuju;
   const spots = is2v2()
@@ -100,8 +98,6 @@ function cujuKickoff() {
   if (!RESIM) { ring(STAGE_W / 2, -320, 80, '233,196,106', 0.4); SFX.gong(); }
 }
 
-// ---------- 打中墨球 ----------
-// tryHit（普攻）和 strike（近身技能）出手时都先问一下这里；打中墨球不算打中人，同一招还能接着打到对手
 function cujuHit(f, hb, m) {
   if (!cujuOn() || !M.cuju || M.cuju.pause > 0 || M.phase !== 'fight') return false;
   const b = M.cuju.ball, R = cujuBallR();
@@ -109,38 +105,33 @@ function cujuHit(f, hb, m) {
   const dir = m.dir || f.face || 1;
   const kb = m.kb || [0, 0], dmg = m.dmg || 10;
   const fireMul = M.cuju.chaos === 'fire' ? 1.18 : 1;
-  let power = (330 + Math.abs(kb[0]) * 0.85 + dmg * 10) * fireMul;   // 轻击一脚六百上下，满蓄力斩一千五
+  let power = (330 + Math.abs(kb[0]) * 0.85 + dmg * 10) * fireMul;
   if (m.ult) power *= 1.25;
-  let vy = kb[1] > 0 ? kb[1] * 0.9 : kb[1] * 0.85 - 220;            // 下砸的招把球往地上砸，其余的都带点弧线
+  let vy = kb[1] > 0 ? kb[1] * 0.9 : kb[1] * 0.85 - 220;
   let spinV = dir * 6;
   const held = f.ctrl && f.ctrl.held;
   if (!f.onGround()) {
-    // 空中击球：按住 ↓ 头槌下砸，否则凌空抽射
     if (held && held.down) { vy = Math.max(vy, 420); spinV = dir * 12; }
     else { power *= 1.12; vy = Math.min(vy, -180); spinV = dir * 10; }
   } else if (held && held.up) {
-    // ↑ + 攻击：高弧度挑射越过防守
     power *= 0.86;
     vy = Math.min(vy, -760) - 160;
     spinV = -dir * 8;
   } else if (held && held.down) {
-    // ↓ + 攻击：贴地抽射
     power *= 1.08;
     vy = -70;
     spinV = dir * 10;
   }
-  // 侠客专属踢法加成
   const hid = f.ch && f.ch.id;
   if (hid === 'tieshan' && (kb[1] > 100 || f.state === 'skill')) {
-    vy = Math.min(vy, -680);   // 铁山震地挑球，方便接空中抽射
+    vy = Math.min(vy, -680);
   } else if (hid === 'lingshuang' && (f.state === 'skill' || f.state === 'special')) {
-    b.iced = 2.2;              // 凌霜寒气附着：球在地上滑行更远
+    b.iced = 2.2;
   } else if (hid === 'yuxiao' && (f.state === 'skill' || f.state === 'special')) {
     const goalY = -CUJU.GH * 0.5;
     vy = lerp(vy, (goalY - b.y) * 1.4, 0.35);
   }
   const maxV = M.cuju.chaos === 'fire' ? 2700 : CUJU.maxV;
-  // 继承击球侠客自身速度与迎球凌空反冲动能，并按击球偏移高度施加真实自旋扭矩
   const strikeVx = clamp((f.vx || 0) * 0.35, -240, 240);
   const volleyBoost = (b.vx * dir < -260) ? Math.min(340, Math.abs(b.vx) * 0.2) : 0;
   const offCenter = clamp((b.y - (hb[1] + hb[3]) * 0.5) / Math.max(12, R), -1.2, 1.2);
@@ -154,7 +145,7 @@ function cujuHit(f, hb, m) {
   b.last = f.idx; b.cd[f.idx] = 0.14; b.held = 0;
   M.cuju.touches[f.idx] = (M.cuju.touches[f.idx] || 0) + 1;
   const meterGain = M.cuju.chaos === 'fastmeter' ? 6 : 3;
-  f.meter = Math.min(100, f.meter + meterGain);   // 踢球也聚气，不打人也能放大招
+  f.meter = Math.min(100, f.meter + meterGain);
   const sp = Math.hypot(b.vx, b.vy);
   M.cuju.topSpeed = Math.max(M.cuju.topSpeed || 0, Math.round(sp));
   hitstop = Math.max(hitstop, power > 1300 ? 0.06 : 0.03);
@@ -167,7 +158,6 @@ function cujuHit(f, hb, m) {
   }
   return true;
 }
-// 飞行道具碰到墨球：推着球走；勾陈的飞锤勾住墨球拽回身前；千机铁球轰击墨球
 function cujuProjHits(b) {
   const R = cujuBallR(), box = [b.x - R, b.y - R, b.x + R, b.y + R];
   for (const p of projs) {
@@ -194,7 +184,6 @@ function cujuProjHits(b) {
     if (!RESIM) { ring(b.x, b.y, 60, owner ? owner.look.slash : '255,255,255', 0.25); SFX.ballHit(); }
   }
 }
-// 千机傀儡 & 离影分身截球
 function cujuDeflectors(b) {
   const R = cujuBallR(), box = [b.x - R, b.y - R, b.x + R, b.y + R];
   const sp = Math.hypot(b.vx, b.vy);
@@ -224,7 +213,6 @@ function cujuDeflectors(b) {
     }
   }
 }
-// 磁仙：负极把墨球吸到身前（「磁极」吸得又快又远，平时身边也有一点吸力），正极「磁极」炸开时把球弹飞
 function cujuMagnet(b) {
   for (const f of cujuFighters()) {
     if (!f.ch || f.ch.passive !== 'magnet') continue;
@@ -251,7 +239,6 @@ function cujuMagnet(b) {
     }
   }
 }
-// 墨球撞到侠客的身体：格挡就是扑救（精准格挡触发神扑，普通扑救掉一点架势），慢球带球过人，快球直接穿过去
 function cujuBodies(b) {
   const R = cujuBallR();
   for (const f of cujuFighters()) {
@@ -283,24 +270,22 @@ function cujuBodies(b) {
       }
       continue;
     }
-    // 顺畅带球：贴地慢球在身前移动时稳稳带在脚下
     if (f.onGround() && Math.abs(f.vx) > 40 && speed < 520 && -b.y < 85 && Math.sign(b.x - f.x) === f.face) {
       b.vx = damp(b.vx, f.vx * 1.08, 12, STEP);
       b.vy = Math.min(b.vy, -40);
       b.last = f.idx;
       continue;
     }
-    const fvx = clamp(f.vx, -400, 400), fvy = clamp(f.vy, -400, 400);   // 冲刺、位移技能撞到球也只当是走路带了一下
+    const fvx = clamp(f.vx, -400, 400), fvy = clamp(f.vy, -400, 400);
     const rvx = b.vx - fvx, rvy = b.vy - fvy, dot = rvx * nx + rvy * ny;
     if (dot < 0) { b.vx -= 1.5 * dot * nx; b.vy -= 1.5 * dot * ny; }
-    if (Math.sign(fvx) === Math.sign(nx)) b.vx += fvx * 0.25;   // 迎着球走才带一下，背着球走不把球往自家门里推
-    const after = Math.hypot(b.vx, b.vy), cap = Math.max(850, speed);   // 碰到身体不会让球变得更快
+    if (Math.sign(fvx) === Math.sign(nx)) b.vx += fvx * 0.25;
+    const after = Math.hypot(b.vx, b.vy), cap = Math.max(850, speed);
     if (after > cap) { b.vx *= cap / after; b.vy *= cap / after; }
     if (ny > 0.5 && b.vy < 60) b.vy = 60;
-    if (Math.abs(ny) < 0.5 && b.y > -R - 2) b.vy = Math.min(b.vy, -70);   // 贴地被人带着走：颠一下（碰到身体不算触球，进球记在最后出脚的人身上）
+    if (Math.abs(ny) < 0.5 && b.y > -R - 2) b.vy = Math.min(b.vy, -70);
   }
 }
-// 圆和方块（横梁）相撞：推出去、按法线弹回
 function cujuRect(b, r, e) {
   const R = cujuBallR(), cx = clamp(b.x, r[0], r[2]), cy = clamp(b.y, r[1], r[3]);
   let nx = b.x - cx, ny = b.y - cy; const d = Math.hypot(nx, ny);
@@ -329,13 +314,11 @@ function cujuBallStep(b) {
   if (!Number.isFinite(b.spinV)) b.spinV = 0;
   for (let i = 0; i < b.cd.length; i++) if (b.cd[i] > 0) b.cd[i] -= STEP;
   if (b.iced > 0) b.iced = Math.max(0, b.iced - STEP);
-  // 静止休眠态：贴地且速度/自旋均极低时零微抖；受外力（击球/磁力/碰人）后自动唤醒
   if (b.resting && b.y >= -R - 0.5 && Math.abs(b.vx) < CUJU.sleepV && Math.abs(b.vy) < 1 && Math.abs(b.spinV) < 0.25) {
     b.y = -R; b.vx = 0; b.vy = 0; b.spinV = 0;
     return;
   }
   b.resting = false;
-  // 重力 + 真二维马格努斯旋球升力/弧线 + 各向同性线性/二次气动阻力
   b.vy += grav * STEP;
   const magK = CUJU.magnus;
   const sp0 = Math.hypot(b.vx, b.vy);
@@ -349,7 +332,6 @@ function cujuBallStep(b) {
   b.vy *= dragMul;
   const sp = Math.hypot(b.vx, b.vy);
   if (sp > maxV) { b.vx *= maxV / sp; b.vy *= maxV / sp; }
-  // 连续碰撞检测子步（每子步 <= 8px，防止高速穿透 14px 横梁或墙壁）
   const stepDist = Math.hypot(b.vx * STEP, b.vy * STEP);
   const subSteps = clamp(Math.ceil(stepDist / 8), 1, 8);
   const subDt = STEP / subSteps;
@@ -358,7 +340,6 @@ function cujuBallStep(b) {
   let barHitFx = false;
   for (let s = 0; s < subSteps; s++) {
     b.x += b.vx * subDt; b.y += b.vy * subDt;
-    // 地面碰撞：速度自适应弹性 + 切向摩擦与自旋扭矩耦合（上旋前冲、下旋刹停、滚转贴合）
     if (b.y >= -R) {
       b.y = -R;
       const vn = b.vy;
@@ -374,12 +355,10 @@ function cujuBallStep(b) {
         b.vy = 0;
         const rollF = b.iced > 0 ? CUJU.roll * 0.35 : CUJU.roll;
         b.vx = damp(b.vx, 0, rollF, subDt);
-        // 贴地滚转时自旋与线速度自然同步
         b.spinV = damp(b.spinV, b.vx / Math.max(12, R), b.iced > 0 ? 3 : 10, subDt);
       }
     }
     if (b.y < CUJU.ceil) { b.y = CUJU.ceil; b.vy = Math.abs(b.vy) * 0.55; }
-    // 墙壁碰撞：切向摩擦 + 自旋竖向弹偏
     if (b.x < WALL + R) {
       b.x = WALL + R;
       const vn = -b.vx;
@@ -401,7 +380,6 @@ function cujuBallStep(b) {
         b.spinV = clamp(-b.spinV * 0.65 - (b.vy / Math.max(12, R)) * mu * 0.4, -26, 26);
       }
     }
-    // 球门横梁碰撞
     for (let bi = 0; bi < bars.length; bi++) {
       if (cujuRect(b, bars[bi], CUJU.barE)) {
         b.spinV = clamp(b.spinV * 0.7 + (b.vx / Math.max(12, R)) * 0.25, -26, 26);
@@ -413,18 +391,16 @@ function cujuBallStep(b) {
     SFX.wood(); ring(b.x, b.y, 50, '255,230,180', 0.25);
     if (sp > 900) addP({ type: 'text', text: '横梁!', x: b.x, y: b.y - 40, life: 0.6, max: 0.6, rgb: '255,230,150' });
   }
-  // 贴地低速休眠吸附（彻底消除静止微抖）
   if (b.y >= -R - 0.5 && Math.abs(b.vy) < 1 && Math.abs(b.vx) < CUJU.sleepV && Math.abs(b.spinV) < 0.25) {
     b.y = -R; b.vx = 0; b.vy = 0; b.spinV = 0; b.resting = true;
   }
   b.spin += (Math.abs(b.spinV) > 0.2 ? b.spinV : b.vx / Math.max(12, R)) * STEP;
 }
-// 墨球整个越过门线、在横梁下面：进球。返回得分的一边（0 / 1），没进返回 -1
 function cujuGoalCheck(b) {
   const R = cujuBallR();
   if (b.y < -CUJU.GH + R * 0.2) return -1;
-  if (b.x < WALL + CUJU.GD - R) return 1;              // 左门（A/C 守）：B/D 一边得分
-  if (b.x > STAGE_W - WALL - CUJU.GD + R) return 0;    // 右门（B/D 守）：A/C 一边得分
+  if (b.x < WALL + CUJU.GD - R) return 1;
+  if (b.x > STAGE_W - WALL - CUJU.GD + R) return 0;
   return -1;
 }
 function cujuGoal(side) {
@@ -455,7 +431,6 @@ function cujuFinish(w) {
   cj.pause = 99;
   M.phase = 'ko'; M.t = 0; M.koWinner = w;
 }
-// 每帧：updateMatch 的 fight 阶段交给这里（不按气血判胜负）
 function cujuMatch() {
   const cj = M.cuju; if (!cj) return;
   if (cj.netRipple) {
@@ -479,7 +454,6 @@ function cujuMatch() {
     else { cj.golden = true; sayNet('金球决胜', 1.6, 'big', 'gong'); }
   }
 }
-// step() 里在飞行道具之后调用：墨球的物理、撞人、进球；气血一直是满的
 function cujuTick() {
   if (!cujuOn() || !M.cuju || !M.cuju.ball) return;
   for (const f of cujuFighters()) { f.hp = f.lagHp = f.maxHp; }
@@ -491,7 +465,7 @@ function cujuTick() {
     return;
   }
   if (M.phase !== 'fight') return;
-  if (cj.kick > 0 && b.y < -R) { b.vy = Math.min(b.vy, 260); }   // 开球：墨球缓缓落下
+  if (cj.kick > 0 && b.y < -R) { b.vy = Math.min(b.vy, 260); }
   cujuMagnet(b);
   cujuProjHits(b);
   cujuDeflectors(b);
@@ -506,7 +480,6 @@ function cujuTick() {
     while (CUJU_TRAIL.length && CUJU_TRAIL[0].life <= 0) CUJU_TRAIL.shift();
   }
 }
-// 勾陈的飞锤：墨球在前方够得着时，链锤朝墨球甩（不朝对手）
 function cujuAimHook() {
   if (!cujuOn() || !M.cuju || !M.cuju.ball) return;
   const b = M.cuju.ball;

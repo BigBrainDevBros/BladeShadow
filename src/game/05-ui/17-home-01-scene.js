@@ -1,11 +1,13 @@
-// ======================= 首页场景与画面 =======================
-// 本文件：首页背后那一幕（亭子、木人、擂台、灯笼、梅花、战鼓）的画法和镜头；renderMenu 每帧画一次。
-// ======================= 主界面场景：竹林、习武亭、擂台 =======================
+/** @module src/game/05-ui/17-home-01-scene.js — 17 Home 01 Scene module. */
+
+// --- Constants & State ---
 const menuCam = { x: 0, tx: 0, z: 1, tz: 1 };
 const MENU_SPOT = { single: -640, netp: 640 };
 const MENU_FLIES = Array.from({ length: 60 }, () => ({ x: rand(-1500, 1500), y: rand(-420, -20), ph: rand(0, 6.28), sp: rand(0.4, 1.1) }));
 const MENU_LEAVES = Array.from({ length: 40 }, () => ({ x: rand(-1500, 1500), y: rand(-700, 0), vx: rand(-30, -8), vy: rand(18, 45), r: rand(0, 6), s: rand(3, 6), ph: rand(0, 6) }));
 let menuDt = 0.016;
+
+// --- Internal Helpers ---
 function menuFlies(glow) {
   for (const f of MENU_FLIES) {
     const a = 0.35 + 0.65 * Math.max(0, Math.sin(f.ph * 2.3));
@@ -93,7 +95,7 @@ function menuGround() {
     const x = k * 62 + hash(k) * 16, w = 40 + hash(k + 3) * 18;
     ctx.fillStyle = `rgba(120,110,150,${0.12 + hash(k + 7) * 0.08})`; ctx.beginPath(); ctx.ellipse(x, 14 + hash(k + 11) * 6, w / 2, 5, 0, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.strokeStyle = 'rgba(20,30,20,0.9)'; ctx.lineWidth = 1.5;   // 草
+  ctx.strokeStyle = 'rgba(20,30,20,0.9)'; ctx.lineWidth = 1.5;
   for (let k = -80; k <= 80; k++) { const x = k * 19 + hash(k * 2) * 12, h = 6 + hash(k * 5) * 12; ctx.beginPath(); ctx.moveTo(x, 0); ctx.quadraticCurveTo(x + 2, -h * 0.6, x + 4 + Math.sin(clock + k) * 2, -h); ctx.stroke(); }
 }
 function menuEmissive(sc) {
@@ -105,7 +107,6 @@ function menuEmissive(sc) {
   menuFlies(true);
   ctx.restore();
 }
-// 泛光里的月亮：天河的星核是斜着的椭圆，不是圆月
 function moonGlow(mx, my, mr) {
   if (SCN && SCN.orb === 'galaxy') { ctx.save(); ctx.translate(mx, my); ctx.rotate(-0.3); ctx.scale(1, 0.46); ctx.fillStyle = 'rgba(255,236,250,0.3)'; circle([0, 0], mr * 0.75); ctx.restore(); }
   else { ctx.fillStyle = 'rgba(255,236,210,0.32)'; circle([mx, my], mr * 1.02); }
@@ -120,7 +121,6 @@ function withBloomScreen(sc) {   // 月亮和星星的发光
   }
   ctx.globalAlpha = 1;
 }
-// 场景细节
 function drawPlum(x) {
   ctx.strokeStyle = '#2a1a1c'; ctx.lineCap = 'round';
   const br = (x0, y0, a, len, w, d) => {
@@ -151,15 +151,20 @@ function drawLanternString(x0, x1, y) {
 function drawRocks(x, n) {
   for (let k = 0; k < n; k++) { const w = 18 + hash(x + k) * 26; ctx.fillStyle = k % 2 ? '#2a2638' : '#34304a'; ctx.beginPath(); ctx.ellipse(x + k * 26, -w * 0.3, w, w * 0.55, 0, Math.PI, 0); ctx.fill(); }
 }
+
+// --- Constants & State ---
 const MENU_M = { x: 0, y: 0, sx: 0, sy: 0 };
+
+// --- Module Execution ---
 window.addEventListener('pointermove', e => { MENU_M.x = (e.clientX / innerWidth - 0.5) * 2; MENU_M.y = (e.clientY / innerHeight - 0.5) * 2; });
+
+// --- Internal Helpers ---
 function renderMenu() {
   const dt = menuDt;
   menuCam.x = damp(menuCam.x, menuCam.tx, 3.2, dt); menuCam.z = damp(menuCam.z, menuCam.tz, 2.4, dt);
   const onMenu = $id('menu').classList.contains('on');
   MENU_M.sx = damp(MENU_M.sx, onMenu ? MENU_M.x : 0, 2, dt); MENU_M.sy = damp(MENU_M.sy, onMenu ? MENU_M.y : 0, 2, dt);
   const dz = menuCam.z - 1, baseX = menuCam.x + MENU_M.sx * 18;
-  // 分层：远处的东西随镜头移动和放大得少，近处的多 → 推进时有纵深感
   const layer = (par, zk) => { cam.x = baseX * par; cam.y = -MENU_M.sy * 5 * par - dz * 30 * zk; cam.zoom = 1 + dz * zk; };
   for (const f of MENU_FLIES) { f.ph += dt * f.sp; f.x += Math.cos(f.ph * 0.7) * 18 * dt; f.y = clamp(f.y + Math.sin(f.ph) * 12 * dt, -440, -20); }
   for (const l of MENU_LEAVES) { l.x += (l.vx + Math.sin(clock + l.ph) * 20) * dt; l.y += l.vy * dt; l.r += dt * 2; if (l.y > 20) { l.y = rand(-800, -500); l.x = rand(cam.x - 1200, cam.x + 1200); } }
@@ -181,16 +186,14 @@ function renderMenu() {
   lantern(160, -2); lantern(-160, -2);
   if (MENU_HERO && onMenu) {   // 正中站着当前选的侠客
     animFighter(MENU_HERO);
-    // 人和脚下的按钮不跟着鼠标左右的视差走（只有背景在动），鼠标或触控板左右划过去时按钮不会跑开
-    ctx.save(); ctx.translate(baseX - menuCam.x, 0); ctx.scale(1.4, 1.4); drawFighter(MENU_HERO); drawParticles(false); ctx.restore();   // 放大一点，站在两盏灯中间
+    ctx.save(); ctx.translate(baseX - menuCam.x, 0); ctx.scale(1.4, 1.4); drawFighter(MENU_HERO); drawParticles(false); ctx.restore();
     const hx = W / 2 + (MENU_HERO.x * 1.4 - menuCam.x) * sc, hy = groundY() + 10, el = $id('homeHero');
-    const half = el ? Math.min(W / 2, (el.offsetWidth || 0) / 2 + 12) : 0, ux = Math.max(half, Math.min(W - half, hx));   // 窄屏时侠客站得偏，按钮夹在屏幕里
+    const half = el ? Math.min(W / 2, (el.offsetWidth || 0) / 2 + 12) : 0, ux = Math.max(half, Math.min(W - half, hx));
     if (el && (el._x !== Math.round(ux) || el._y !== Math.round(hy))) { el._x = Math.round(ux); el._y = Math.round(hy); el.style.left = el._x + 'px'; el.style.top = el._y + 'px'; }
   }
   menuFlies(false);
   for (const l of MENU_LEAVES) { ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.r); ctx.fillStyle = 'rgba(120,160,110,0.6)'; ctx.beginPath(); ctx.ellipse(0, 0, l.s, l.s * 0.35, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
   ctx.restore();
-  // 前景竹子：推进时放大最快，并淡出，像镜头穿过竹林
   layer(1.1, 1.9);
   ctx.globalAlpha = clamp(1 - dz * 1.1, 0.12, 1);
   bamboo(1.45, worldScale(), groundY() + 40 * worldScale(), '#050409', 330, 1.35);

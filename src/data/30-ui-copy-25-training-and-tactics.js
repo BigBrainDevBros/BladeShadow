@@ -1,8 +1,7 @@
-// 英文界面词条 · 训练场改版（招式教学、自由与情景、连招试炼、天道演武）、专精称号、赛前默认战术、社区分享。
-// 规则和其他 30-ui-copy 文件一样：键必须和源码里的中文一字不差，同一个键只写一次。
-// 带数字或侠客招式名的句子（「专精 Lv.3」「试炼 1/3」「基础起手 · 普攻接…」「普攻命中 → Q · …」「二式 · …」）在 src/i18n.js 的 PATTERNS_EN 里按模板翻。
+/** @module src/data/30-ui-copy-25-training-and-tactics.js — 30 UI Copy 25 Training And Tactics module. */
+
+// --- Module Execution ---
 Object.assign(UI_COPY_EN, {
-  // 训练场（src/pages/02-mode-hall.html、src/game/05-ui/21-buttons-02-training.js）
   "招式教学：自选侠客、架势与课程范围，循序渐进掌握全部攻防核心机制！": "Move Lessons: choose a hero, a stance and a lesson range, then learn every core attack and defense mechanic step by step.",
   "自选侠客与架势，按步骤掌握移动、连击、蓄力斩、技能、格挡、精准招架、腾空闪与奥义。": "Choose a hero and a stance, then learn movement, combos, charged slashes, skills, blocking, perfect parries, air dodges and ultimates step by step.",
   "选择教学侠客": "Choose a hero for the lesson",
@@ -34,7 +33,6 @@ Object.assign(UI_COPY_EN, {
   "天道演武：挑选 AI 境界与对战模式，观摩全 AI 高手同屏演武切磋！": "AI Exhibition: pick an AI Level and a mode, then watch all-AI masters fight.",
   "先在上方挑选「AI 境界」，再选择下方玩法模式，观摩顶尖电脑侠客同屏演武。": "Pick an AI Level above, then choose a mode below to watch the strongest computer heroes fight.",
   "八强单败淘汰武林大会：亲自参赛或观战全 AI 演武角逐盟主！": "Eight-player single-elimination tournament: enter yourself or watch an all-AI bracket compete for the title.",
-  // 专精称号（src/data/18-combo-trials.js 的 MASTERY_TITLES）
   "初窥门径": "First Steps",
   "登堂入室": "Adept",
   "炉火纯青": "Refined",
@@ -44,16 +42,12 @@ Object.assign(UI_COPY_EN, {
   "天人合一": "One With Heaven",
   "绝世无双": "Peerless",
   "万法归宗": "All Paths United",
-  // 设置 · 赛前默认战术（src/game/04-modes/22-modes-17-command/、src/game/05-ui/17-home-04-settings.js）
   "默认团队战术": "Default team tactic",
   "锋矢集火": "Spearhead Focus Fire",
   "铁壁固守": "Ironwall Hold",
   "游袭包抄": "Raiders Flank",
-  // 训练场连段卡（src/data/18-combo-trials.js）、二式标签
   "二式": "Stance II",
-  // 社区（src/social.js）
   "分享最近一局战绩与回放码": "Share your latest match result and replay code",
-  // 六大动态职责、态势自适应与全侠客共鸣
   "保护": "Guard",
   "支援": "Support",
   "收割": "Execute",
@@ -88,7 +82,6 @@ Object.assign(UI_COPY_EN, {
   "游走寻斩": "Hunting Finish",
   "极速 · 破空！": "Hyper · Break!",
   "高能 · 聚势": "Surge · Charged",
-  // 五诀战斗体系（= / + / - / * / /）
   "秘传绝式": "Signature Art",
   "燃元增幅": "Qi Overdrive",
   "燃元增幅!": "Qi Overdrive!",
@@ -103,7 +96,6 @@ Object.assign(UI_COPY_EN, {
   "燃元 · 秘传绝式": "EX Signature Art",
   "Num -": "Num -",
   "Num /": "Num /",
-  // 二十侠客秘传绝式（=）
   "回风落雁": "Swallow Return",
   "雁回剑气": "Returning Sword Qi",
   "残影回刃": "Shadow Recall",
@@ -126,10 +118,8 @@ Object.assign(UI_COPY_EN, {
   "星轨折跃": "Orbit Collapse",
   "翠铃镇魂": "Jade Chime",
   "镇岳盾震": "Bastion Pulse",
-  // 玄武武器修正文案
   "身披玄甲霸体持盾向前猛冲，反弹正面飞行道具、撞飞敌军并重创架势。": "Charge forward with armored shield, deflecting enemy projectiles, knocking foes back, and shattering guard.",
   "重盾顿地唤出玄甲壁垒，获得持久霸体与架势回复，并掀起震波挑空近敌。": "Slam the Bastion Shield to raise an armored bulwark, restoring guard and launching nearby foes with a tremor.",
-  // 战术追击与实时遥测 HUD
   "拆招追击": "Riposte Follow-Up",
   "破势回气": "Break Momentum",
   "蓄势待发": "Recast Ready",
@@ -137,7 +127,6 @@ Object.assign(UI_COPY_EN, {
   "反弹": "Bounces",
   "盾势": "Guard",
   "玄盾就绪": "Shield Ready",
-  // 战斗深度机制与训练场 AI 态势遥测
   "居高临下": "High-Ground Strike",
   "绝境回光": "Martial Resolve",
   "AI 态势": "AI Intent",

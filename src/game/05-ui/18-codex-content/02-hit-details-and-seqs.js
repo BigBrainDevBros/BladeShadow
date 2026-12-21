@@ -1,3 +1,6 @@
+/** @module src/game/05-ui/18-codex-content/02-hit-details-and-seqs.js — 02 Hit Details And Seqs module. */
+
+// --- Constants & State ---
 const HERO_HIT_DETAILS = {
   liying: {
     light: { name: '离魂五斩', badge: '✦ 快刀', badgeCls: 'badge-buff', dmg: '77 (5段)', desc: '单刀五连斩，末段挑空。' },
@@ -673,6 +676,3 @@ const HERO_MOVE_SEQS = {
   }
 };
 
-// Card replays follow the phase order and timings in src/game/02-combat/04-ults/.
-// Shortened only where needed to fit the miniature loop; repeat hits stay
-// separate so the target reacts to the actual rhythm of each ultimate.

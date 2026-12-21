@@ -1,4 +1,5 @@
-// 千机 · 墨球蹴鞠（2v2）AI 调优：中场放傀儡截球并用铁球轰门
+/** @module src/game/04-modes/07-ai/heroes/qianji/cuju-2v2.js — Cuju 2v2 module. */
+
 registerHeroAI('qianji', 'cuju', '2v2', {
   useSkills(ctrl, me, b, d, ballFront) {
     const dist = Math.hypot(b.x - me.x, b.y - (me.y - 50));

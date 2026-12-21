@@ -1,10 +1,12 @@
-// ======================= 技能执行 =======================
+/** @module src/game/02-combat/09-actions-03-fighter/02-skills-and-charge.js — 02 Skills And Charge module. */
+
+// --- Internal Helpers ---
 function startSkill(f, foe, slot) {
   const id = slot === 2 ? f.ch.skill2 : f.ch.skill, S = SKILLS[id];
   if (!S) return;
   if (S.can && !S.can(f)) { if (f.idx === localIdx()) addP({ type: 'text', text: S.lack ? S.lack(f) : '还不能用', x: f.x, y: f.y - 120, life: 0.6, max: 0.6, rgb: '255,190,90' }); return; }
   endEscape(f);
-  if (f.ch.passive === 'drunk' && !S.can) f.drunk = Math.min(100, (f.drunk || 0) + 30);   // 醉翁：放技能添酒
+  if (f.ch.passive === 'drunk' && !S.can) f.drunk = Math.min(100, (f.drunk || 0) + 30);
   if (f.ch.passive === 'soothe') {
     for (const ally of allFighters()) {
       if (ally === f || ally.hidden || ally.team !== f.team || ally.hp <= 0) continue;
@@ -21,7 +23,7 @@ function startSkill(f, foe, slot) {
   const cd = S.cd * (balOf(f).cd || 1) * smod.cd * petCdMul;
   if (slot === 2) f.skill2CD = cd; else f.skillCD = cd;
   if (scOn()) scFire(f, 'skill', foe, slot || 1);
-  f.face = faceDir(f, foe);   // 技能朝角色面向的方向放（电脑没有方向键，自动面向对手）
+  f.face = faceDir(f, foe);
   const customNm = skinSkillName(f, slot);
   if (customNm && f.hp > 0 && M.phase === 'fight') {
     addP({ type: 'callout', text: customNm, x: f.x, y: f.y - 75, life: 0.65, max: 0.65, rgb: f.look.slash, scale: 1.5 });
@@ -40,7 +42,6 @@ function startSkill(f, foe, slot) {
   }
   S.start(f, foe);
 }
-// 流云空中开扇：斜着俯冲，落地风爆，崩出一圈爆米花
 function windDive(f, foe) {
   if (f.skPh === 10) {
     f.vx = f.face * 820; f.vy = Math.max(f.vy, 1750);
@@ -62,7 +63,6 @@ function windDive(f, foe) {
     }
   } else if (f.t >= 0.24) toNeutral(f);
 }
-// 技能近身判定（支持 1v1 / 2v2 / 8v8 多目标同时命中与跨层垂直判定）
 function strike(f, foe, spec) {
   if (f.hitDone) return false;
   const rangeScale = 1.15 * (typeof mapSkillReach === 'function' ? mapSkillReach(f) : 1);
@@ -89,9 +89,8 @@ function strike(f, foe, spec) {
   }
   return true;
 }
-// 统一范围（圆形/椭圆）技能与奥义判定（自动适配五层垂直高度与 8v8 多目标衰减）
 function strikeAoE(f, cx, cy, rx, ry, spec, exclude) {
-  if (exclude && !Array.isArray(exclude)) exclude = exclude.idx !== undefined ? [exclude.idx] : [];   // 磁仙大招传过来的是一个侠客而不是编号数组
+  if (exclude && !Array.isArray(exclude)) exclude = exclude.idx !== undefined ? [exclude.idx] : [];
   const targets = findTargetsInRadius(f, cx, cy, rx, ry || rx, { ignoreInvul: !!spec.ignoreInvul, exclude });
   if (!targets.length) return 0;
   for (let i = 0; i < targets.length; i++) {
@@ -103,7 +102,6 @@ function strikeAoE(f, cx, cy, rx, ry, spec, exclude) {
   }
   return targets.length;
 }
-// 月镜格开：对手硬直，自己准备反斩
 function parry(def, att, pt) {
   if (scOn()) scFire(def, 'parry', att);
   if (def.relicStance === 2) def.relicCounterT = Math.max(def.relicCounterT || 0, 1.25);
@@ -122,7 +120,6 @@ function parryVisual(ev) {
   addP({ type: 'callout', text: '截', x: ev.x, y: ev.y - 70, life: 0.75, max: 0.75, rgb: '255,225,120', scale: 2.2 });
   SFX.block(); metal(1900, 0.8, 0.1);
 }
-// 雷鸣金刚雷铠招架：近身攻击引落天雷
 function thunderGuardCounter(def, att, pt) {
   if (def.relicStance === 2) def.relicCounterT = Math.max(def.relicCounterT || 0, 1.25);
   def.thunderGuardT = 0; def.armorT = 0; def.skPh = 1; def.t = 0; def.invul = 0.35;
@@ -160,7 +157,6 @@ function chargeUpdate(f, foe) {
     f.chargeFull = true; ring(f.x, f.y - 60, 95, f.look.slash, 0.35);
     flashA = Math.max(flashA, 0.12); flashRGB = f.look.slash; SFX.chargeFull();
   }
-  // 光点向剑尖聚集
   if (f.sk && Math.random() < (full ? 0.9 : 0.5)) {
     const a = rand(0, Math.PI * 2), r = rand(45, 95);
     addP({ type: 'spark', x: f.sk.tip[0] + Math.cos(a) * r, y: f.sk.tip[1] + Math.sin(a) * r, vx: -Math.cos(a) * r * 5, vy: -Math.sin(a) * r * 5, life: 0.18, max: 0.18, rgb: f.look.slash, w: 1.6 });
@@ -171,7 +167,6 @@ function chargeUpdate(f, foe) {
   f.walkPh += STEP * f.vx * f.face * 0.07;
   if (!c.held.atk) { f.chargeFull = false; startAttack(f, full ? 'cs2' : 'cs1'); }
 }
-// 空中蓄力：滞空缓降并聚气，松手释放空中蓄力斩（满蓄为下砸破防斩）；落地无缝转地面蓄力
 function airChargeUpdate(f, foe) {
   const c = f.ctrl;
   if (f.skill2CD <= 0 && c.consume('skill2')) return startSkill(f, foe, 2);
@@ -201,4 +196,3 @@ function airChargeUpdate(f, foe) {
     }
   }
 }
-// 扩展键位战斗与战术动作（C 虚招翻滚、F 聚气弹反、V 灵宠秘技、G 切换锁定、B 归位自标、T 战意号令、1/2/3 战队指令）

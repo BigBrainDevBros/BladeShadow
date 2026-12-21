@@ -1,5 +1,7 @@
+/** @module src/game/02-combat/03-skills/lingque.js — Lingque module. */
+
+// --- Module Execution ---
 Object.assign(SKILLS, {
-  // ---- 凌雀 · Q：穿叶飞梭（spindle） ----
   spindle: { name: '穿叶飞梭', cd: 5, nofric: true, desc: '凌雀掷出牵丝子母飞梭，飞梭破风向前穿刺（贯穿前方敌人与墨阵），命中附加 5 秒【雀芒】印记（最多 5 层）并造成 30 伤害。',
     start(f) { f.vx = 0; },
     update(f, foe) {
@@ -12,7 +14,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['du_l1s', 24] : ['du_l1a', 40],
     ai: (me, foe, d) => d > 110 && d < 460 },
-  // ---- 凌雀 · R（右键）：移形换影（shadowdash） ----
   shadowdash: { name: '移形换影', cd: 7.5, pass: true, air: true, nofric: true, desc: '踏悬丝化作极速流光扑向对手，初次近身不刺，而是迂回从对手头顶翻到他身后（身后贴墙没地方时改为凌空漂移回拉），随后一路追踪直刺直至命中。对手无法精准招架；唯有正确格挡方可减免伤害并终结突进，但仍会被强袭震晕（不倒地）。穿刺已带【雀芒】之敌，引爆 1 层悬丝真气造成 30 爆炸伤害与挑空，并立即清零移形换影冷却（若目标带多层印记，可连续五发换影不休）！',
     start(f, foe) {
       f.vx = 0; f.vy = 0;
@@ -40,7 +41,6 @@ Object.assign(SKILLS, {
         }
       }
       if (f.skPh === 1) {
-        // 碰墙不卡死、不停滞：沿墙借力反弹回场内
         if (f.x <= WALL + 6 && f.vx < 0) {
           f.x = WALL + 8;
           f.vx = Math.abs(f.vx) || SD_SPD * 0.75;
@@ -59,7 +59,6 @@ Object.assign(SKILLS, {
 
         const dFoe = target ? Math.hypot(target.x - f.x, (target.y - 50) - (f.y - 50)) : Infinity;
 
-        // 第一次近身不刺，迂回：从对手头顶翻到他身后再扑下来（身后贴墙没地方就照旧往回漂移）
         if (!f.sdDrifted && !f.sdDrifting && target && (dFoe <= 125 || Math.abs(target.x - f.x) <= 85)) {
           const over = f.x < target.x ? 1 : -1, room = over > 0 ? STAGE_W - WALL - target.x : target.x - WALL;
           f.sdDrifting = true;
@@ -78,11 +77,10 @@ Object.assign(SKILLS, {
           return;
         }
 
-        // 漂移回拉中
         if (f.sdDrifting) {
           f.sdDriftT += STEP;
           f.sdDriftDist += Math.abs(f.vx) * STEP;
-          if (f.sdOver) f.vy += SD_OVER_G * STEP;   // 翻过头顶的弧线
+          if (f.sdOver) f.vy += SD_OVER_G * STEP;
           else { f.vx = damp(f.vx, f.sdDriftDir * SD_DRIFT_SPD * 0.45, 7, STEP); f.vy = damp(f.vy, -100, 8, STEP); }
           if (f.y >= 0 && f.vy > 0) f.vy = 0;
           if (target) f.face = target.x >= f.x ? 1 : -1;
@@ -102,7 +100,6 @@ Object.assign(SKILLS, {
           return;
         }
 
-        // 追踪：每一帧把飞行方向往对手现在的位置转（每秒最多转 SD_TURN 弧度），速度保持 SD_SPD
         if (target && f.sdTrack) {
           const cur = Math.atan2(f.vy, f.vx), want = sdAim(f, target);
           let d = want - cur;
@@ -114,7 +111,7 @@ Object.assign(SKILLS, {
         } else {
           const v = Math.hypot(f.vx, f.vy);
           if (v > 1) { f.vx = f.vx / v * SD_SPD; f.vy = f.vy / v * SD_SPD; }
-          else { f.vx = (target ? (target.x >= f.x ? 1 : -1) : f.face) * SD_SPD; f.vy = 0; }   // 速度被什么清零了：别停在原地，朝对手接着冲
+          else { f.vx = (target ? (target.x >= f.x ? 1 : -1) : f.face) * SD_SPD; f.vy = 0; }
         }
         if (f.vx) f.face = f.vx > 0 ? 1 : -1;
         if (f.y >= 0 && f.vy > 0) f.vy = 0;
@@ -122,7 +119,6 @@ Object.assign(SKILLS, {
           addP({ type: 'spark', x: f.x - f.face * 20, y: f.y - 50, vx: -f.face * rand(50, 150), vy: rand(-40, 40), rgb: '235,110,210', life: 0.25, max: 0.25 });
         }
 
-        // 完成漂移回拉后进行真正的穿刺攻击，持续追踪不命中不休止
         if (f.sdDrifted) {
           const hitFoe = target || foe;
           const wasMarked = (hitFoe.needleMark || 0) > 0;
@@ -161,7 +157,6 @@ Object.assign(SKILLS, {
             f.skPh = 2; f.t = 0; f.vx *= 0.06; f.vy *= 0.06;
           }
         }
-        // 持续不间断追踪，直至命中目标（或目标阵亡脱离）
         if (target && target.hp <= 0 && f.t >= 1.5) { f.skPh = 2; f.t = 0; f.vx *= 0.12; f.vy *= 0.12; }
       }
       if (f.skPh === 2) {

@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/xuanji.js — Xuanji module. */
+
 Object.assign(SKILLS, {
-  // ---- 玄机 · Q：星规流火（starorb） ----
   starorb: { name: '星规流火', cd: 5, desc: '让三臂星规对准一线，向中远距离射出星火。',
     start(f) { f.vx *= 0.3; },
     update(f) {
@@ -11,7 +12,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['yx_play', 28] : ['yx_push', 56],
     ai: (me, foe, d) => d > 140 && d < 420 },
-  // ---- 玄机 · R：天枢重力（gravwell） ----
   gravwell: { name: '天枢重力', cd: 6, desc: '拨开星规三臂，在身前展开力场，牵引对手并削减架势。',
     start(f) { f.vx = 0; },
     update(f, foe) {

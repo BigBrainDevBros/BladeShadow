@@ -1,26 +1,27 @@
-// ======================= 主循环 =======================
+/** @module src/game/02-combat/11-loop-02-step.js — 11 Loop 02 Step module. */
+
+// --- Internal Helpers ---
 function step() {
   if (M.mode === 'net' && NET.hold) return;
   if (REC.on && REC.kind === 'loc') REC.f++;
   if (REPLAY.on) REPLAY.f++;
   clock += STEP;
-  if (M.mode === 'demo') { updateFX(STEP); return; }   // 主界面：没有对战
+  if (M.mode === 'demo') { updateFX(STEP); return; }
   if (hitstop > 0) { hitstop -= STEP; if (!RESIM) updateFX(STEP * 0.3); return; }
   if (superFreeze > 0) {
     superFreeze -= STEP;
     rpPoint(); updateFighter(superOwner, foeOf(superOwner)); rpPost(); if (!RESIM) { animFighter(superOwner); updateFX(STEP); }
     return;
   }
-  if (M.worldKey) worldKeyStep();   // 全服肉鸽的关键战：伤害交给服务器（src/game/04-modes/22-world-03-rogue-coop.js）
+  if (M.worldKey) worldKeyStep();
   if (M.mode === 'world') worldUpdate(); else if (!isClient()) updateMatch(); else M.t += STEP;
   const fs = allFighters();
-  // 多人对局：每帧开头所有人先选一次目标（foeOf 会记住目标）。以前只有电脑在想招时选，回放里没人想招，目标换得晚一帧就走样了
   if (isMulti() && M.phase !== 'ko') {
     for (let i = 0; i < fs.length; i++) { const f = fs[i]; if (!f.hidden && f.hp > 0) foeOf(f); }
   }
-  if (M.cmd) cmdTick();   // 团战的统帅：观察对面、电脑统帅换战术（22-modes-17-command/）
-  else if (typeof squadAutoTick === 'function') squadAutoTick();   // 没有统帅的多人局：「智策」自动战术每 0.5 秒重算一次
-  if (typeof teamAiTick === 'function') teamAiTick();   // 全队共享战术黑板、六大职责动态分工与策略自适应（每 0.25 秒更新一次）
+  if (M.cmd) cmdTick();
+  else if (typeof squadAutoTick === 'function') squadAutoTick();
+  if (typeof teamAiTick === 'function') teamAiTick();
   if (!ROLL.on && !REPLAY.on) {
     for (let i = 0; i < fs.length; i++) { if (fs[i].ctrl === human[0]) { secretThink(fs[i]); break; } }
   }
@@ -30,7 +31,7 @@ function step() {
       if (M.phase === 'ko') f.ctrl.clear();
       else f.ctrl.think(f, foeOf(f));
     }
-  }   // 分出胜负后电脑收手，好让赢家举剑
+  }
   rpPoint();
   const hasSpatial = typeof spatialInvalidate === 'function';
   if (hasSpatial) spatialInvalidate();
@@ -48,11 +49,10 @@ function step() {
     if (p.defender === null && ready(B)) p.defender = clock;
     if (p.attacker !== null && p.defender !== null) { TRAIN.advantage = Math.round((p.defender - p.attacker) / STEP); TRAIN.frameProbe = null; }
   }
-  mapTick(STEP);   // 山河异境：风、天雷、酒雾（不在山河异境就什么都不做）
+  mapTick(STEP);
   if (typeof tag3AssistTick === 'function') tag3AssistTick();
   if (typeof inkZoneTick === 'function') inkZoneTick();
   if (typeof replayTakeoverTick === 'function') replayTakeoverTick();
-  // 倒下的人一直躺着：落地后不管之前是什么状态（受身、被打、技能收招）都按回地上，不再站起来
   if (M.mode !== 'train' && (M.phase === 'ko' || M.phase === 'end' || (isMulti() && M.phase === 'fight'))) {
     for (let i = 0; i < fs.length; i++) {
       const f = fs[i];
@@ -68,7 +68,7 @@ function step() {
   updateDecoys();
   cujuAimHook();
   updateProjs();
-  cujuTick();   // 墨球蹴鞠：墨球的物理和进球（不在这个模式就什么都不做）
+  cujuTick();
   if (typeof partyTick === 'function') partyTick();
   if (typeof bastionTick === 'function') bastionTick();
   if (typeof petTickAll === 'function') petTickAll();
@@ -84,9 +84,13 @@ function step() {
     for (let i = 0; i < comboUI.length; i++) if (comboUI[i].t > 0) comboUI[i].t -= STEP;
   }
 }
+
+// --- Constants & State ---
 const cam = { x: STAGE_W / 2, y: 0, zoom: 1, userZoom: 1, userZoomTarget: 1, userZoomT: 0 };
 const CAM_USER_ZOOM_MIN = 0.55;
 const CAM_USER_ZOOM_MAX = 1.85;
+
+// --- Internal Helpers ---
 function adjustCamZoom(delta) {
   const next = clamp((cam.userZoomTarget || 1) * (1 + delta), CAM_USER_ZOOM_MIN, CAM_USER_ZOOM_MAX);
   cam.userZoomTarget = Math.abs(next - 1) < 0.025 ? 1 : next;
@@ -97,11 +101,14 @@ function resetCamZoom(silent) {
   cam.userZoomTarget = 1;
   cam.userZoomT = silent ? 0 : 1.2;
 }
+
+// --- Constants & State ---
 let camPunch = { zoom: 0, x: STAGE_W / 2, y: 0, t: 0, maxT: 0 };
 let camFocusPingT = 0;
+
+// --- Internal Helpers ---
 function camImpact(x, y, zoomBoost, duration) {
   if (isLargeTeam()) {
-    // 大型团战里只对视野附近的重击做极轻微回弹，不让远处 AI 交手扯动玩家镜头
     if (x !== undefined && Math.abs(x - cam.x) > 420) return;
     zoomBoost = Math.min(zoomBoost * 0.25, 0.08);
     duration = Math.min(duration, 0.22);
@@ -116,10 +123,12 @@ function camImpact(x, y, zoomBoost, duration) {
     camPunch.maxT = duration;
   }
 }
+
+// --- Constants & State ---
 let acc = 0, last = performance.now(), FPS = 0, fpsN = 0, fpsT = 0;
 let lastDraw = 0, bgLast = 0;
-// 鼠标朝向：角色面朝鼠标所在的一侧（按住防御时仍然自动面向对手）
-// 朝向：默认面向自己的方向（A 朝左，D 朝右）；开启自动面向对手时才自动转向对手
+
+// --- Internal Helpers ---
 function updateAim() {
   for (let i = 0; i < human.length; i++) {
     const h = human[i];
@@ -138,10 +147,10 @@ function faceDir(f, foe) {
   const dir = h ? ((h.right ? 1 : 0) - (h.left ? 1 : 0)) : 0;
   const a = dir || (h && h.aim);
   const isLocHuman = human.includes(f.ctrl) || (REPLAY.on && REPLAY.kind === 'loc' && !!(f.ctrl && f.ctrl.net));
-  const on = a && !h.down && (SETTINGS.aim || !isLocHuman);   // 对手的设置由对手那边决定
+  const on = a && !h.down && (SETTINGS.aim || !isLocHuman);
   if (on) return a;
   if (h && !h.down && isLocHuman && SETTINGS.aim) return f.face;
-  const dx = (cujuOn() && M.cuju && M.cuju.ball ? M.cuju.ball.x : foe.x) - f.x;   // 墨球蹴鞠：不按方向键时面向墨球
+  const dx = (cujuOn() && M.cuju && M.cuju.ball ? M.cuju.ball.x : foe.x) - f.x;
   return Math.abs(dx) > 3 ? (dx > 0 ? 1 : -1) : f.face;
 }
 function simTick(real) {
@@ -167,12 +176,14 @@ function trainingInspectTick(real) {
   acc = 0;
   return true;
 }
-// 切到后台时浏览器会停掉 requestAnimationFrame，联机对局靠这个小 Worker 接着算。
-// 只在网页藏起来的时候开着：回到前台就关掉，不然每 8 毫秒唤醒一次主线程，白白费电
 function backgroundLocalActive() {
   return SETTINGS.backgroundPlay === true && M.mode !== 'net' && M.mode !== 'demo' && !REPLAY.on && !isAiVsAi() && !paused && !EXT.on && !document.querySelector('.scr.on');
 }
+
+// --- Constants & State ---
 let bgWorker = null, bgUrl = '';
+
+// --- Internal Helpers ---
 function bgWorkerSet(on) {
   if (!on) { if (bgWorker) { bgWorker.terminate(); bgWorker = null; } bgLast = 0; return; }
   if (bgWorker) return;
@@ -186,10 +197,15 @@ function bgWorkerSet(on) {
     };
   } catch (e) { bgWorker = null; }
 }
+
+// --- Module Execution ---
 document.addEventListener('visibilitychange', () => bgWorkerSet(document.hidden));
 if (document.hidden) bgWorkerSet(true);
-// ======================= 青锋行：同一个文件里的第二个游戏（放在独立的 iframe 里运行，两边互不干扰） =======================
+
+// --- Constants & State ---
 const EXT = { on: false, url: '' };
+
+// --- Internal Helpers ---
 function openQfx() {
   initAudio();
   if (!EXT.url) {
@@ -205,7 +221,7 @@ function openQfx() {
   const fr = $id('extFrame');
   const host = $id('extGame');
   host.classList.remove('hidden'); EXT.on = true;
-  RYLoad.show(host, '正在载入青锋行');   // iframe 加载完之前盖一层水墨幕，不再是一片黑
+  RYLoad.show(host, '正在载入青锋行');
   fr.onload = () => { RYLoad.hide(host); try { fr.focus(); fr.contentWindow.focus(); } catch (e) {} };
   fr.src = EXT.url;
   try { if (AC) AC.suspend(); } catch (e) {}
@@ -214,5 +230,7 @@ function closeQfx() {
   EXT.on = false; RYLoad.hide($id('extGame'), true); $id('extFrame').onload = null; $id('extFrame').src = 'about:blank'; $id('extGame').classList.add('hidden');
   try { if (AC) AC.resume(); } catch (e) {}
 }
+
+// --- Module Execution ---
 $id('extBack').addEventListener('click', closeQfx);
 

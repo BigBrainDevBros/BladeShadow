@@ -1,6 +1,6 @@
-// ======================= 赛前地图说明 =======================
-// 本文件：开打前的赛前状态（选了谁）和山河异境的地图说明页。
-// ======================= 赛前地图说明与点将台 =======================
+/** @module src/game/05-ui/23-prematch-01-briefing.js — 23 Prematch 01 Briefing module. */
+
+// --- Internal Helpers ---
 function preMatchCreate(mapId, seed) {
   return { mapId: MAPS[mapId] ? mapId : null, seed: seed >>> 0, picks: [[], []], candidates: [[], []], recommendations: [[], []], selections: [[], []] };
 }
@@ -25,10 +25,14 @@ function preMatchSelect(state, side, slot, scrollId) {
   state.selections[side][slot] = scrollId;
   return true;
 }
+
+// --- Constants & State ---
 let mapBriefingTimer = null;
 const BP_BRIEFING_MODES = new Set(['cpu', 'cpuWatch', 'chaos', 'mayhem', 'maps', 'tag3', '2v2', 'net']);
+
+// --- Internal Helpers ---
 function briefingMapId(mode, opts = {}) {
-  if (mode === 'cuju') return null;   // 墨球蹴鞠在自己的球场上踢，不抽地图
+  if (mode === 'cuju') return null;
   if (MAPS[opts.mapId]) return opts.mapId;
   if (mode === 'net') {
     const seed = Number.isInteger(opts.matchSeed) ? opts.matchSeed : ((Math.random() * 0x7fffffff) | 0);

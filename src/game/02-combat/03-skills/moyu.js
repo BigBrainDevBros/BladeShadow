@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/moyu.js — Moyu module. */
+
 Object.assign(SKILLS, {
-  // ---- 墨羽 · Q：墨阵（inktrap） ----
   inktrap: { name: '墨阵', cd: 5.2, desc: '提笔画出一池宽 115 像素的墨阵。踏入者陷入【深墨禁锢】（0.48 秒定身 + 2.8 秒迟缓）；再按 Q 可随时引爆。',
     start(f) { f.vx = 0; },
     update(f) {
@@ -13,7 +14,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['my_stroke', 24] : ['my_paint', 40],
     ai: (me, foe, d) => d > 80 && d < 340 && !projs.some(p => p.kind === 'trap' && p.owner === me.idx) },
-  // ---- 墨羽 · R（右键）：画符（inksplash） ----
   inksplash: { name: '画符', cd: 2.5, can: f => (f.ink || 0) >= INK_COST * FU_INK && (f.fu || 0) < FU_MAX, lack: f => (f.fu || 0) >= FU_MAX ? '符已画满' : '墨不够', desc: `提笔画一张符，花 ${FU_INK} 格墨水，符条 +1（最多 ${FU_MAX} 张）。符攒着给大招用，攒得越多大招越痛。`,
     start(f) { f.vx = 0; },
     update(f) {

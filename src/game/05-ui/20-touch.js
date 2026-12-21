@@ -1,6 +1,10 @@
-// ======================= 手机和平板：触屏操作 =======================
-const TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);   // 主要靠手指操作的设备（手机、平板）
+/** @module src/game/05-ui/20-touch.js — 20 Touch module. */
+
+// --- Constants & State ---
+const TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const TUI = { stick: null, stickUp: false, stickDown: false, jumpHeld: false };
+
+// --- Internal Helpers ---
 function touchHeldJump() { human[0].held.jump = TUI.stickUp || TUI.jumpHeld; }
 function touchUIUpdate() {
   if (!TOUCH) return;
@@ -14,12 +18,13 @@ function touchUIUpdate() {
   $id('tPause').classList.toggle('hidden', M.mode === 'net');
   $id('tDummy').classList.toggle('hidden', !(M.mode === 'train' && !FOREST.on && !TUT));
 }
+
+// --- Module Execution ---
 if (TOUCH) {
   document.body.classList.add('touchdev');
   const preventGameplayZoom = e => {
     if (document.body.classList.contains('touch-game-active')) e.preventDefault();
   };
-  // Safari may ignore viewport zoom limits; block its native gestures only during a match.
   document.addEventListener('touchmove', e => {
     if (e.touches.length > 1) preventGameplayZoom(e);
   }, { capture: true, passive: false });
@@ -76,7 +81,7 @@ if (TOUCH) {
   };
   st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
   $id('tPause').addEventListener('click', () => { if (M.mode !== 'net' && M.phase !== 'end') { paused = true; showScreen('pause'); } });
-  $id('tDummy').addEventListener('click', () => dummyBarShow(true));   // 打开对手行为栏（21-buttons-02-training.js）
+  $id('tDummy').addEventListener('click', () => dummyBarShow(true));
   document.addEventListener('touchstart', () => initAudio(), { passive: true });
 }
 

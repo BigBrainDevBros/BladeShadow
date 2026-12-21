@@ -1,3 +1,6 @@
+/** @module src/game/02-combat/09-actions-03-fighter/03-tactics-and-physics.js — 03 Tactics And Physics module. */
+
+// --- Internal Helpers ---
 function tryTacticalKeys(f, foe) {
   const c = f && f.ctrl;
   if (!c || M.phase !== 'fight' || f.hp <= 0) return false;
@@ -90,13 +93,11 @@ function tryTacticalKeys(f, foe) {
     return true;
   }
   const canMartial = ['idle', 'walk', 'air'].includes(f.state);
-  // U：重击劈斩（破防压迫，空中为下劈）
   if (canMartial && c.consume('heavyStrike')) {
     f.face = (c.held.right ? 1 : c.held.left ? -1 : f.face);
     startAttack(f, f.onGround() ? 'hv' : 'a2');
     return true;
   }
-  // I：下段扫腿（快起手下盘踢击，扰乱重心）
   if (canMartial && f.onGround() && c.consume('lowKick')) {
     f.face = (c.held.right ? 1 : c.held.left ? -1 : f.face);
     startAttack(f, 'dl');
@@ -105,7 +106,6 @@ function tryTacticalKeys(f, foe) {
     }
     return true;
   }
-  // O：居合斩穴（高速拔刀突刺 + 点穴封脉）
   if (canMartial && (f.iaidoCD || 0) <= 0 && c.consume('iaido')) {
     f.face = (c.held.right ? 1 : c.held.left ? -1 : f.face);
     f.iaidoCD = 3.2;
@@ -124,7 +124,6 @@ function tryTacticalKeys(f, foe) {
     }
     return true;
   }
-  // H：擒拿投技（近身破防擒拿抛摔）
   if (canMartial && f.onGround() && (f.grappleCD || 0) <= 0 && c.consume('grapple')) {
     f.grappleCD = 3.5;
     const tFoe = foe && foe.hp > 0 && Math.abs(foe.x - f.x) < 115 && Math.abs(foe.y - f.y) < 85 ? foe : null;
@@ -150,8 +149,11 @@ function tryTacticalKeys(f, foe) {
   }
   return false;
 }
-// 顿帧、大招定格、被打飞倒地这些动不了的时候按下的技能先记着，能动了马上放，不会被吞掉
+
+// --- Constants & State ---
 const HOLD_KEYS = ['skill', 'skill2', 'special'], HOLD_STATES = ['launched', 'knockdown', 'getup', 'hitstun', 'held'];
+
+// --- Internal Helpers ---
 function holdBuf(f) {
   const c = f && f.ctrl; if (!c || !c.buf) return;
   const frozen = hitstop > 0 || superFreeze > 0, stuck = HOLD_STATES.includes(f.state);
@@ -216,7 +218,7 @@ function updateFighter(f, foe) {
   f.buffT = Math.max(0, f.buffT - STEP);
   f.reflectT = Math.max(0, (f.reflectT || 0) - STEP);
   f.hookedT = Math.max(0, (f.hookedT || 0) - STEP);
-  if (f.squashT > 0) f.squashT = Math.max(0, f.squashT - STEP);   // 被磁仙大招夹扁
+  if (f.squashT > 0) f.squashT = Math.max(0, f.squashT - STEP);
   if (f.ch.passive === 'magnet') magTick(f);
   if (f.veilT > 0) f.veilT = f.hp > 0 ? Math.max(0, f.veilT - STEP) : 0;
   if (f.ch.passive === 'drunk') f.drunk = Math.max(0, (f.drunk || 0) - STEP);
@@ -230,9 +232,7 @@ function updateFighter(f, foe) {
       else { f.state = 'hitstun'; f.t = 0; f.stun = 0.12; f.rooted = false; }
     }
   }
-  // 玉箫被动：不打人也会慢慢攒音律（每 2.5 秒一枚）
   if (f.ch.passive === 'rhythm' && (f.notes || 0) < 3 && M.phase === 'fight') { f.noteT = (f.noteT || 0) + STEP; if (f.noteT >= 2.5) { f.noteT = 0; f.notes = (f.notes || 0) + 1; } }
-  // 酒火灼身：每 0.5 秒掉 3 血，烧不死人
   if (f.burnT > 0) {
     const b0 = f.burnT; f.burnT = Math.max(0, f.burnT - STEP);
     if (Math.floor(b0 / 0.5) !== Math.floor(f.burnT / 0.5) && f.hp > 1 && M.phase === 'fight' && !isClient()) { f.hp = Math.max(1, f.hp - 3); f.sinceHit = 0; f.lagDelay = 0.5; }
@@ -241,7 +241,6 @@ function updateFighter(f, foe) {
   f.sinceBlock = (f.sinceBlock || 0) + STEP;
   if (f.state !== 'block' && f.state !== 'blockstun' && f.sinceBlock > 0.6) {
     const baseRegen = ((f.ch && f.ch.stat && f.ch.stat.guardRegen) || 26);
-    // 现实武侠调息呼吸法：静止调息更快，体力消耗过半后调息变缓，移动/出招时调息减半
     const hpFactor = clamp(0.55 + 0.45 * (f.hp / f.maxHp), 0.55, 1.0);
     const stateBonus = (f.state === 'idle' && f.onGround()) ? 1.25 : (['walk', 'air'].includes(f.state) ? 0.8 : 0.5);
     const stanceRegen = f.stance && f.stanceUnlocked && ['tieshan', 'yuehua'].includes(f.ch.id) ? 1.2 : 1;
@@ -251,7 +250,6 @@ function updateFighter(f, foe) {
   }
   if (f.state === 'skill' && f.skill === 'mirror') f.parryT = Math.max(0, f.parryT - STEP);
   if (f.state === 'skill' && f.skill === 'stomp') f.thunderGuardT = Math.max(0, (f.thunderGuardT || 0) - STEP);
-  // 月华被动：3 秒没挨打缓慢回血
   f.sinceHit += STEP;
   if (f.ch.passive === 'regen' && M.phase === 'fight' && f.hp > 0 && f.hp < f.maxHp && f.sinceHit > 3 && f.regenLeft > 0) {
     const h = Math.min(13.5 * HERO_HP_SCALE * STEP, f.regenLeft); f.hp = Math.min(f.maxHp, f.hp + h); f.regenLeft -= h;
@@ -268,7 +266,7 @@ function updateFighter(f, foe) {
         if (f.ctrl.consume('light')) { startAttack(f, f.onGround() ? 'l3' : 'a1'); break; }
         if (f.ctrl.consume('heavy')) { startAttack(f, f.onGround() ? 'hv' : 'a2'); break; }
       }
-      if (f.t >= DASH_T) { const ice = mapGrip(f) < 1 && mapNow().ice; f.vx *= ice ? ice.dash : 0.35; toNeutral(f); }   // 冰上闪步收尾还滑着
+      if (f.t >= DASH_T) { const ice = mapGrip(f) < 1 && mapNow().ice; f.vx *= ice ? ice.dash : 0.35; toNeutral(f); }
       break;
     case 'hitstun':
       if (f.t >= f.stun) { f.comboHits = 0; toNeutral(f); }
@@ -335,7 +333,6 @@ function updateFighter(f, foe) {
     case 'launched': break;
     case 'held': if (f.t >= 1.25) toNeutral(f); break;
   }
-  // 试炼/爬塔持续状态衰减（流血、寒霜减速、墨爆判定）
   if (f.bleedTicks > 0) {
     f.bleedTimer = (f.bleedTimer || 0) + STEP;
     if (f.bleedTimer >= 0.4) {
@@ -374,7 +371,7 @@ function updateFighter(f, foe) {
 function physics(f) {
   mapPlatKeep(f);
   if (f.dropT > 0) f.dropT = Math.max(0, f.dropT - STEP);
-  const wasAir = (f.y < 0 && f.plat < 0) || f.vy < 0;   // 站在平台上不算在空中
+  const wasAir = (f.y < 0 && f.plat < 0) || f.vy < 0;
   let g = GRAV;
   if (f.airHover > 0) {
     f.airHover -= STEP;
@@ -388,7 +385,7 @@ function physics(f) {
   if (f.state === 'dash' || f.state === 'held' || f.state === 'special' || f.airHover > 0) g = 0;
   else if (f.state === 'aircharge') g *= 0.22;
   else if (f.state === 'attack' && f.move?.air) g *= 0.45;
-  else if (f.state === 'skill' && f.skAir && SKILLS[f.skill] && !SKILLS[f.skill].air) g *= 0.45;   // 地面技能在空中放：和空中普攻一样下落变慢
+  else if (f.state === 'skill' && f.skAir && SKILLS[f.skill] && !SKILLS[f.skill].air) g *= 0.45;
   else if (f.state === 'launched') {
     const w = (f.ch && f.ch.stat && f.ch.stat.weight) || 1;
     const postChainG = f.fiveArtsPostChain ? 1.18 : 1;
@@ -401,7 +398,7 @@ function physics(f) {
   f.x += f.vx * STEP; f.y += f.vy * STEP;
   if (enterBattleStair(f, oldX)) f.vy = 0;
   if (f.y >= 0) { f.y = 0; f.plat = -1; if (wasAir) onLand(f); if (f.vy > 0) f.vy = 0; }
-  else mapPlatLand(f, oldY, wasAir);   // 山河异境的平台
+  else mapPlatLand(f, oldY, wasAir);
   const onG = f.y >= 0 || f.plat >= 0;
   const slide = f.state === 'skill' && SKILLS[f.skill] && SKILLS[f.skill].nofric;
   const fw = (f.ch && f.ch.stat && f.ch.stat.weight) || 1;
@@ -410,7 +407,7 @@ function physics(f) {
   if (onG && f.state === 'attack') f.vx = damp(f.vx, 0, f.lunged ? (dampK * 0.75) : (dampK * 1.5), STEP);
   mapWind(f, onG);
   const cliff = (mapNow() || {}).cliff;
-  if (cliff) mapEdge(f, cliff);   // 断崖台：两侧是崖边，没有墙可撞
+  if (cliff) mapEdge(f, cliff);
   else if (f.x < WALL || f.x > STAGE_W - WALL) {
     const side = f.x < WALL ? -1 : 1;
     f.x = side < 0 ? WALL : STAGE_W - WALL;
@@ -422,7 +419,7 @@ function physics(f) {
       SFX.thud();
       if (isHardImpact && !f.wallBounced) {
         f.wallBounced = true;
-        f.vy = Math.min(f.vy, -220); // 弹墙向上微微浮空，提供连段追击窗口
+        f.vy = Math.min(f.vy, -220);
         addP({ type: 'text', text: '撞墙震击', x: f.x + (side < 0 ? 40 : -40), y: f.y - 70, life: 0.6, max: 0.6, rgb: '255,220,160' });
         if (typeof ARENA_SPLATTERS !== 'undefined') {
           ARENA_SPLATTERS.push({ x: f.x, y: f.y - 50, rx: rand(18, 30), ry: rand(30, 55), rot: rand(-0.3, 0.3), life: 4.5, max: 4.5 });
@@ -434,7 +431,6 @@ function physics(f) {
       }
     }
     else if (f.state === 'skill' && f.skill === 'shadowdash') {
-      // 凌雀「移形换影」触墙不中断、不卡死停滞：沿墙借力反弹回场内
       f.vx = -side * Math.max(360, Math.abs(f.vx) * 0.85);
       if (f.y >= 0 && f.vy > 0) f.vy = -160;
     }
@@ -460,7 +456,6 @@ function onLand(f) {
   if (f.state === 'launched') {
     if (f.spiked && !f.bounced) { const ly = gndY(f); f.vy = -560; f.bounced = true; f.y = ly - 1; shake = Math.max(shake, 8); dust(f.x, ly, 14); ring(f.x, ly, 70, '255,255,255', 0.35); SFX.thud(); return; }
 
-    // 落地受身翻滚判定（Tech Roll / Ukemi）：按闪避或跳跃瞬间滚身脱困
     const c = f.ctrl;
     const canTech = c && f.hp > 0 && !f.spiked && (c.consume('dash') || c.consume('jump') || (c.held && (c.held.dash || c.held.jump)));
     if (canTech) {
@@ -473,7 +468,7 @@ function onLand(f) {
       return;
     }
 
-    f.state = 'knockdown'; f.t = 0; f.vx *= 0.3; f.invul = 99; f.rot = 0; f.otgBy = [];   // 倒地整段无敌，但留出几下补刀（otgOpen）
+    f.state = 'knockdown'; f.t = 0; f.vx *= 0.3; f.invul = 99; f.rot = 0; f.otgBy = [];
     dust(f.x, f.y, 12); shake = Math.max(shake, 5); SFX.thud();
     return;
   }

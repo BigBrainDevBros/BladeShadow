@@ -1,23 +1,21 @@
 #!/usr/bin/env node
-// Multi-million-frame headless combat simulation & benchmark suite for RenYing's tactics system.
-// Runs parallel worker threads using the real game engine (tools/ai/ai-arena.mjs) to evaluate:
-//   1. Tactic Head-to-Head Matrix (auto vs spear/wall/raid across 2v2, 3v3, 5v5, 8v8, CTF, Quad, difficulties)
-//   2. All 20 Heroes Individual Team Combat Profiles (win rate, avg dmg, survival rate, best tactic, synergies)
-//   3. Coordination & Performance Benchmarks (focus-fire %, peel saves, CC burst sync, low-HP survival, ms/frame)
+/** @module tools/tests/tactics-bench.mjs — Tactics Bench module. */
+
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 
+// --- Constants & State ---
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..', '..');
 
 const TARGET_FRAMES = Number(process.argv.find(a => a.startsWith('--frames='))?.split('=')[1]) || 2200000;
-const MAX_STEP_PER_MATCH = 3600; // 30s at 120Hz (fast decisive teamfights)
+const MAX_STEP_PER_MATCH = 3600;
 
-// Deterministic PRNG for reproducible team compositions
+// --- Internal Helpers ---
 function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -234,17 +232,16 @@ async function runWorker(tasks) {
   return out;
 }
 
+// --- Module Execution ---
 if (!isMainThread) {
   runWorker(workerData.tasks).then(res => parentPort.postMessage(res));
 } else {
   const numWorkers = Math.max(2, Math.min(8, os.cpus().length));
   const rng = mulberry32(20261127);
 
-  // Build comprehensive simulation schedule targeting 2,000,000+ combat frames
   const jobs = [];
   let seed = 1001;
 
-  // 1. Head-to-head tactic matchups across modes & difficulties (~560 matches -> ~1.5M+ frames)
   const pairs = [
     ['auto', 'spear'], ['auto', 'wall'], ['auto', 'raid'],
     ['spear', 'wall'], ['wall', 'raid'], ['raid', 'spear'],
@@ -270,7 +267,6 @@ if (!isMainThread) {
     }
   }
 
-  // 2. Guaranteed 20-hero coverage: every hero plays 12 dedicated 3v3 matches across all 4 tactics (~240 matches -> ~750K+ frames)
   const tactics = ['auto', 'spear', 'wall', 'raid'];
   for (let hIdx = 0; hIdx < 20; hIdx++) {
     for (let r = 0; r < 12; r++) {

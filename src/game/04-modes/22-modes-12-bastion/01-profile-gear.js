@@ -1,10 +1,6 @@
-// ======================= 天枢城 · 守境（独立 2D 俯视角多人守城 + 肉鸽远征） =======================
-// 本文件：
-//   1. 24 种材谱 / 6 部位 × 8 流派穿戴套装 / 6 位基础灵侍 / 城防设施 / 宗门科技持久化档案；
-//   2. 顶栏直达的独立平面 2D 俯视角大世界（3200 × 2400，WASD 移动 + 鼠标准心攻击/冲刺/技能 + 雷达小地图）；
-//   3. 随时加入的同屏/同房联机（BroadcastChannel 同屋互传，点击同袍或按 [T] 传音降临 + 穿云箭 [V]）；
-//   4. 兼顾战斗回放沙盒测试接口（startBastion / bastionTick / bastionMatch）。
+/** @module src/game/04-modes/22-modes-12-bastion/01-profile-gear.js — 01 Profile Gear module. */
 
+// --- Constants & State ---
 const BASTION_KEY_PFX = 'ry_bastion_v1_';
 const B2D_W = 3200, B2D_H = 2400;
 const B2D_CITADEL = { x: 1600, y: 1200, r: 340 };
@@ -54,6 +50,8 @@ const BASTION_BOOSTS = {
   magnet: { name: '聚宝灵珠', rgb: '245,205,95', desc: '全图吸宝 · +50% 掉落 (18s)' },
   haste: { name: '疾风灵珠', rgb: '125,245,180', desc: '+30% 移速 · -35% 冷却 (18s)' },
 };
+
+// --- Internal Helpers ---
 const bastionXpNeeded = lv => 100 + Math.max(0, (lv | 0) - 1) * 60;
 
 const bastionOn = () => M.mode === 'bastion' || !!(typeof netRoom === 'function' && netRoom() && netRoom().rule === 'bastion') || B2D.open;
@@ -65,7 +63,10 @@ const bastionAcctId = () => {
   return 'guest';
 };
 
+// --- Constants & State ---
 let BASTION_PROF = null;
+
+// --- Internal Helpers ---
 function bastionDefaultProfile() {
   const mats = {};
   for (const m of BASTION_MATS) mats[m.id] = m.tier === 1 ? 8 : 0;

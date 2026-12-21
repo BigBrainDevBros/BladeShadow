@@ -1,10 +1,4 @@
-/* ==========================================================================
-   页面框架：顶栏下面的资料页（排行、任务、回放、武库、天魔、驿站）
-   统一做法：贴着顶栏往下排，不再悬在屏幕中间；宽度一致；面板铺满剩下的高度；
-   标题靠左、操作按钮靠右；正文字号不小于 13px，说明文字颜色提亮。
-   结算和暂停这类对局里的浮层：内容居中，主按钮一排，次要按钮在下面一排。
-   说明见 docs/design/screen-shell.md 的 Page Frame 一节。
-   ========================================================================== */
+/* src/styles/89-page-frame.css — 89 Page Frame stylesheet. */
 
 :root {
   --page-gap: var(--sp-6);
@@ -32,7 +26,6 @@
   padding: var(--sp-5) var(--sp-6) var(--sp-6);
 }
 
-/* 标题一律靠左，红色短线也跟着靠左 */
 #lb > .panel h2,
 #gboss > .panel h2 { text-align: left; }
 #lb > .panel h2::after,
@@ -44,7 +37,6 @@
 #gboss > .panel > .sub { text-align: left; }
 #gboss > .panel > .row { justify-content: flex-start; margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
 
-/* 页内主要内容区吃掉剩下的高度，空状态放在中间 */
 #lb .lbwrap,
 #replays .tlist,
 #gboss #gbBody,
@@ -54,7 +46,6 @@
 #lb #lbState:not(:empty) { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 160px; }
 #replays .tlist { align-content: start; }
 
-/* 说明文字：字号和亮度都提一档 */
 #lb > .panel .sub,
 #tasks > .panel .sub,
 #replays > .panel .sub,
@@ -68,7 +59,6 @@
 #armory .ar-tabs button { font-size: var(--fs-md); }
 #replays .tips { margin-top: auto; padding-top: var(--sp-4); border-top: 1px solid var(--line); }
 
-/* 登录页：没登录时是一张窄卡片，表单和按钮占满卡片宽度 */
 #acc > .accp:has(#accIn:not(.hidden)) { max-width: min(520px, calc(100% - 2 * var(--page-gap))); }
 #acc #accIn .form { max-width: none; }
 #acc #accIn .form input { width: 100%; box-sizing: border-box; }
@@ -78,7 +68,6 @@
 #acc .accp:has(#accIn:not(.hidden)) #accActionBtns { justify-content: flex-start; }
 #acc #accFootNote { color: var(--page-dim); font-size: var(--fs-sm); }
 
-/* 结算和暂停：内容居中，两排按钮都居中，次要的一排更轻 */
 #end > .panel,
 #pause > .panel { display: flex; flex-direction: column; align-items: stretch; text-align: center; }
 #pause > .panel { max-width: min(600px, 95vw); }
@@ -91,7 +80,6 @@
 #end > .panel > #endReviewBtn,
 #end > .panel > #endReview { order: 12; }
 
-/* 驿站：好友列表和聊天记录跟着页面高度伸缩，不再定死高度 */
 @media (min-width: 761px) and (min-height: 560px) {
   #community > .panel { height: calc(100% - 2 * var(--page-gap)); min-height: 0; }
   #community .soc { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }

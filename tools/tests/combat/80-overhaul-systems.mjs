@@ -1,4 +1,6 @@
-// 战斗测试第 80 组：全自动托管、42 徽记与 16 灵宠、20 位扩展侠客独立奥义、铁山五层贯穿大招、跨层垂直判定、大型团战 BP 与训练场 AI 难度。
+/** @module tools/tests/combat/80-overhaul-systems.mjs — 80 Overhaul Systems module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: 'Expanded badges (42) and pets (16) exist in combat loadouts (and ArmoryCore FULL AUTO when loaded)',

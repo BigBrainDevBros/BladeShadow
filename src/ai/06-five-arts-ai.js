@@ -1,7 +1,6 @@
-// ======================= 五诀战斗体系 AI 决策模块 =======================
-// 让电脑侠客通过与人类完全一致的 Ctrl 输入管线（sigArt / qiSurge / qiYield / chainBreak / riposte）
-// 合理运用 = / + / - / * / / 五诀，并按难度档位（L.skill / L.read / L.breaker）平滑分级。
-// 所有随机判断均通过 brain.chance()（联机回滚时自动走 grnd()），确保 100% 确定性。
+/** @module src/ai/06-five-arts-ai.js — 06 Five Arts Ai module. */
+
+// --- Constants & State ---
 const AI_SIG_PROFILE = {
   qingfeng:   { min: 65,  max: 210, role: 'gapClose', use: (m) => m.sigRecastT > 0 || true },
   feiying:    { min: 90,  max: 340, role: 'poke',     use: (m, o, d) => m.sigRecastT > 0 ? d < 390 : d > 95 },
@@ -25,6 +24,7 @@ const AI_SIG_PROFILE = {
   xuanwu:     { min: 40,  max: 180, role: 'burst' },
 };
 
+// --- Module Execution ---
 if (typeof AIBrain !== 'undefined') {
   AIBrain.prototype.aiFiveArts = function aiFiveArts(me, foe, d, to) {
     if (!me || !foe || me.hp <= 0 || foe.hp <= 0 || M.phase !== 'fight') return false;
@@ -34,7 +34,6 @@ if (typeof AIBrain !== 'undefined') {
     const meter = me.meter || 0;
     const sit = typeof this.evaluateSituation === 'function' ? this.evaluateSituation(me, foe, d, to) : null;
 
-    // 1. 卸力化劲（- / qiYield）：在格挡硬直、撤退姿态或墙角高威胁时主动脱困（寻常及以上）
     if (sk >= 0.35 && (me.qiYieldCD || 0) <= 0 && meter >= 30) {
       const cornered = me.x < WALL + 150 || me.x > STAGE_W - WALL - 150;
       const lowGuard = (me.guard || 100) < (me.maxGuard || 100) * 0.38;
@@ -49,10 +48,8 @@ if (typeof AIBrain !== 'undefined') {
       }
     }
 
-    // Keep full meter for Needlestorm while Shadowdash recovers from a confirmed launch.
     if (meter >= 100 && L.ult >= 0.9 && this.lingqueCanFollowBurst(me, foe)) return false;
 
-    // 2. 破势连携（* / chainBreak）：命中确认或破防回气窗口内衔接连携追击（劲敌及以上）
     if (sk >= 0.65 && !me.chainBreakUsed && meter >= 50 && (me.qiYieldLockT || 0) <= 0) {
       const canChain = (me.state === 'attack' || me.state === 'skill') && me.hitConfirmed && AI_HURT.includes(foe.state);
       const gbWindow = (foe.guardBreakBonusT || 0) > 0.05;
@@ -63,7 +60,6 @@ if (typeof AIBrain !== 'undefined') {
       }
     }
 
-    // 3. 拆招反制（/ / riposte）：面对近战可预判攻击精准拆招（防守姿态提升倾向）
     if (sk >= 0.65 && (me.riposteCD || 0) <= 0 && me.onGround() && AI_FREE.includes(me.state) && foe.state === 'attack' && foe.move && !foe.move.unblockable) {
       const tHit = (foe.move.su || 0.05) - foe.t;
       const defBonus = sit && sit.posture === 'defend' ? 0.07 : 0;
@@ -74,7 +70,6 @@ if (typeof AIBrain !== 'undefined') {
       }
     }
 
-    // 4. 秘传绝式（= / sigArt）与 燃元增幅（+ / qiSurge）
     const prof = AI_SIG_PROFILE[me.ch && me.ch.id];
     const sigDef = typeof FIVE_ARTS_SIG !== 'undefined' && FIVE_ARTS_SIG[me.ch && me.ch.id];
     if (!prof || !sigDef) return false;
@@ -93,7 +88,6 @@ if (typeof AIBrain !== 'undefined') {
       : isRecast ? (0.18 + sk * 0.25)
       : (sk < 0.35 ? 0.015 : 0.03 + sk * 0.08);
     if (aiInv(foe, me) <= 0 && this.chance(sigProb)) {
-      // 绝顶/天道在斩杀线或高气量时先燃元增幅（+）强化秘传绝式
       if (!isRecast && sk >= 0.85 && !me.qiSurgeUsed && !(me.qiSurgeT > 0) && meter >= 65 && (foe.hp < foe.maxHp * 0.42 || meter >= 80) && this.chance(0.45)) {
         this.press('qiSurge', 'fivearts_surge');
       }

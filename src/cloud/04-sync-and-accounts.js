@@ -1,3 +1,6 @@
+/** @module src/cloud/04-sync-and-accounts.js — 04 Sync And Accounts module. */
+
+// --- Internal Helpers ---
   function adoptProfile(uid, profile, L) {
     if (!profile || !L) return profile;
     ledgerLoad(uid);
@@ -9,13 +12,12 @@
     return profile;
   }
 
-  // leaving 为真：网页正在关闭或切到后台，请求要带 keepalive，不然浏览器关页面时会把它掐掉
   async function doSync(leaving) {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
     syncHooks.forEach(fn => { try { fn(); } catch (e) { console.warn('before sync', e); } });
     const data = pendingData;
     if (!data || !cloudActive()) return;
-    if (storedUid() !== getUser().uid) { fromOtherTab(); return; }   // 别的标签页刚换了号、这边还没收到通知：先跟上，不传
+    if (storedUid() !== getUser().uid) { fromOtherTab(); return; }
     if (pendingUid && pendingUid !== getUser().uid) {   // 存档不属于当前账号了：丢弃，绝不写进别人的档
       pendingData = null; pendingUid = null;
       return;
@@ -35,7 +37,6 @@
       const res = await api('/api/profile', {
         method: 'POST',
         body,
-        // keepalive 的请求体最多 64KB，超过了浏览器会直接拒绝发送，所以只给小存档加
         ...(leaving === true && body.length < 60000 ? { keepalive: true } : {})
       });
       if (res && res.prog && getUser() && getUser().uid === uid) progAck(uid, res.prog);
@@ -52,12 +53,10 @@
     } catch (err) {
       console.warn('Sync profile to Cloudflare failed:', err);
       const code = err && err.status;
-      // 401 是登录过期：存档没问题，留着待上传的标记，重新登录后会补传
       if (code === 401) {
         setSync({ state: 'expired', err: '登录已过期，请重新登录，登录后会自动补传这次存档' });
         return;
       }
-      // 4xx 是服务器明确拒绝（存档无效、被封、请求体太大）：重试多少次都一样，别无限重试
       if (code && code >= 400 && code < 500 && code !== 429) {
         if (pendingData === data) { pendingData = null; pendingUid = null; }
         try { localStorage.removeItem(dirtyKey()); } catch (e) {}
@@ -75,6 +74,7 @@
     if (pendingData && cloudActive()) doSync(leaving === true);
   }
 
+// --- Module Execution ---
   if (typeof window !== 'undefined') {
     window.addEventListener('online', () => flush());
     window.addEventListener('offline', () => { if (pendingData) setSync({ state: 'offline' }); });
@@ -82,16 +82,14 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(true); });
   }
 
-  /* ---------- 11. 账号：注册、登录、退出、设备 ---------- */
-  // 账号注册
+// --- Internal Helpers ---
   async function register(username, password, carryProf) {
     const name = String(username).trim();
     if (!name || name.length < 2) throw new Error('昵称至少需要 2 个字符');
     if (!password || password.length < 6) throw new Error('密码至少需要 6 个字符');
     if (RESERVED_NAME.test(name.replace(/\s+/g, ''))) throw new Error('这个昵称不能用，换一个吧');
 
-    // 读取游客进度准备同步上云
-    let initialProf = carryProf || null;   // 本机账号升级时带上它自己的存档；否则带游客进度
+    let initialProf = carryProf || null;
     try {
       const guestRaw = initialProf ? null : localStorage.getItem('renying-guest-profile');
       if (guestRaw) initialProf = JSON.parse(guestRaw);
@@ -140,9 +138,8 @@
       if (err.message && err.message.includes('已') && err.message.includes('注册')) {
         throw err;
       }
-      if (err && err.status >= 400 && err.status < 500 && err.status !== 404) throw err;   // 服务器回了话（昵称不能用、太频繁）：照实说，不偷偷建本机账号
+      if (err && err.status >= 400 && err.status < 500 && err.status !== 404) throw err;
       console.warn('Cloudflare Worker register failed, falling back to local account:', err);
-      // 连不上服务器（断网、服务器出错）：先在这台设备上建本机账号，返回时带上说明，界面要照实告诉玩家
       const mockUsers = localAccounts();
       if (localKeyOf(mockUsers, name)) throw new Error('该昵称已在本机注册');
       const rndBuf = new Uint8Array(4);
@@ -160,7 +157,6 @@
     }
   }
 
-  // 账号登录（支持已有本地账号无缝自动升级迁移至云端）
   async function login(username, password) {
     const name = String(username).trim();
     if (!name) throw new Error('请输入昵称');
@@ -191,7 +187,6 @@
 
       if (data.profile) {
         adoptProfile(data.uid, data.profile, data.ledger);
-        // 本机已有这个号的镜像就留着：里面可能有登录过期期间没传上去的进度，接下来 loadProfile 会和云端合并再补传
         if (!readMirror(data.uid)) try {
           localStorage.setItem(profKey(data.uid), JSON.stringify(data.profile));
         } catch (e) {}
@@ -201,8 +196,7 @@
       notifyAuthChange(currentUser);
       return userObj;
     } catch (err) {
-      if (err && (err.need || err.deleted)) throw err;   // 要人机验证没过、云端号被删除了：照实说，不去登本机同名账号
-      // 检查是否有本地历史账号
+      if (err && (err.need || err.deleted)) throw err;
       const mockUsers = localAccounts();
       const localName = localKeyOf(mockUsers, name);
       const localU = localName ? mockUsers[localName] : null;
@@ -213,7 +207,6 @@
       if (!localU && err && (err.isNetwork || /failed to fetch|network|load failed/i.test(err.message))) {
         err.message = '无法连接到云端服务器，请检查网络连接；若需离线游玩请点击“注册”创建本机账号';
       }
-      // 云端有这个昵称、密码却对不上（401）：本机同名账号是另一个号，登进去要说清楚，不然玩家以为在用云端那个
       const cloudHasName = err && err.status === 401;
       if (localU && pwOk) {
         if (localU.pwv !== 2) {   // 老记录：登录成功时顺手升级成散列
@@ -221,7 +214,6 @@
           mockUsers[localName] = localU;
           try { localStorage.setItem('renying-local-accounts', JSON.stringify(mockUsers)); } catch (e) {}
         }
-        // 本地老账号自动在云端注册并同步
         try {
           let localProf = null;
           try {
@@ -257,7 +249,6 @@
           notifyAuthChange(currentUser);
           return userObj;
         } catch (regErr) {
-          // 本地单机登录
           const userObj = { uid: localU.uid, name: localName, displayName: localName, isCloud: false };
           localStorage.setItem('renying-local-current', JSON.stringify(userObj));
           currentUser = userObj;
@@ -271,10 +262,9 @@
     }
   }
 
-  // 退出登录
   async function logout() {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-    pendingData = null; pendingUid = null;   // 防抖中的存档不能落到下一个登录的账号里
+    pendingData = null; pendingUid = null;
     try {
       await api('/api/logout', { method: 'POST' }).catch(() => {});
     } catch (e) {}
@@ -284,19 +274,15 @@
     notifyAuthChange(null);
   }
 
-  // 登录过的设备（新式登录一个浏览器一台；以前的老式登录合成一条 legacy）
   async function devices() {
     if (!cloudActive()) { const e = new Error('当前是本地存档'); e.status = 0; throw e; }
     return api('/api/devices', { method: 'GET' });
   }
-  // 退出一台设备：id 是设备编号、'legacy'（以前的老式登录）或 'all'（所有设备，连这台一起；之后要再调 logout 清本机）
   async function logoutDevice(id) {
     if (!cloudActive()) { const e = new Error('当前是本地存档'); e.status = 0; throw e; }
     return api('/api/devices', { method: 'POST', body: JSON.stringify(id === 'all' ? { all: true } : { id }) });
   }
 
-  /* ---------- 12. 存档读写 ---------- */
-  // 获取当前用户
   function getUser() {
     if (currentUser) {
       return {
@@ -319,14 +305,11 @@
     return null;
   }
 
-  // 加载档案（优先云端，支持本地离线降级）
   async function loadProfile() {
     const u = getUser();
     if (!u) {
       try {
         const guest = localStorage.getItem('renying-guest-profile');
-        // 游客存档是按云端字段白名单裁过的，里面没有 guest 这一项：读回来时补上。
-        // 不补的话重载之后 applyProfile 会把它当成正式账号的存档，把游客标记（任务、补偿的门）一并清掉。
         const p = guest ? JSON.parse(guest) : null;
         if (p && typeof p === 'object') return { ...p, guest: true };
       } catch (e) {}
@@ -343,9 +326,7 @@
             local = JSON.parse(localStorage.getItem('renying-prof-' + u.uid) || 'null');
           } catch (e) {}
 
-          // 自动双向合并云端和本地数据，绝不破坏覆盖
           const merged = mergeProfiles(local, cloudData);
-          // 胜负、碎片按账本算：服务器的数 + 本机还没报上去的增量（新版服务器才有 res.prog）
           const pv = progAdopt(u.uid, res.prog, local);
           if (pv) progPut(merged, pv);
 
@@ -353,7 +334,6 @@
           try { hasDirty = !!localStorage.getItem(dirtyKey()); } catch (e) {}
 
           if (res.ledger) {
-            // 对齐墨锭账本：仅在存在未同步的本机脏标记时补记差额，避免服务器封顶或跨设备消费后每次启动重复上传 (O2)
             ledgerLoad(u.uid);
             if (LEDGER.s === null) {
               LEDGER.s = res.ledger.ink; LEDGER.v = -1;
@@ -364,7 +344,6 @@
             adoptProfile(u.uid, merged, res.ledger);
           }
 
-          // 合并后和云端那份不一样（本机多了角色、皮肤、关卡星、列传、碎片……），或者还有没报上去的墨锭，就补传
           const localChanged = (!!local && progressKey(merged) !== progressKey(cloudData)) ||
             (res.ledger ? LEDGER.un.length > 0 : (hasDirty && (merged.ink || 0) > (cloudData.ink || 0)));
 
@@ -386,13 +365,11 @@
       }
     }
 
-    // 只读本账号的本地镜像：绝不回退到公共缓存，那等于把别人的存档当成自己的
     const localProf = readMirror(u.uid);
     if (localProf) return localProf;
     return null;
   }
 
-  // 保存云端档案（支持防抖节流）
   function saveProfile(prof, immediate) {
     const u = getUser();
     const dataToSave = toCloudData(prof);
@@ -403,7 +380,6 @@
       return;
     }
 
-    // 立即写入本账号的本地镜像
     try { localStorage.setItem(profKey(u.uid), JSON.stringify(dataToSave)); } catch (e) {}
 
     if (!cloudActive()) {
@@ -411,8 +387,8 @@
       return;
     }
 
-    ledgerNote(u.uid, dataToSave.ink);   // 这次存档里墨锭的变化记成一条待上报
-    progNote(u.uid, dataToSave);          // 胜负、碎片的变化也记成一条
+    ledgerNote(u.uid, dataToSave.ink);
+    progNote(u.uid, dataToSave);
     pendingData = dataToSave; pendingUid = u.uid;
     try { localStorage.setItem(dirtyKey(), String(dataToSave.updatedAt)); } catch (e) {}
     if (sync.state !== 'syncing') setSync({ state: 'pending' });
@@ -421,7 +397,6 @@
     else saveTimer = setTimeout(doSync, 1200);
   }
 
-  // 手动“立即上传”
   async function syncNow() {
     if (!cloudActive()) throw new Error('当前是本地存档，未连接云端');
     if (!pendingData) {
@@ -434,7 +409,6 @@
     if (sync.state === 'error' || sync.state === 'blocked' || sync.state === 'expired') throw new Error(sync.err || '云端拒绝了这次存档');
   }
 
-  // 手动“双向同步合并”（从云端拉取并与本地智能融合）
   async function pullNow() {
     if (!cloudActive()) throw new Error('当前是本地存档，未连接云端');
     const res = await api('/api/profile', { method: 'GET' });
@@ -447,7 +421,6 @@
       local = JSON.parse(localStorage.getItem('renying-prof-' + uid) || 'null');
     } catch (e) {}
 
-    // 智能双向合并，保留本地与云端两边各自的新增资产
     const merged = mergeProfiles(local, cloudData);
     const pv = progAdopt(uid, res.prog, local);
     if (pv) progPut(merged, pv);
@@ -460,14 +433,11 @@
       localStorage.setItem(profKey(uid), JSON.stringify(merged));
     } catch (e) {}
 
-    // 将融合后的完整成果回写至云端，保持双端一致
     saveProfile(merged, true);
     setSync({ state: 'ok', at: Date.now(), err: '' });
     return merged;
   }
 
-  /* ---------- 13. 导出、导入、签名 ---------- */
-  // 触发浏览器原生文件下载
   function triggerDownload(filename, text) {
     const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -482,10 +452,11 @@
     }, 100);
   }
 
-  // 计算存档数字校验和 (SHA-256 Digest)
-  // 存档里所有会进云端的字段都参与签名；v1 只签了六个字段（星级、碎片、装备都能改而不被发现）
+// --- Constants & State ---
   const SIGNED_KEYS = ['name', 'ink', 'owned', 'frags', 'pity', 'spity', 'skins', 'equip',
     'netWins', 'netLosses', 'rating', 'placed', 'online10Unlocked', 'stageStars', 'qfx', 'rk'];
+
+// --- Internal Helpers ---
   function canonicalProfile(p) {
     const norm = v => {
       if (Array.isArray(v)) return v.map(norm);
@@ -501,10 +472,8 @@
       const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
       return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
     }
-    // 没有 crypto.subtle（http 页面）就算不出真签名：返回空串，让调用方明确地“不声称已校验”
     return '';
   }
-  // v1（旧导出）的签名只覆盖六个字段；用于识别老文件，不作为安全依据
   async function computeLegacyDigest(p, salt = 'ry_sword_auth_2026') {
     if (!p) return '';
     const ink = Math.floor(p.ink || 0);
@@ -529,7 +498,6 @@
     return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
   }
 
-  /* 校验结果：'ok' 校验通过 / 'tampered' 被改过 / 'weak' 只对得上旧版弱签名 / 'unsigned' 没有签名 */
   async function verifyProfileDigest(data) {
     if (!data || typeof data !== 'object') return 'unsigned';
     const p = data.profile || data;
@@ -542,7 +510,6 @@
     return expected ? 'tampered' : 'weak';
   }
 
-  // 导出单账号存档
   async function exportCurrentAccount(prof) {
     const u = getUser();
     let activeProf = prof;
@@ -552,7 +519,6 @@
     profData.name = name;
     const sig = await computeProfileDigest(profData);
     if (!sig) {
-      // http 页面拿不到 WebCrypto：老代码会在这里悄悄写一个 32 位弱签名，看起来像校验过
       throw new Error('当前页面无法安全签名（需要 https 或 localhost）。请用 https 打开后再导出，否则备份文件无法校验');
     }
     const payload = {
@@ -566,14 +532,13 @@
       },
       profile: profData,
       _sig: sig,
-      _alg: 'sha256-v2'   // 老文件没有这个字段：只对得上 v1 弱签名的会被标成“旧版弱校验”
+      _alg: 'sha256-v2'
     };
     const safeName = String(name).replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, '_') || 'player';
     triggerDownload(`renying-account-${safeName}.json`, JSON.stringify(payload, null, 2));
     return payload;
   }
 
-  // 导出全部本地账号
   async function exportAllAccounts() {
     let mockUsers = {};
     try {
@@ -600,16 +565,14 @@
     return payload;
   }
 
-  // 导入账号数据
   async function importAccountData(data) {
     if (!data || typeof data !== 'object') throw new Error('无效的存档文件数据');
-    if (Array.isArray(data.owned) && !data.profile) data = { format: 'single-account', profile: data };   // 裸存档（只有 profile 本身）：按没签名的单账号文件处理
+    if (Array.isArray(data.owned) && !data.profile) data = { format: 'single-account', profile: data };
     if (data.format === 'single-account' && data.profile) {
       const sigState = await verifyProfileDigest(data);
       if (sigState === 'tampered') {
         throw new Error('⚠️ 存档校验和不匹配：该备份文件已被外部篡改');
       }
-      // 'weak'：只对得上旧版（只签六个字段）的签名。可以导入，但别假装它是完整校验过的
       const weakNote = sigState === 'weak' ? '旧版备份：只有墨锭与胜负经过校验' : '';
       const p = data.profile;
       const uid = (data.account && data.account.uid) || ('imported_' + Date.now());
@@ -621,13 +584,11 @@
       if (cloudActive()) {
         saveProfile(p, true);
       }
-      // 导入会切换到这个账号（本机账号），界面要说清楚：name 是切过去的账号，note 是旧版备份的提醒
       return { uid, name, profile: p, note: weakNote };
     }
     throw new Error('不支持的文件格式');
   }
 
-  // 本地账号升级为云端账号
   async function promoteLocalToCloud(password) {
     const u = getUser();
     if (!u) throw new Error('当前未登录任何账号');
@@ -639,12 +600,10 @@
       localProf = readMirror(u.uid) || {};
     } catch (e) {}
 
-    // 本机存档跟着注册一起交上去（墨锭服务器最多认 REG_INK_CAP），别等注册完再存：那时墨锭已经以服务器为准，本机的就丢了
     const res = await register(name, password, localProf && Object.keys(localProf).length ? localProf : null);
     return { success: true, uid: res.uid, name: res.name, isCloud: true };
   }
 
-  /* ---------- 14. 启动与挂到全局 ---------- */
   function init() {
     migrateLegacyCache();
     dropDevSession();
@@ -653,8 +612,6 @@
     scheduleRefresh();
     upgradeLegacy();
   }
-  // 以前的 Dev 有特殊处理：登录时塞满全角色、全皮肤、一百万墨锭，离线时还会降成本机的 dev_master 号，兑换码也能把任何号变成它。
-  // 现在 Dev 和别人一样：本机的 dev_master 登录状态退出（它的本机存档留着不删），云端 Dev 去掉旧的标记、照常登录
   function dropDevSession() {
     try {
       const cur = JSON.parse(localStorage.getItem('renying-local-current') || 'null');
@@ -665,9 +622,9 @@
     try { sessionStorage.removeItem('renying-dev-unlock'); } catch (e) {}
   }
 
-  dropDevSession();   // 网页一载入就做（init 不一定有人调），要赶在第一次 getUser() 之前
+// --- Module Execution ---
+  dropDevSession();
 
-  // 挂载到全局
   if (typeof window !== 'undefined') {
     window.CloudSave = {
       init,
@@ -706,7 +663,6 @@
       isCloudAvailable: () => true,
       getEndpoint,
       setEndpoint,
-      // 全服肉鸽进分线时带上的登录令牌（服务器用它认云端账号发奖励）；游客、本机账号是空的
       worldToken: () => { const u = getUser(); return u && u.isCloud ? (getToken() || '') : ''; },
       econ,
       market,

@@ -1,17 +1,10 @@
-// ======================= 通用界面状态与弹窗 =======================
-// 本文件：通用界面组件：空状态 / 出错状态（uiState）、确认框（uiConfirm）、弹窗打开时的焦点管理（uiDlgWatch）。
-// ======================= 通用界面组件：空 / 出错 / 加载状态、确认框、弹窗焦点 =======================
-// 空列表、连不上、正在加载：各页统一用 uiState 画，读屏软件能听到（出错用 alert，其余用 status）。
-// 文字单独放一个节点，中英文切换按原句整句对得上。extra 是额外的 class，用来保留各页原来的位置写法。
+/** @module src/game/05-ui/21-buttons-03-dialogs.js — 21 Buttons 03 Dialogs module. */
+
+// --- Internal Helpers ---
 function uiState(kind, text, extra = '') {
   const role = kind === 'error' ? 'alert' : 'status';
   return `<div class="ui-state ui-${kind}${extra ? ' ' + extra : ''}" role="${role}"${kind === 'loading' ? ' aria-busy="true"' : ''}><i class="ui-state-ic" aria-hidden="true"></i><span>${escapeHTML(text)}</span></div>`;
 }
-// 确认框：代替浏览器自带的 confirm()（那个框不跟游戏的样式，手机上还会把全屏顶掉）。
-// 返回 Promise<boolean>。默认选中「取消」，Esc、点遮罩都算取消；Enter 按下当前选中的按钮。
-// opt.title 是标题；opt.html 是调用方自己拼好（名字已转义）的正文，带墨锭图标、加粗这些，给了就不用 msg。
-// opt.input 给了就多一个输入框（代替 prompt()）：{ type, placeholder, autocomplete }，返回输入的字，取消返回 null。
-// opt.alert 为真就只有一个「知道了」（代替 alert()），选中它，关掉都返回 true。
 function uiConfirm(msg, opt = {}) {
   return new Promise(resolve => {
     const prev = document.activeElement;
@@ -45,14 +38,19 @@ function uiConfirm(msg, opt = {}) {
     (inp || wrap.querySelector('button[data-v="0"]') || wrap.querySelector('button[data-v="1"]')).focus({ preventScroll: true });
   });
 }
-// 统一弹窗宿主（#uiModalHost + UIModal）：将 #rkInfo/#rkReveal/#modal2v2/#modalRouge/#modalWorld 统一托管，
-// 实现互斥打开、点遮罩关闭、onClose 钩子与焦点保存恢复。
+
+// --- Constants & State ---
 const UI_MODAL_IDS = ['rkInfo', 'rkReveal', 'modal2v2', 'modalRouge', 'modalWorld'];
 const UI_DIALOGS = [...UI_MODAL_IDS, 'arModal', 'arIns'];
+
+// --- Internal Helpers ---
 const uiDlgOpen = el => !!(el && el.isConnected !== false && !el.hidden && !el.classList.contains('hidden'));
+
+// --- Constants & State ---
 const uiDlgPrev = new Map();
 const uiModalHooks = new Map();
 
+// --- Internal Helpers ---
 function ensureUiModalHost() {
   let host = $id('uiModalHost');
   if (!host && typeof document !== 'undefined' && document.createElement && document.body) {
@@ -148,7 +146,7 @@ function activeUiModal() {
 }
 
 function uiDlgWatch(el) {
-  if (!el || typeof el.hasAttribute !== 'function' || typeof MutationObserver !== 'function') return;   // 测试用的简化页面没有这些：直接跳过
+  if (!el || typeof el.hasAttribute !== 'function' || typeof MutationObserver !== 'function') return;
   if (!el.hasAttribute('role')) el.setAttribute('role', 'dialog');
   if (!el.hasAttribute('aria-modal')) el.setAttribute('aria-modal', 'true');
   if (!el.hasAttribute('tabindex')) el.tabIndex = -1;
@@ -169,6 +167,8 @@ function uiDlgWatch(el) {
     }
   }).observe(el, { attributes: true, attributeFilter: ['class', 'hidden'] });
 }
+
+// --- Module Execution ---
 mountLegacyModalsIntoHost();
 for (const id of UI_DIALOGS) uiDlgWatch($id(id));
 for (const id of UI_MODAL_IDS) {

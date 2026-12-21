@@ -1,21 +1,12 @@
-// ======================= 空中连段与浮空追击物理模型 =======================
-// 本模块实现《刃影》完全可回滚确定性的空中战斗与浮空连段物理子系统（RYPhysics.Aerial）：
-//   1. 连段动态重力曲线（滞空顶点轻功漂浮、下落加速倍率、连击重力递升、招式重量分级）
-//   2. 受击浮空衰减与连段极限脱出稳定（指数+双曲浮空衰减、浮空点数预算、软上限推离与硬上限翻身脱出）
-//   3. 终端速度与凌空急停气动阻力（各向异性空气阻力、方向性终端速度钳位、主动凌空急停反推）
-//   4. 飞踢俯冲与下坠重击动量传递（高度势能转化、落地冲击波滑行、命中弹性反跳与下砸钉地）
-//   5. 空中蓄力悬停推力（空中蓄力减重悬停、三阶蓄劲积蓄、释放瞬间动能爆发与后坐力）
-//   6. 多段轻功跳跃动量守恒（水平动量点积继承、反向折返能量损耗、逐段高度衰减）
-//   7. 蹬壁反跳矢量（贴壁滑降摩擦、撞壁宽限期弹性增益、连续蹬壁递减与受击撞墙区分）
-//   8. 空中受身定向漂移（五向受身轨迹、受身无敌帧、漂移加速度控制与输入缓冲）
-// 严格遵循固定步长与量化运算，无任何非确定性随机源，支持联机回滚存档校验。
+/** @module src/game/02-combat/07-physics/08-aerial-juggle-physics.js — 08 Aerial Juggle Physics module. */
 
+// --- Constants & State ---
 var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPhysics || {}) : {});
 
+// --- Module Execution ---
 (function (root) {
   'use strict';
 
-  // ----------------------- 确定性数学与常量 -----------------------
   var FIXED_DT = 1 / 60;
   var QUANT_SCALE = 10000;
   var INV_QUANT = 0.0001;
@@ -72,7 +63,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return hash >>> 0;
   }
 
-  // ----------------------- 物理配置文件与参数表 -----------------------
   var GRAVITY_PROFILES = Object.freeze({
     standard: Object.freeze({
       id: 'standard',
@@ -127,7 +117,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     })
   });
 
-  // 招式重量级对应的浮空点数消耗与浮空衰减速
   var MOVE_WEIGHT_CLASSES = Object.freeze({
     light: Object.freeze({ juggleCost: 11, liftDecayRate: 0.10, gravityBump: 0.05, liftFloor: 0.34 }),
     medium: Object.freeze({ juggleCost: 16, liftDecayRate: 0.13, gravityBump: 0.08, liftFloor: 0.30 }),
@@ -137,7 +126,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     ultimate: Object.freeze({ juggleCost: 28, liftDecayRate: 0.05, gravityBump: 0.03, liftFloor: 0.55 })
   });
 
-  // 飞踢/俯冲攻击角度预设
   var DIVE_PROFILES = Object.freeze({
     shallow: Object.freeze({ angleDeg: 30, baseSpeed: 980, accel: 620, maxSpeed: 1560, bounceScale: 0.68, guardBonus: 1.15 }),
     standard: Object.freeze({ angleDeg: 45, baseSpeed: 1080, accel: 740, maxSpeed: 1720, bounceScale: 0.62, guardBonus: 1.28 }),
@@ -145,14 +133,12 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     plunge: Object.freeze({ angleDeg: 85, baseSpeed: 1260, accel: 1050, maxSpeed: 2050, bounceScale: 0.42, guardBonus: 1.65 })
   });
 
-  // 空中蓄力三阶参数
   var HOVER_TIERS = Object.freeze([
     Object.freeze({ tier: 1, name: '凝气', minCharge: 0.0, gravityScale: 0.26, burstSpeed: 640, dmgMul: 1.12, kbMul: 1.08, recoilSpeed: 180 }),
     Object.freeze({ tier: 2, name: '聚劲', minCharge: 0.45, gravityScale: 0.18, burstSpeed: 880, dmgMul: 1.32, kbMul: 1.24, recoilSpeed: 260 }),
     Object.freeze({ tier: 3, name: '破空', minCharge: 0.85, gravityScale: 0.10, burstSpeed: 1160, dmgMul: 1.58, kbMul: 1.45, recoilSpeed: 340 })
   ]);
 
-  // 空中受身五向轨迹预设
   var AIR_TECH_DIRS = Object.freeze({
     neutral: Object.freeze({ vx: 0, vy: -420, driftAx: 260, invulFrames: 12, durationFrames: 18 }),
     forward: Object.freeze({ vx: 380, vy: -340, driftAx: 420, invulFrames: 11, durationFrames: 18 }),
@@ -161,7 +147,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     down: Object.freeze({ vx: 120, vy: 280, driftAx: 320, invulFrames: 10, durationFrames: 14 })
   });
 
-  // ----------------------- 空中状态管理与回滚接口 -----------------------
   function createAerialState(config) {
     var cfg = config || {};
     var profileId = GRAVITY_PROFILES[cfg.profile] ? cfg.profile : 'standard';
@@ -173,7 +158,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       gravityScale: 1.0,
       effectiveGravity: GRAVITY_PROFILES[profileId].baseGravity,
 
-      // 连段与浮空极限状态
       juggleCount: 0,
       jugglePoints: 0,
       juggleLimit: Number.isFinite(cfg.juggleLimit) ? cfg.juggleLimit : 100,
@@ -186,12 +170,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       wallBounces: 0,
       maxWallBounces: Number.isFinite(cfg.maxWallBounces) ? cfg.maxWallBounces : 1,
 
-      // 凌空急停状态
       airBrakeActive: false,
       airBrakeFrames: 0,
       airBrakeCD: 0,
 
-      // 空中蓄力悬停状态（空中蓄力）
       hoverActive: false,
       hoverFrames: 0,
       hoverCharge: 0,
@@ -200,7 +182,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       hoverMaxFrames: Number.isFinite(cfg.hoverMaxFrames) ? cfg.hoverMaxFrames : 72,
       postBurstFloatFrames: 0,
 
-      // 飞踢/俯冲状态
       diveActive: false,
       diveProfile: 'standard',
       diveDirX: 1,
@@ -208,7 +189,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       diveStartY: 0,
       diveFrames: 0,
 
-      // 多段跳与蹬壁状态
       jumpsUsed: 0,
       maxJumps: Number.isFinite(cfg.maxJumps) ? cfg.maxJumps : 2,
       wallContactSide: 0,
@@ -218,7 +198,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       wallJumpChain: 0,
       lastWallSide: 0,
 
-      // 空中受身状态
       airTechActive: false,
       airTechDir: 'neutral',
       airTechFrames: 0,
@@ -294,13 +273,11 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return st;
   }
 
-  // ----------------------- 1. 连段动态重力曲线 -----------------------
   function computeComboGravity(fighter, st) {
     var prof = GRAVITY_PROFILES[st.profile] || GRAVITY_PROFILES.standard;
     var vy = fighter.vy || 0;
     var inHitstun = fighter.state === 'hitstun' || fighter.state === 'launch';
 
-    // 阶段重力倍率：上升段、顶点轻功漂浮段、下落段、急坠段
     var phaseMul = 1.0;
     if (abs(vy) <= prof.apexVyThreshold && !st.fastFalling) {
       var apexT = 1 - (abs(vy) / Math.max(1, prof.apexVyThreshold));
@@ -311,7 +288,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       phaseMul = st.fastFalling ? prof.fastFallMul : prof.fallGravityMul;
     }
 
-    // 连段浮空重力递升：防止无限空中循环
     var juggleMul = 1.0;
     if (inHitstun && st.juggleCount > 0) {
       var softExcess = Math.max(0, st.juggleCount - 2);
@@ -321,13 +297,11 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
         1.0,
         prof.juggleMaxMul
       );
-      // 滞空时间过长时额外增加重力压迫
       if (st.airFrames > 90) {
         juggleMul = clamp(juggleMul + (st.airFrames - 90) * 0.0045, 1.0, prof.juggleMaxMul + 0.35);
       }
     }
 
-    // 空中蓄力或爆发后短暂轻功减重覆盖
     var overrideMul = 1.0;
     if (st.hoverActive) {
       var tierDef = HOVER_TIERS[clamp(st.hoverTier - 1, 0, HOVER_TIERS.length - 1)];
@@ -352,7 +326,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 2. 受击浮空衰减与连段极限脱出稳定 -----------------------
   function computeHitLiftImpulse(fighter, st, hitSpec) {
     var spec = hitSpec || {};
     var weightKey = MOVE_WEIGHT_CLASSES[spec.weightClass] ? spec.weightClass : 'medium';
@@ -361,7 +334,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var baseKbY = Number.isFinite(spec.kbY) ? spec.kbY : -480;
     var hitDir = spec.dirX ? sign(spec.dirX) : -(fighter.face || 1);
 
-    // 若已处于浮空极限脱出无敌期，拒绝继续追击
     if (st.stabilizing && st.stabilizeFrames > 0) {
       return {
         accepted: false,
@@ -377,7 +349,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     st.jugglePoints = q(st.jugglePoints + weight.juggleCost);
     st.juggleGravityBonus = q(st.juggleGravityBonus + weight.gravityBump);
 
-    // 指数 + 双曲复合衰减公式，确保前几段手感饱满，后段自然下坠
     var n = Math.max(0, st.juggleCount - 1);
     var expDecay = Math.pow(1 - weight.liftDecayRate, n);
     var hypDecay = 1 / (1 + n * 0.085);
@@ -386,7 +357,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var limitRatio = st.jugglePoints / Math.max(1, st.juggleLimit);
     var pushOutBonus = 1.0;
 
-    // 软上限区间（70%~99%）：压缩纵向浮空并放大水平推离，自然拉开身位
     if (limitRatio >= 0.70 && limitRatio < 1.0) {
       var softT = (limitRatio - 0.70) / 0.30;
       combinedDecay = clamp(combinedDecay * lerp(1.0, 0.58, softT), weight.liftFloor * 0.75, 1.0);
@@ -395,7 +365,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
 
     st.liftDecayFactor = q(combinedDecay);
 
-    // 硬上限触发（>=100%）：强制进入连段极限翻身脱出状态
     if (limitRatio >= 1.0) {
       st.stabilizing = true;
       st.stabilizeFrames = 26;
@@ -416,13 +385,11 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // 向下钉地招式不衰减正向 vy，反而强化下砸速度
     var scaledVy = baseKbY < 0
       ? q(baseKbY * combinedDecay)
       : q(baseKbY * (1 + n * 0.04));
     var scaledVx = q(hitDir * abs(baseKbX) * pushOutBonus);
 
-    // 保留极少量原有水平惯性以保证连击弧线平滑
     fighter.vx = q(scaledVx + (fighter.vx || 0) * 0.14);
     fighter.vy = scaledVy;
 
@@ -439,7 +406,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 3. 终端速度与凌空急停气动阻力 -----------------------
   function triggerAirBrake(fighter, st) {
     if (!st.airborne || st.airBrakeCD > 0 || st.diveActive || st.stabilizing) {
       return { activated: false };
@@ -447,7 +413,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     st.airBrakeActive = true;
     st.airBrakeFrames = 10;
     st.airBrakeCD = 26;
-    // 瞬间削减 38% 水平动量并略微托举减速，营造武侠凌空折身感
     fighter.vx = q((fighter.vx || 0) * 0.62);
     if ((fighter.vy || 0) > 160) {
       fighter.vy = q(fighter.vy * 0.58);
@@ -468,7 +433,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
 
     if (st.airBrakeCD > 0) st.airBrakeCD--;
 
-    // 凌空急停期间施加高阻尼反推
     if (st.airBrakeActive) {
       st.airBrakeFrames--;
       var brakeDecelX = 2400;
@@ -477,14 +441,12 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       if (vy > 0) vy *= 0.86;
       if (st.airBrakeFrames <= 0) st.airBrakeActive = false;
     } else if (!st.diveActive) {
-      // 常规各向异性空气阻力（水平线性+二次阻力，纵向轻度线性阻力）
       var dragAx = -(prof.airDragX * vx + prof.quadDragX * vx * abs(vx));
       var dragAy = -(prof.airDragY * vy);
       vx += dragAx * stepDt;
       vy += dragAy * stepDt;
     }
 
-    // 方向性终端速度钳位
     var maxDownVy = st.diveActive
       ? (DIVE_PROFILES[st.diveProfile] ? DIVE_PROFILES[st.diveProfile].maxSpeed : 1850)
       : (st.fastFalling ? prof.terminalFastFallVy : prof.terminalFallVy);
@@ -504,7 +466,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 4. 飞踢俯冲与下坠重击动量传递 -----------------------
   function initiateDiveKick(fighter, st, profileKey, dirX) {
     if (!st.airborne || st.stabilizing || st.diveActive) {
       return { started: false };
@@ -514,7 +475,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var dir = dirX ? sign(dirX) : (fighter.face || 1);
     var rad = prof.angleDeg * DEG_TO_RAD;
 
-    // 结合起手水平惯性与俯冲初速
     var carryX = clamp((fighter.vx || 0) * dir, 0, 260) * 0.35;
     var startSpeed = prof.baseSpeed + carryX;
 
@@ -547,7 +507,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var rad = prof.angleDeg * DEG_TO_RAD;
 
     st.diveFrames++;
-    // 下坠高度势能持续转化为俯冲动能
     var dropHeight = Math.max(0, (fighter.y || 0) - st.diveStartY);
     var altitudeAccel = prof.accel + clamp(dropHeight * 1.15, 0, 520);
     st.diveSpeed = q(Math.min(prof.maxSpeed, st.diveSpeed + altitudeAccel * stepDt));
@@ -596,12 +555,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // 命中目标：计算动量守恒与弹性反跳矢量
     var massD = defender ? clamp(defender.mass || 1, 0.5, 2.5) : 1.0;
     var massRatio = massA / (massA + massD);
     var bounceFactor = prof.bounceScale * (blocked ? 1.18 : 0.92);
 
-    // 攻击者反跳：向上后方弹开，便于后续空中衔接或安全脱离
     var recoilVx = q(-attSt.diveDirX * (220 + 180 * bounceFactor));
     var recoilVy = q(-(420 + 260 * bounceFactor));
     attacker.vx = recoilVx;
@@ -647,7 +604,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return result;
   }
 
-  // ----------------------- 5. 空中蓄力悬停推力（空中蓄力） -----------------------
   function beginAirChargeHover(fighter, st) {
     if (!st.airborne || st.hoverActive || st.hoverFuel <= 0.15 || st.stabilizing) {
       return { started: false };
@@ -659,7 +615,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     st.diveActive = false;
     st.fastFalling = false;
 
-    // 起手瞬间阻尼下坠速度，产生凌空凝滞的武侠张力
     if ((fighter.vy || 0) > 0) {
       fighter.vy = q(fighter.vy * 0.28);
     } else {
@@ -683,7 +638,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     st.hoverCharge = q(clamp(st.hoverCharge + chargeRate, 0, 1));
     st.hoverFuel = q(Math.max(0, st.hoverFuel - (1 / Math.max(18, st.hoverMaxFrames))));
 
-    // 更新蓄力阶位
     var newTier = 1;
     for (var i = HOVER_TIERS.length - 1; i >= 0; i--) {
       if (st.hoverCharge >= HOVER_TIERS[i].minCharge) {
@@ -693,12 +647,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     }
     st.hoverTier = newTier;
 
-    // 悬停平衡推力：将纵向速度稳定收敛到微幅缓降/悬停态
     var targetVy = 18 * (1 - st.hoverCharge * 0.75);
     var hoverThrust = (targetVy - (fighter.vy || 0)) * 7.5;
     fighter.vy = q((fighter.vy || 0) + hoverThrust * stepDt);
 
-    // 悬停期间允许极微幅水平微调以对准目标
     if (steerDirX) {
       fighter.vx = q(clamp((fighter.vx || 0) + sign(steerDirX) * 320 * stepDt, -190, 190));
     } else {
@@ -727,7 +679,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     st.hoverActive = false;
     st.postBurstFloatFrames = 10 + tierIdx * 3;
 
-    // 归一化释放方向（默认朝向前方略微斜下）
     var dx = Number.isFinite(aimDirX) && aimDirX !== 0 ? aimDirX : (fighter.face || 1);
     var dy = Number.isFinite(aimDirY) ? aimDirY : 0.18;
     var len = Math.sqrt(dx * dx + dy * dy);
@@ -767,7 +718,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 6. 多段轻功跳跃动量守恒 -----------------------
   function executeMultiJump(fighter, st, inputDirX, jumpSpec) {
     if (st.stabilizing || st.jumpsUsed >= st.maxJumps) {
       return { jumped: false, reason: st.stabilizing ? 'stabilizing' : 'no_jumps_left' };
@@ -778,7 +728,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var baseAirSpeed = Number.isFinite(spec.airSpeed) ? spec.airSpeed : 420;
     var jumpIndex = st.jumpsUsed;
 
-    // 逐段轻功高度衰减：一段 100%，二段 86%，三段 74%
     var heightDecay = jumpIndex === 0 ? 1.0 : (jumpIndex === 1 ? 0.86 : Math.max(0.62, 0.86 - (jumpIndex - 1) * 0.12));
     var targetVy = baseJumpVy * heightDecay;
 
@@ -786,17 +735,14 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var curVy = fighter.vy || 0;
     var dir = inputDirX ? sign(inputDirX) : 0;
 
-    // 水平动量守恒：同向起跳继承高比例惯性，反向折返则执行动能折损并急转
     var nextVx = curVx;
     if (dir !== 0) {
       var dot = sign(curVx) * dir;
       if (dot > 0) {
-        // 同向轻功连跳：保留 88% 已有动量并叠加轻功助推，钳位在高速上限内
         var boosted = curVx * 0.88 + dir * baseAirSpeed * 0.36;
         var cap = Math.max(abs(curVx), baseAirSpeed * 1.28);
         nextVx = clamp(boosted, -cap, cap);
       } else if (dot < 0) {
-        // 反向折返踏空：吸收部分逆向速度转化为反冲
         var redirectBonus = Math.min(140, abs(curVx) * 0.22);
         nextVx = dir * (baseAirSpeed * 0.92 + redirectBonus);
       } else {
@@ -807,7 +753,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       nextVx = curVx * 0.85;
     }
 
-    // 纵向动量守恒：若仍在高速上升，保留 28% 剩余上升冲量；若正在下落，则清空下坠势能重新发力
     var nextVy = curVy < 0 ? Math.max(targetVy * 1.18, targetVy + curVy * 0.28) : targetVy;
 
     st.jumpsUsed++;
@@ -829,7 +774,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 7. 蹬壁反跳矢量与贴壁滑降 -----------------------
   function evaluateWallContact(fighter, st, stageW, wallMargin, dt) {
     var stepDt = Number.isFinite(dt) ? dt : FIXED_DT;
     var leftWall = Number.isFinite(wallMargin) ? wallMargin : 56;
@@ -856,7 +800,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var impactSpeed = abs(fighter.vx || 0);
     var movingIntoWall = sign(fighter.vx || 0) === side;
 
-    // 受击高速撞墙 -> 触发战斗撞墙反弹（Wall-Bounce），而非主动蹬壁
     var inHitstun = fighter.state === 'hitstun' || fighter.state === 'launch';
     if (inHitstun && movingIntoWall && impactSpeed >= 420 && st.wallBounces < st.maxWallBounces) {
       st.wallBounces++;
@@ -875,13 +818,11 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // 首次接触墙壁时记录撞击速度并开启 8 帧弹性蹬壁宽限窗口
     if (prevSide !== side && movingIntoWall) {
       st.wallImpactGraceFrames = 8;
       st.wallImpactSpeed = q(impactSpeed);
     }
 
-    // 主动贴壁滑降：限制最大下落速度
     var wallSlideCap = 240;
     if (!inHitstun && (fighter.vy || 0) > wallSlideCap) {
       var slideDrag = (fighter.vy - wallSlideCap) * 12 * stepDt;
@@ -908,7 +849,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var baseKickX = Number.isFinite(spec.kickVx) ? spec.kickVx : 520;
     var baseKickY = Number.isFinite(spec.kickVy) ? spec.kickVy : -790;
 
-    // 连续蹬同一面墙衰减更快，交替蹬双壁衰减更轻
     if (st.lastWallSide === side) {
       st.wallJumpChain += 2;
     } else {
@@ -917,7 +857,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     st.lastWallSide = side;
 
     var chainDecay = clamp(1 - (st.wallJumpChain - 1) * 0.11, 0.56, 1.0);
-    // 若在撞壁后 8 帧宽限窗口内蹬壁，按入墙速度给予弹性反冲加成
     var elasticBonus = st.wallImpactGraceFrames > 0
       ? clamp(st.wallImpactSpeed * 0.28, 0, 170)
       : 0;
@@ -947,14 +886,12 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 8. 空中受身定向漂移（空中受身） -----------------------
   function canAirTech(fighter, st, stunRemaining) {
     if (!st.airborne || st.airTechActive) return false;
     if (st.stabilizing) return true;
     var inHitstun = fighter.state === 'hitstun' || fighter.state === 'launch';
     if (!inHitstun) return false;
     var stunLeft = Number.isFinite(stunRemaining) ? stunRemaining : (fighter.stun || 0);
-    // 软上限以上提前放宽受身窗口
     var earlyWindow = (st.jugglePoints / Math.max(1, st.juggleLimit)) >= 0.72 ? 0.08 : 0.02;
     return stunLeft <= earlyWindow;
   }
@@ -964,7 +901,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var prof = AIR_TECH_DIRS[key];
     var face = fighter.face || 1;
 
-    // forward/back 相对侠客朝向映射，确保左右方位一致
     var worldVx = prof.vx;
     if (key === 'forward' || key === 'back') {
       worldVx = prof.vx * face;
@@ -1023,7 +959,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 9. 统一每帧空中物理步进管线 -----------------------
   function stepAerialPhysics(fighter, st, input, worldCfg, dt) {
     var stepDt = Number.isFinite(dt) ? dt : FIXED_DT;
     var inp = input || {};
@@ -1054,14 +989,12 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       st.airTechInvulFrames--;
     }
 
-    // 急坠判定：仅在非蓄力、非俯冲、下落阶段允许开启
     if (inp.fastFall && !st.hoverActive && !st.diveActive && (fighter.vy || 0) > 40) {
       st.fastFalling = true;
     } else if (!inp.fastFall) {
       st.fastFalling = false;
     }
 
-    // 处理空中受身缓冲与执行
     var techRes = { active: false };
     if (inp.techPressed) st.airTechBufferFrames = 6;
     else if (st.airTechBufferFrames > 0) st.airTechBufferFrames--;
@@ -1073,7 +1006,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       techRes = stepAirTechDrift(fighter, st, inp.dirX || 0, stepDt);
     }
 
-    // 悬停蓄力与俯冲步进
     var hoverRes = { active: false };
     var diveRes = { active: false };
     if (st.hoverActive) {
@@ -1082,13 +1014,11 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       diveRes = stepDiveKick(fighter, st, stepDt);
     }
 
-    // 计算连段动态重力并积分速度
     var gravRes = computeComboGravity(fighter, st);
     if (!st.diveActive) {
       fighter.vy = q((fighter.vy || 0) + gravRes.gravity * stepDt);
     }
 
-    // 空中轻度可控水平漂移（非受击、非俯冲、非悬停时）
     var inHitstun = fighter.state === 'hitstun' || fighter.state === 'launch';
     if (!inHitstun && !st.diveActive && !st.hoverActive && !st.airTechActive && inp.dirX) {
       var airAccel = Number.isFinite(cfg.airControlAccel) ? cfg.airControlAccel : 1180;
@@ -1099,17 +1029,13 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       }
     }
 
-    // 终端速度与气动阻力
     var dragRes = applyTerminalVelocityAndDrag(fighter, st, stepDt);
 
-    // 位置积分
     fighter.x = q((fighter.x || 0) + fighter.vx * stepDt);
     fighter.y = q((fighter.y || 0) + fighter.vy * stepDt);
 
-    // 墙体接触、贴壁滑降与撞墙反弹
     var wallRes = evaluateWallContact(fighter, st, stageW, wallMargin, stepDt);
 
-    // 地面碰撞与受击弹地判定
     var groundBounce = false;
     if (fighter.y >= groundY) {
       var impactVy = fighter.vy;
@@ -1147,7 +1073,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ----------------------- 导出 RYPhysics.Aerial -----------------------
   root.Aerial = {
     VERSION: '1.0.0',
     FIXED_DT: FIXED_DT,

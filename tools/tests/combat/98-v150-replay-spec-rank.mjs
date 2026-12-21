@@ -1,3 +1,5 @@
+/** @module tools/tests/combat/98-v150-replay-spec-rank.mjs — 98 V150 Replay Spec Rank module. */
+
 export default [
   {
     name: 'v1.5.0: trSamples works, replay pinning protects favorites from LRU eviction, and filter/preview work',

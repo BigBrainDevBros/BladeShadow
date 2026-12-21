@@ -1,9 +1,12 @@
+/** @module src/game/04-modes/22-world-02-render-modal.js — 22 World 02 Render Modal module. */
+
+// --- Internal Helpers ---
 function drawWorld() {
   const vw = W / worldScale(), l = cam.x - vw / 2 - 200, r = cam.x + vw / 2 + 200;
   for (const [i, z] of WORLD_ZONES.entries()) {
     if (z.b < l || z.a > r) continue;
     ctx.fillStyle = `rgba(${z.tint},0.12)`; ctx.fillRect(z.a, 0, z.b - z.a, 120);
-    const sx = worldShrineX(i);   // 土地庙：复活点
+    const sx = worldShrineX(i);
     ctx.fillStyle = '#2a1e18'; ctx.fillRect(sx - 34, -62, 68, 62);
     ctx.fillStyle = '#5a2a1e'; ctx.beginPath(); ctx.moveTo(sx - 50, -60); ctx.lineTo(sx, -96); ctx.lineTo(sx + 50, -60); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255,190,110,0.75)'; ctx.fillRect(sx - 9, -40, 18, 26);
@@ -11,7 +14,7 @@ function drawWorld() {
     if (i > 0) {   // 界碑
       ctx.fillStyle = '#3a3a44'; ctx.fillRect(z.a - 12, -120, 24, 120);
       ctx.save(); ctx.font = `20px ${TITLE_FONT}`; ctx.fillStyle = 'rgba(239,232,216,0.9)'; ctx.textAlign = 'center';
-      const zn = cvT(z.n);   // 界碑上的字竖着写；英文横着写在碑顶上
+      const zn = cvT(z.n);
       if (zn !== z.n) ctx.fillText(zn, z.a, -130); else [...z.n].forEach((c, k) => ctx.fillText(c, z.a, -94 + k * 24));
       ctx.restore();
     }
@@ -37,12 +40,11 @@ function drawWorldBoss(b) {
   ctx.font = `18px ${TITLE_FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,170,170,0.9)'; ctx.fillText(cvT('妖王'), x, -262 + bob);
   ctx.restore();
 }
-// 同道：别的侠客，头顶写名字（在自己身后画）
 function drawWorldGhosts() {
   const vw = W / worldScale(), l = cam.x - vw / 2 - 200, r = cam.x + vw / 2 + 200;
   for (const g of WORLD.ghosts.values()) {
     if (g.x < l || g.x > r) continue;
-    if (g.hp > 0) { ctx.save(); ctx.strokeStyle = `rgba(${ID_ALLY},0.55)`; ctx.lineWidth = 1.4 / worldScale(); ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.ellipse(g.x, 2, 36, 7, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }   // 同道：脚下一道淡淡的虚线圈，和自己的金圈分开
+    if (g.hp > 0) { ctx.save(); ctx.strokeStyle = `rgba(${ID_ALLY},0.55)`; ctx.lineWidth = 1.4 / worldScale(); ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.ellipse(g.x, 2, 36, 7, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
     drawFighter(g);
     if (!g.sk) continue;
     ctx.save(); ctx.font = `15px ${BODY_FONT}`; ctx.textAlign = 'center';
@@ -68,7 +70,7 @@ function drawWorldHUD() {
   ctx.save(); ctx.textBaseline = 'top'; ctx.font = `${fs}px ${BODY_FONT}`;
   const title = cvT(key ? '全服肉鸽 · 关键战' : '江湖共斗 · 开放世界');
   for (const r of rows) { r[0] = cvT(r[0]); r[1] = cvT(r[1]); }
-  w = Math.max(w, ctx.measureText(title).width, ...rows.map(([kk, v]) => ctx.measureText(kk).width + ctx.measureText(v).width + fs * 1.5));   // 英文长：框跟着变宽
+  w = Math.max(w, ctx.measureText(title).width, ...rows.map(([kk, v]) => ctx.measureText(kk).width + ctx.measureText(v).width + fs * 1.5));
   const hh = (rows.length + 1) * fs * 1.65 + 12;
   ctx.fillStyle = 'rgba(8,8,20,0.72)'; ctx.fillRect(x - w - 12, y - 10, w + 24, hh);
   ctx.strokeStyle = 'rgba(233,196,106,0.45)'; ctx.lineWidth = 1; ctx.strokeRect(x - w - 12, y - 10, w + 24, hh);
@@ -78,8 +80,7 @@ function drawWorldHUD() {
     ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(239,232,216,0.65)'; ctx.fillText(kk, x - w, yy);
     ctx.textAlign = 'right'; ctx.fillStyle = '#efe8d8'; ctx.fillText(v, x, yy);
   });
-  if (key) { ctx.restore(); return; }   // 关键战里只留肉鸽这几行，挪到血条下面，不挡技能栏
-  // 山河小图：四段地图、自己、附近的同道、妖王
+  if (key) { ctx.restore(); return; }
   const my = y + hh + 6, mw = w + 24, mx = x - w - 12;
   ctx.fillStyle = 'rgba(8,8,20,0.72)'; ctx.fillRect(mx, my, mw, 14);
   for (const zz of WORLD_ZONES) { ctx.fillStyle = `rgba(${zz.tint},0.45)`; ctx.fillRect(mx + mw * zz.a / WORLD_W, my + 4, mw * (zz.b - zz.a) / WORLD_W - 1, 6); }
@@ -102,7 +103,6 @@ function drawWorldHUD() {
     ctx.fillText(`${cvT('妖王 · 全线共讨')}  ${Math.max(0, Math.ceil(b.hp))} / ${b.maxHp}`, W / 2, by - 6); ctx.restore();
   }
 }
-// 入口：首页「开放世界」打开一个小弹窗，直接进或者填线号找朋友。都先在点将台选侠客
 function worldEnter(line) {
   WORLD.wantLine = line >= 1 && line <= 9999 ? Math.floor(line) : 0;
   bpStart('world');
@@ -116,6 +116,8 @@ function closeWorldModal() {
   if (typeof closeUiModal === 'function') closeUiModal('modalWorld');
   else { const m = $id('modalWorld'); if (m) m.classList.add('hidden'); }
 }
+
+// --- Module Execution ---
 if ($id('modalWorldClose')) $id('modalWorldClose').addEventListener('click', closeWorldModal);
 if ($id('btnWorldGo')) $id('btnWorldGo').addEventListener('click', () => { closeWorldModal(); worldEnter(0); });
 if ($id('btnWorldLine')) {

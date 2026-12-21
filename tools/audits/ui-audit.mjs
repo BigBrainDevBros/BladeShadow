@@ -1,21 +1,24 @@
-// Headless UI audit for RenYing: screenshots every panel + measures layout problems.
-// Node built-ins only (global fetch + WebSocket). Attaches via the browser-level CDP
-// WebSocket (the /json HTTP endpoint is unreachable in this sandbox).
-//
-// 找 bug 提示：每个面板一张截图（输出目录），报出的 clip / 小字会写面板名和元素选择器；面板列表在下面的 PANELS。
+/** @module tools/audits/ui-audit.mjs — UI Audit module. */
+
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdirSync, writeFileSync, readFileSync, openSync, readFileSync as readF } from 'node:fs';
 
 import { existsSync } from 'node:fs';
+
+// --- Constants & State ---
 const CHROME = process.env.RENYING_CHROME || [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
   '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
   '/usr/bin/chromium', '/usr/bin/chromium-browser',
 ].find(p => existsSync(p));
+
+// --- Module Execution ---
 if (!CHROME) { console.error('Chrome/Chromium not found - set RENYING_CHROME=/path/to/chrome'); process.exit(1); }
+
+// --- Constants & State ---
 const URL = process.env.RENYING_URL || 'http://127.0.0.1:8791/';
 const PORT = +(process.env.CDP_PORT || 9345);
 const rawArgs = process.argv.slice(2);
@@ -26,13 +29,19 @@ const VW = +(posArgs[1] || 1440);
 const VH = +(posArgs[2] || 900);
 const ONLY = posArgs[3] ? posArgs[3].split(',') : null;
 let TOKEN = '';
+
+// --- Module Execution ---
 try { TOKEN = readF(process.env.RENYING_TOKEN_FILE || '/tmp/renying-token.txt', 'utf8').trim(); } catch {}
 
-
 mkdirSync(OUT, { recursive: true });
+
+// --- Constants & State ---
 const LOG = `${OUT}/chrome.log`;
+
+// --- Internal Helpers ---
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// --- Constants & State ---
 const HELPERS = `
 window.__bpDemo = () => { bpMode='cpu'; ensurePortraits();
   BP = { step: 2, bans: [3, 6], picks: [0, -1], t: 18, avail: [[0,1,2,3,7],[0,2,4,5,8]] };
@@ -157,10 +166,6 @@ const PROBE = `(() => {
   out.tiny = out.tiny.slice(0,10); out.probs = out.probs.slice(0,25); out.scrollX = out.scrollX.slice(0,8);
   return out; })()`;
 
-// Wait for the panel to stop moving before measuring it: a pending portrait decode or a
-// still-running entrance animation makes the same build measure differently run to run
-// (an empty .bpdetail reads as "mostly empty" and an un-finished .mtitle slide reads as
-// "off-screen"). Finite animations only — the pulsing slots loop forever on purpose.
 const SETTLE = `(() => new Promise(res => {
   const imgs = [...document.images].filter(i => !i.complete && i.loading !== 'lazy');
   const anims = (document.getAnimations ? document.getAnimations() : []).filter(a => {
@@ -176,7 +181,7 @@ const SETTLE = `(() => new Promise(res => {
   Promise.race([Promise.all(waits).then(() => true), new Promise(r => setTimeout(() => r(false), 1200))]).then(res);
 }))()`;
 
-// ---------- CDP 小客户端：send 发命令等回包，once 等某个事件一次 ----------
+// --- Internal Helpers ---
 class CDP {
   constructor(ws) { this.ws = ws; this.id = 0; this.pend = new Map(); this.events = new Map();
     ws.onmessage = e => { const m = JSON.parse(e.data);
@@ -189,7 +194,7 @@ class CDP {
   once(method) { return new Promise(r => this.events.set(method, p => { this.events.delete(method); r(p); })); }
 }
 
-// ---------- 启动无头 Chrome 并连上 ----------
+// --- Constants & State ---
 const logFd = openSync(LOG, 'w');
 const chrome = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',
@@ -198,10 +203,14 @@ const chrome = spawn(CHROME, [
   `--remote-debugging-port=${PORT}`, '--remote-allow-origins=*', '--remote-debugging-address=127.0.0.1',
   `--user-data-dir=${OUT}/chrome`, `--window-size=${VW},${VH}`, URL,
 ], { stdio: ['ignore', logFd, logFd] });
+
+// --- Module Execution ---
 process.on('exit', () => { try { chrome.kill(); } catch (e) {} });
 
-// read the browser-level ws endpoint out of the log (no HTTP dependency)
+// --- Constants & State ---
 let wsUrl = null;
+
+// --- Module Execution ---
 for (let i = 0; i < 80 && !wsUrl; i++) {
   await sleep(250);
   try { const m = readF(LOG, 'utf8').match(/DevTools listening on (ws:\/\/\S+)/); if (m) wsUrl = m[1]; } catch {}
@@ -209,23 +218,35 @@ for (let i = 0; i < 80 && !wsUrl; i++) {
 if (!wsUrl) { console.error('Chrome never reported a DevTools endpoint'); chrome.kill(); process.exit(1); }
 console.log('attached:', wsUrl.replace(/\/devtools\/browser\/.*/, '/devtools/browser/…'));
 
+// --- Constants & State ---
 const ws = new WebSocket(wsUrl);
+
+// --- Module Execution ---
 ws.onclose = e => { console.error('CDP socket closed:', e.code, e.reason); process.exit(1); };
 await new Promise((res, rej) => { ws.onopen = res; setTimeout(() => rej(new Error('ws open timeout')), 10000); });
+
+// --- Constants & State ---
 const cdp = new CDP(ws);
 
 let pageId = null;
+
+// --- Module Execution ---
 for (let i = 0; i < 40 && !pageId; i++) {
   const { targetInfos } = await cdp.send('Target.getTargets');
   pageId = targetInfos.find(t => t.type === 'page')?.targetId;
   if (!pageId) await sleep(250);
 }
+
+// --- Constants & State ---
 const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: pageId, flatten: true });
 const S = sessionId;
+
+// --- Module Execution ---
 await cdp.send('Page.enable', {}, S);
 await cdp.send('Runtime.enable', {}, S);
 await cdp.send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1, mobile: VW <= 500 }, S);
 
+// --- Constants & State ---
 const seed = `(() => {
   localStorage.setItem('renying-token', ${JSON.stringify(TOKEN)});
   localStorage.setItem('renying-tut-seen','1'); localStorage.setItem('renying-tut-done','1');
@@ -233,15 +254,24 @@ const seed = `(() => {
   localStorage.setItem('renying-lang', ${JSON.stringify(EN_MODE ? 'en' : 'zh')});
   localStorage.setItem('renying-settings', JSON.stringify({bloom:1,fps:0,shake:1.4,quality:'auto',blur:true,vig:1,music:0,sfx:0,aim:true}));
 })()`;
+
+// --- Module Execution ---
 await cdp.send('Runtime.evaluate', { expression: seed }, S);
+
+// --- Constants & State ---
 const loaded = cdp.once('Page.loadEventFired');
+
+// --- Module Execution ---
 await cdp.send('Page.reload', {}, S);
 await Promise.race([loaded, sleep(12000)]);
 await sleep(2800);
 await cdp.send('Runtime.evaluate', { expression: HELPERS }, S);
 await sleep(300);
 
+// --- Constants & State ---
 const audit = [];
+
+// --- Module Execution ---
 for (const [name, js] of PANELS) {
   if (ONLY && !ONLY.includes(name)) continue;
   await cdp.send('Runtime.evaluate', { expression: `(async () => { ${js} })()`, awaitPromise: true }, S);
@@ -250,7 +280,7 @@ for (const [name, js] of PANELS) {
   await sleep(name === 'menu' ? 400 : 950);
   await cdp.send('Runtime.evaluate', { expression: SETTLE, awaitPromise: true }, S);
   const r = await cdp.send('Runtime.evaluate', { expression: PROBE, returnByValue: true }, S);
-  if (r.result.value) r.result.value.name = name;   // 同一个页面可能测好几种状态（single 里的各模式），按测试名区分
+  if (r.result.value) r.result.value.name = name;
   audit.push(r.result.value);
   const shot = await cdp.send('Page.captureScreenshot', { format: 'png' }, S);
   writeFileSync(`${OUT}/${VW}x${VH}-${name}.png`, Buffer.from(shot.data, 'base64'));
@@ -273,9 +303,12 @@ for (const a of audit) {
       + ` | dossier ${b.dossier.content}/${b.dossier.box}px (${b.dossier.ratio}) | deck ${b.deck.content}/${b.deck.box}px (${b.deck.ratio})`
       + ` | button y=${b.goTop} visible=${b.goVisible} | fill ${b.fillRatio} | grid ${b.gridSpan}/${b.panelContent}px`); }
 }
+
+// --- Constants & State ---
 const STRICT = !!process.env.RENYING_STRICT;
-// Composition gate: asserted at desktop sizes, where the draft must fit one screen and look deliberate.
 const compProblems = [];
+
+// --- Module Execution ---
 for (const a of audit) {
   if (!a || !a.bp || a.vw < 1200 || a.vh < 800) continue;
   const b = a.bp;
@@ -286,8 +319,12 @@ for (const a of audit) {
   if (b.fillRatio < 0.85) compProblems.push(`draft fills only ${Math.round(b.fillRatio * 100)}% of the screen`);
   if (b.gridSpan < b.panelContent * 0.95) compProblems.push(`hero grid is narrower than the panel (${b.gridSpan} of ${b.panelContent}px)`);
 }
+
+// --- Constants & State ---
 const defects = audit.filter(a => a && !a.error && (a.probs.length || a.tiny.length));
 const scrollers = audit.filter(a => a && a.needsScroll);
+
+// --- Module Execution ---
 ws.close(); chrome.kill();
 if (compProblems.length) { console.log('\nFAIL (composition):'); for (const c of compProblems) console.log('  - ' + c); process.exit(1); }
 if (defects.length) { console.log(`\nFAIL: ${defects.length} panel(s) with clipped/off-screen/small text: ${defects.map(d => d.panel).join(', ')}`); process.exit(1); }

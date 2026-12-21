@@ -1,25 +1,13 @@
-// 刃影 国际化多语言支持模块 (i18n)
-// 支持简体中文 (zh) 与英文 (en)，默认中文，支持设置与初次启动语言偏好引导
-//
-// 文件结构：
-//   1. 当前语言        initLang / getLang / setLang（存在 localStorage 的 renying-lang）
-//   2. 带数字的句子    PATTERNS_EN：按正则模板翻（整句查表查不到的那种）
-//   3. 查表与翻页面    lookup → t → translateNode / applyTranslations；trWatch 盯住新加的节点补翻
-//   4. 挂到全局        window.I18N、window.t
-// 找 bug 提示：英文界面里还剩中文，先在控制台跑 I18N.t('那句中文')：返回原文说明词条表
-//   （src/data/30-ui-copy-*.js）缺这一句，或者这句带数字，要在 PATTERNS_EN 加一条模板。
+/** @module src/i18n.js — I18n module. */
 
+// --- Module Execution ---
 (function() {
   'use strict';
 
-  // 中文 → 英文的词条表在 src/data/30-ui-copy-*.js（UI_COPY_EN）。它和游戏主体拼在一起，比这个文件晚加载，
-  // 所以每次用到时再去取；还没加载好就当作空表（照样显示中文）。
   function dictEn() {
     return typeof UI_COPY_EN === 'object' && UI_COPY_EN ? UI_COPY_EN : {};
   }
 
-  // ---------- 1. 当前语言 ----------
-  // 当前语言：'zh' 或 'en'
   let currentLang = 'zh';
 
   function initLang() {
@@ -28,12 +16,11 @@
       if (saved === 'en' || saved === 'zh') {
         currentLang = saved;
       } else {
-        // 尝试从 SETTINGS 中读取
         const s = JSON.parse(localStorage.getItem('renying-settings') || '{}');
         if (s.lang === 'en' || s.lang === 'zh') {
           currentLang = s.lang;
         } else {
-          currentLang = 'zh'; // 默认中文
+          currentLang = 'zh';
         }
       }
     } catch (e) {
@@ -63,7 +50,6 @@
 
     applyTranslations();
 
-    // 触发页面内各类动态组件重新渲染
     try { if (typeof renderTopNav === 'function') renderTopNav(); } catch (e) {}
     try { if (typeof renderHome === 'function') renderHome(); } catch (e) {}
     try { if (typeof buildSettings === 'function') buildSettings(); } catch (e) {}
@@ -76,12 +62,8 @@
     try { if (typeof updateVerLine === 'function') updateVerLine(); } catch (e) {}
   }
 
-  // ---------- 2. 带数字的句子：按模板翻 ----------
-  // 数字是拼进去的句子（"剩余 25 天 6 小时"、"全服 12 人在线"），整句查表永远查不到，
-  // 这里按模板换：$1 之类照常可用，也可以直接给一个替换函数。
   const EN_DUR = s => String(s).replace(/(\d+)\s*天/g, '$1d').replace(/(\d+)\s*小时/g, '$1h').replace(/(\d+)\s*分(?:钟)?/g, '$1m');
   const PATTERNS_EN = [
-    // 训练场连段卡、专精等级、二式名
     [/^专精 Lv\.(\d+)$/, (m0, n) => `Mastery Lv.${n}`],
     [/^Lv\.(\d+) (.+)$/, (m, n, t) => lookup(t) ? `Lv.${n} ${lookup(t)}` : m],
     [/^试炼 (\d+)\/(\d+)$/, (m0, a, b) => `Trials ${a}/${b}`],
@@ -116,7 +98,6 @@
     [/^原价 ([\d,]+) 墨锭 · 省 ([\d,]+)（20% 折扣）$/, (m0, base, saved) => `Was ${base} Ink · save ${saved} (20% off)`],
     [/^库存中有 (\d+) 件普通饰品可升级。原价 ([\d,]+) 墨锭，20% 折扣省 ([\d,]+) 墨锭，实付 ([\d,]+) 墨锭。升级后所有饰品从 0 斩开始，编号和名字保留，不能退回普通版。$/, (m0, n, base, saved, price) => `${n} regular items can be upgraded. Original price: ${base} Ink. Save ${saved} Ink with the 20% discount; pay ${price} Ink. All items start at 0 kills. Their IDs and names stay the same, and the upgrade cannot be undone.`],
     [/^已升级 (\d+) 件斩数版，省下 ([\d,]+) 墨锭$/, (m0, n, saved) => `Upgraded ${n} items to Kill Counter editions and saved ${saved} Ink`],
-    // 匹配：计时后面的范围、排位、邀请、版本不符
     [/^(\d+:\d{2}) · 全服随机$/, (m0, t) => `${t} · Anyone online`],
     [/^(\d+:\d{2}) · 匹配范围 (.+?)(?:–(.+?))? 段$/, (m0, t, a, b) => `${t} · Range ${lookup(a) || a}${b ? `–${lookup(b) || b}` : ''}`],
     [/^排位赛：(.+)$/, (m0, r) => `Competitive: ${lookup(r) || r}`],
@@ -125,14 +106,11 @@
     [/^检测到邀请房间码 (\S+)，正在自动加入…$/, (m0, c) => `Invite room code ${c} found, joining…`],
     [/^中途离开排位赛，判负（(.+?) 分）$/, (m0, d) => `Left a ranked match early: counted as a loss (${d} pts)`],
     [/^你的版本与房主不同（房主是 (.+?)），刷新网页再试$/, (m0, v) => `Your version differs from the host's (${v}). Refresh the page and try again`],
-    // 选人页（BP）：步骤、倒计时、侠客数值
     [/^第\s*(\d+)\s*\/\s*(\d+)\s*步$/, (m0, a, b) => `Step ${a} / ${b}`],
     [/^(\d+)\s*\/\s*(\d+)\s*步$/, (m0, a, b) => `${a} / ${b} steps`],
     [/^(\d+(?:\.\d+)?)\s*秒$/, (m0, n) => `${n}s`],
-    // 好友房换规则的提示（src/game/05-ui/24-account-03-lobby.js、src/game/01-engine/06-input-net.js，规则名见 ROOM_RULE_NAMES）
     [/^已设定切磋规则：(.+)$/, (m0, r) => `Room rule set: ${lookup(r) || r}`],
     [/^擂主已设定切磋规则：(.+)$/, (m0, r) => `The host set the room rule: ${lookup(r) || r}`],
-    // 木人桩的对手行为栏和左上角提示（src/game/05-ui/21-buttons-02-training.js、src/game/03-render/16-hud-01-effects.js）
     [/^(.+)（只做一次）$/, (m0, a) => `${lookup(a) || a} (once)`],
     [/^按 (\S+) 换对手行为 \| F1 判定框 · Hz 慢放 · 单帧推进$/, (m0, k) => `${k}: dummy actions · F1 hitboxes · Hz slow motion · step frame`],
     [/^回放 · 第(\d+)回合( · 已暂停)? · F1 判定框$/, (m0, n, paused) => `Replay · Round ${n}${paused || ''} · F1 hitboxes`],
@@ -149,17 +127,14 @@
     [/^(.+?)钦点【(.+?)】出战$/, (m0, w, r) => `${lookup(w) || w} · Pick the ${lookup(r) || r}`],
     [/^禁 (.+)$/, (m0, n) => `Ban · ${lookup(n) || n}`],
     [/^没找到名字里同时有「(.+)」这几个字的人，按回车按全名加$/, (m0, q) => `No one's name contains “${q}”. Press Enter to add by full name`],
-    // 英雄页皮肤按钮和皮肤牌：「名字 · 限免 / 武库 / 青锋行 / 武库」「品级 · 名字」
     [/^(.+?) · (限免|武库|青锋行 \/ 武库)$/, (m0, n, t) => `${lookup(n) || n} · ${{ 限免: 'Free trial', 武库: 'Armory', '青锋行 / 武库': 'Qingfeng Quest / Armory' }[t]}`],
     [/^(碧玉|赤霄|灵犀|精铁|★ 绝世|绝世|传说|精英) · (.+)$/, (m0, g, n) => `${lookup(g) || g} · ${lookup(n) || n}`],
-    // 教学框左上角：「快速上手 2 / 5」「完整教学 7 / 11」（src/game/05-ui/20-tutorial.js）
     [/^(快速上手|完整教学) (\d+) \/ (\d+)$/, (m0, w, a, b) => `${w === '快速上手' ? 'Quick start' : 'Full tutorial'} ${a} / ${b}`],
     [/^难度 ([●○]+)$/, (m0, d) => `Difficulty ${d}`],
     [/^平衡 · 伤害与气血 ×([\d.]+)$/, (m0, n) => `Balance · Damage & HP ×${n}`],
     [/^(伤害|普攻|技能|技能与大招|大招|气血) ×([\d.]+)$/, (m0, label, n) => `${{ 伤害: 'Damage', 普攻: 'Normals', 技能: 'Skills', 技能与大招: 'Skills & Ultimate', 大招: 'Ultimate', 气血: 'HP' }[label]} ×${n}`],
     [/^(正常|原速) ([\d.]+)x$/, (m0, w, n) => `Normal ${n}x`],
     [/^慢放 ([\d.]+)x$/, (m0, n) => `Slow ${n}x`],
-    // 结算页（src/game/02-combat/08-fighter-04-end-round.js showEnd、src/game/05-ui/19-progress-04-ranked.js reportProgress）
     [/^(你赢了|你输了)，比分 (\d+) : (\d+)$/, (m0, r, a, b) => `${r === '你赢了' ? 'You won' : 'You lost'} · Score ${a} : ${b}`],
     [/^比分 (\d+) : (\d+)$/, (m0, a, b) => `Score ${a} : ${b}`],
     [/^\+(\d+) 墨锭 · 联机(胜|负)（累计 (\d+) 胜）$/, (m0, g, r, n) => `+${g} Ink · Online ${r === '胜' ? 'win' : 'loss'} (${n} win${n === '1' ? '' : 's'} total)`],
@@ -174,7 +149,6 @@
     [/^最高纪录：第 (\d+) 层$/, (m0, f) => `Best: floor ${f}`],
     [/^同袍肉鸽虽败犹荣 · 全员共享抚恤 \+(\d+) 墨锭$/, (m0, g) => `Co-op Roguelike: a loss with honor · Everyone gets +${g} Ink`],
     [/^(?:🎉 )?众志破魔大捷！全员共享丰厚悬赏 \+(\d+) 墨锭！$/, (m0, g) => `The demon falls! Everyone gets a +${g} Ink bounty!`],
-    // 英雄页招式区（src/game/05-ui/18-codex-content/、src/game/04-modes/22-saga.js 的 sagaCodexLine）
     [/^“([\s\S]+)”$/, (m0, x) => { const t = lookup(x); return t ? `“${t}”` : ''; }],
     [/^被动 · (.+)$/, (m0, n) => `Passive · ${lookup(n) || n}`],
     [/^左键\+右键 · (.+)$/, (m0, n) => `L+R Click · ${lookup(n) || n}`],
@@ -183,7 +157,6 @@
     [/^（守关：(.+?) · 难度：(.+?)）$/, (m0, h, lv) => ` (Guardian: ${lookup(h) || h} · Difficulty: ${lookup(lv) || lv})`],
     [/^已破关 \(★(\d)\)$/, (m0, n) => `Cleared (★${n})`],
     [/^前往第 (\d+) 章试炼$/, (m0, n) => `Go to the Chapter ${n} trial`],
-    // 天机乱斗的异变（src/game/04-modes/22-modes-03-chaos.js）：「疾风·天罡」、「效果 · 星宿句」两半分别查表；要排在通用的「…」之前
     [/^「([^·」]+)·([^·」]+)」$/, (m0, a, b) => { const x = lookup(a), y = lookup(b); if (x && y) return `“${x} · ${y}”`; const t = lookup(`${a}·${b}`); return t ? `“${t}”` : ''; }],
     [/^(.+) · ((?:天罡北斗|地煞幽冥|青龙出海|白虎啸风|朱雀振羽|玄武镇岳|破晓晨光|孤月映水|狂雷贯顶|炽火焚天)，.+)$/, (m0, a, b) => { const x = lookup(a), y = lookup(b); return x && y ? `${x} · ${y}` : ''; }],
     [/^天机异变 · (.+)$/, (m0, n) => `Mutation · ${lookup(n) || n}`],
@@ -194,7 +167,6 @@
     [/^侠客列传 · (.+?)传 · (.+)$/, (m0, h, t) => `Hero Tales · ${lookup(h) || h} · ${lookup(t) || t}`],
     [/^走到第 (\d+) \/ (\d+) 节$/, (m0, a, b) => `Reached part ${a} / ${b}`],
     [/^结局 ((?:「[^」]+」)+)$/, (m0, x) => `Endings: ${x.slice(1, -1).split('」「').map(n => lookup(n) || n).join(', ')}`],
-    // 守关挑战（src/game/04-modes/07-story-stages.js）：故事标题 · 关名、角色台词、结算页
     [/^📖 (.+)（([^（）]+)）$/, (m0, title, place) => `📖 ${lookup(title) || title} (${lookup(place) || place})`],
     [/^(.+) \((\d+)波妖\)$/, (m0, name, count) => `${lookup(name) || name} (${count} waves)`],
     [/^(.+) · 魔首决战$/, (m0, name) => `${lookup(name) || name} · Final Boss`],
@@ -207,7 +179,6 @@
     [/^全员共享斩妖赏金 \+(\d+) 墨锭！$/, (m0, g) => `Everyone shares a +${g} Ink bounty!`],
     [/^(?:🎉 )?宿命通关奖励：已解锁【(.+?)】专属皮肤「(.+?)」！$/, (m0, h, k) => `Destiny reward: unlocked ${lookup(h) || h}'s exclusive skin “${lookup(k) || k}”!`],
     [/^比分 (\d+) : (\d+)，再磨一磨剑$/, (m0, a, b) => `Score ${a} : ${b}. Sharpen your sword and try again`],
-    // 守关关卡里画在画布上的字（src/game/04-modes/07-story-stages.js、22-modes-07-raid.js 的同袍斩妖）：大字、HUD、条幅
     [/^第 (\d+) \/ (\d+) 波妖潮$/, (m0, a, b) => `Wave ${a} / ${b}`],
     [/^尚余 (\d+) 妖$/, (m0, n) => `${n} left`],
     [/^(\d+) 只$/, (m0, n) => n],
@@ -217,21 +188,17 @@
     [/^决战【(.+)】$/, (m0, h) => `Final battle [${h.split('·').map(n => lookup(n) || n).join(' · ')}]`],
     [/^全员共享 \+(\d+) 墨锭$/, (m0, g) => `+${g} Ink for everyone`],
     [/^群妖肃清！全队共享顿悟「(.+)」$/, (m0, n) => `Demons cleared! The team shares the scroll “${lookup(n) || n}”`],
-    // 问剑密卷（src/game/04-modes/22-modes-02-tower.js）和天魔讨伐的选卷面板、层数大字、画布上的层数
     [/^(问剑|问剑密卷|万仞剑阁|天道爬塔) · 第 (\d+) 层$/, (m0, w, n) => `${{ 问剑: 'Sword Scrolls', 问剑密卷: 'Sword Scrolls', 万仞剑阁: 'Sword Pavilion', 天道爬塔: 'AI Climb' }[w]} · Floor ${n}`],
     [/^问剑密卷 · 继续第 (\d+) 层$/, (m0, n) => `Sword Scrolls · Resume floor ${n}`],
     [/^突破第 (\d+) 层 · 顿悟秘卷$/, (m0, n) => `Floor ${n} cleared · Learn a scroll`],
     [/^讨伐第 (\d+) 劫大捷 · 全员共享秘卷增益$/, (m0, n) => `Trial ${n} won · A shared scroll for everyone`],
-    // 已领悟 / 已带 N 卷 · 雷 3/3：共鸣效果 · 墨 1/3（流派是印章式单字，照原样）
     [/^(\S) (\d+)\/(\d+)(?:：(.+))?$/, (m0, g, a, b, x) => `${g} ${a}/${b}${x ? `: ${lookup(x) || x}` : ''}`],
     [/^(已领悟|已带) (\d+) 卷(?: · (.+))?$/, (m0, w, n, x) => `${w === '已带' ? 'Taking' : 'Learned'} ${n} scroll${n === '1' ? '' : 's'}${x ? ' · ' + x.split(' · ').map(r => lookup(r) || r).join(' · ') : ''}`],
-    // 打斗中飘的字（带数字的）
     [/^画符 · (\d+)\/(\d+)$/, (m0, a, b) => `Talisman · ${a}/${b}`],
     [/^符爆 ×(\d+)$/, (m0, n) => `Talisman Burst ×${n}`],
     [/^枪尖穿心 \((\d+)\/(\d+)\)$/, (m0, a, b) => `Spear to the Heart (${a}/${b})`],
     [/^剑坛赐福：(.+)$/, (m0, x) => `Arena blessing: ${lookup(x) || x}`],
     [/^(\d+) 连击$/, (m0, n) => `${n} Hits`],
-    // 开放世界 / 全服肉鸽（src/game/04-modes/22-world-*.js）：右上角 HUD、大字、提示
     [/^(\d+) 线 · (.+)$/, (m0, n, z) => `Line ${n} · ${lookup(z) || z}`],
     [/^(\d+) 人$/, (m0, n) => `${n} player${n === '1' ? '' : 's'}`],
     [/^(\d+) 只（你 (\d+)）$/, (m0, a, b) => `${a} (you ${b})`],
@@ -249,7 +216,6 @@
     [/^(\d+) 秒后在土地庙复活$/, (m0, n) => `Respawn at the shrine in ${n}s`],
     [/^第 (\d+) \/ (\d+) 劫 · 已有 (\d+) 卷秘卷$/, (m0, a, b, c) => `Trial ${a} / ${b} · ${c} scroll${c === '1' ? '' : 's'} so far`],
     [/^本劫斩妖完成，(\d+) 秒内投票$/, (m0, n) => `Trial kills done, vote within ${n}s`],
-    // 全服肉鸽 · 江湖长卷（src/game/04-modes/22-world-03-rogue-coop.js 的 cq* 和 src/data/13-chron.js 每节的目标）
     [/^(.+) · 第 (\d+)\/(\d+) 节$/, (m0, c, a, b) => `${lookup(c) || c} · Part ${a}/${b}`],
     [/^江湖长卷推进 (\d+) 节$/, (m0, n) => `The Chronicle advances ${n} parts`],
     [/^长卷第 (\d+) 节完成$/, (m0, n) => `Chronicle part ${n} complete`],
@@ -268,23 +234,18 @@
     [/^(\d+) 秒后重新入战，魔首的血不回$/, (m0, n) => `Back in the fight in ${n}s; the boss doesn't heal`],
     [/^天道 Boss 伏诛！(.*?)( · 够资格的话，星座皮肤会在下次打开武库时到账| · 登录云端账号才能领星座皮肤)$/, (m0, x, t) => `Tiandao Boss slain! ${x}${t.includes('登录') ? ' · Log in to a cloud account to earn Zodiac skins' : ' · If you qualify, the Zodiac skin arrives next time you open the Armory'}`],
     [/^天道车轮战收场 · 告捷：(.+)$/, (m0, x) => `Tiandao Relay over · Winners: ${x.split('、').join(', ')}`],
-    // 木人桩的试剑数据卡（src/game/03-render/16-hud-01-effects.js drawTrainStats）
     [/^(\d+) 段 · (\d+) 伤$/, (m0, n, d) => `${n} hit${n === '1' ? '' : 's'} · ${d} dmg`],
-    // 拿到秘卷时的大字（src/game/04-modes/22-modes-02-tower.js、04-modes/07-story-stages.js、04-modes/22-world-*.js 的 say）
     [/^全队共享领悟「(.+)」$/, (m0, n) => `The team learns “${lookup(n) || n}”`],
     [/^领悟「(.+)」$/, (m0, n) => `Learned “${lookup(n) || n}”`],
     [/^全员共享「(.+)」$/, (m0, n) => `Everyone shares “${lookup(n) || n}”`],
     [/^全线共享「(.+)」$/, (m0, n) => `All lines share “${lookup(n) || n}”`],
     [/^第 (\d+) 波击退 · 全队共享「(.+)」$/, (m0, w, n) => `Wave ${w} repelled · The team shares “${lookup(n) || n}”`],
-    // 选卷页的流派 · 品级标签：流派是印章式的单字，照原样
     [/^(\S) · (凡品|精品|绝品|险卷|天书)$/, (m0, g, r) => `${g} · ${lookup(r) || r}`],
-    // 同袍肉鸽的画布 HUD（src/game/03-render/16-hud-02-bars.js drawHUDRaid）：要排在上面「全队共享秘卷：…」之前
     [/^全队共享秘卷：(\d+) 卷 · 破魔悬赏 \+(\d+) 墨锭$/, (m0, n, g) => `Shared scrolls: ${n} · Boss bounty +${g} Ink`],
     [/^全服共享秘卷：(\d+) 卷 · 魔首血量全线共享$/, (m0, n) => `Server-shared scrolls: ${n} · Boss HP shared across all lines`],
     [/^同袍肉鸽 · 第(\d+)劫$/, (m0, n) => `Co-op Roguelike · Trial ${n}`],
     [/^(.+) 融魂魔首$/, (m0, h) => `Fused Demon Lord of ${h.split('·').map(n => lookup(n) || n).join(' · ')}`],
     [/^全队共享秘卷：(.+)$/, (m0, x) => `Shared scrolls: ${x.split('、').map(n => { const m = n.match(/^「(.+)」$/); return m ? `“${lookup(m[1]) || m[1]}”` : n; }).join(', ')}`],
-    // 天魔讨伐（src/game/04-modes/22-tianmo.js）：页面、首页小卡片、出战提示和结算
     [/^第 (\d+) 代天魔$/, (m0, n) => `Demon · Gen ${n}`],
     [/^第 (\d+) 代天魔 · (.+)$/, (m0, n, h) => `Demon · Gen ${n} · ${lookup(h) || h}`],
     [/^剩 (\d+)% 血 · (\d+) 人参战(?: · (\d+) 人正在出战)?$/, (m0, p, n, f) => `${p}% HP left · ${n} fighters${f ? ` · ${f} fighting now` : ''}`],
@@ -307,7 +268,6 @@
     [/^计入全服 ([\d,]+) 伤害，最后一击斩杀了第 (\d+) 代天魔！奖励下次打开武库自动领取$/, (m0, d, n) => `${d} damage counted, and your last hit slew the Gen ${n} demon! Rewards are collected the next time you open the Armory`],
     [/^你出战时第 (\d+) 代天魔已被别人斩杀，这次伤害没有计入$/, (m0, n) => `The Gen ${n} demon was slain by someone else during your run, so this damage didn't count`],
     [/^已计入全服：([\d,]+) 伤害(（超过这次出战时长能打出的上限，按上限算）)?$/, (m0, d, cap) => `Counted for the server: ${d} damage${cap ? ' (above the most this run could deal, so capped)' : ''}`],
-    // 排行榜说明
     [/^本赛季打满 (\d+) 场定级赛后上榜。段位从低到高：(.+)$/, (m0, n, ts) => `Finish ${n} placement matches this season to get on the board. Tiers, low to high: ${ts.split('、').map(t => { const m = t.match(/^(\S+) (.+)$/); return m ? `${m[1]} ${lookup(m[2]) || m[2]}` : t; }).join(', ')}`],
     [/^已注册玩家 (\d+) 位，按联机胜场排$/, (m0, n) => `${n} registered players, ranked by online wins`],
     [/^选择 (.+)$/, (m0, n) => `Pick ${lookup(n) || n}`],
@@ -326,7 +286,6 @@
     [/^([QRE]) · (.+?)(?: \[(.+)\])?$/, (m0, k, n, t) => `${k} · ${lookup(n) || n}${t ? ` [${lookup(t) || t}]` : ''}`],
     [/^(.+?) \[(.+)\]$/, (m0, n, t) => `${lookup(n) || n} [${lookup(t) || t}]`],
     [/^(2v2 .+?) · (凯旋大捷！|惜败，择日再战！) 比分 (\d+) : (\d+)$/, (m0, mode, r, a, b) => `${lookup(mode) || mode} · ${r === '凯旋大捷！' ? 'Victory!' : 'Close loss, fight again another day!'} Score ${a} : ${b}`],   // 2v2 结算
-    // 账号、云存档、备份导入（src/game/05-ui/19-progress-02-profile.js、src/cloud/）和云端接口回的提示
     [/^墨锭 (\d+)$/, (m0, n) => `Ink ${n}`],
     [/^(\d+) 分钟前$/, (m0, n) => `${n} min ago`],
     [/^(\d+) 小时前$/, (m0, n) => `${n} h ago`],
@@ -355,7 +314,6 @@
     [/^成功载入 (\d+) 个账号数据$/, (m0, n) => `Loaded ${n} accounts`],
     [/^导入失败：(.+)$/, (m0, x) => `Import failed: ${lookup(x) || x}`],
     [/^文件解析失败：(.+)$/, (m0, x) => `Couldn't read the file: ${lookup(x) || x}`],
-    // 侠客列传（src/game/04-modes/22-saga.js）：「第 1 节 · 竹林 · 断剑」「对手 铁山 · 击败对手」由拼接短语那一步逐段查
     [/^【这一战】(.+?)(?:，开局只剩 (\d+)% 生命)?$/, (m0, goal, hp) => `[This Fight] ${lookup(goal) || goal}${hp ? ` · Start at ${hp}% HP` : ''}`],
     [/^第 (\d+) 节走完(?:，获得 (\d+) 墨锭)?$/, (m0, chapter, ink) => `Chapter ${chapter} complete${ink ? ` · +${ink} Ink` : ''}`],
     [/^—— 结局 · 「([^」]+)」 ——(?:　获得 (\d+) 墨锭)?$/, (m0, title, ink) => `Ending · ${lookup(title) || title}${ink ? ` · +${ink} Ink` : ''}`],
@@ -364,13 +322,10 @@
     [/^对手 (.+)$/, (m0, h) => `Opponent: ${lookup(h) || h}`],
     [/^撑过 (\d+) 秒$/, (m0, n) => `Survive ${n}s`],
     [/^(\d+) 秒内击败对手$/, (m0, n) => `Win within ${n}s`],
-    // 3v3 点将台阵线（src/game/05-ui/23-prematch-04-ban-pick-ui.js）
     [/^(.+)阵线$/, (m0, x) => x === '你' ? 'Your Lineup' : lookup(x) ? `${lookup(x)} Lineup` : m0],
     [/^(先锋|中坚|大将) (.+)$/, (m0, s, h) => `${lookup(s) || s} ${lookup(h) || h}`],
-    // 图鉴招式卡的伤害（src/game/05-ui/18-codex-content/）
     [/^(\d+) \((\d+)段\)$/, (m0, d, n) => `${d} (${n} hits)`],
     [/^(\d+)上限$/, (m0, n) => `${n} cap`],
-    // 武库（src/armory/、src/armory-core.js）
     [/^(.+)武器箱$/, (m0, c) => lookup(c) ? `${lookup(c)} Case` : m0],
     [/^(.+)典藏匣$/, (m0, c) => lookup(c) ? `${lookup(c)} Collector's Chest` : m0],
     [/^(精铁|碧玉|灵犀|赤霄|绝世|斩数版) ([\d.]+%)$/, (m0, t, p) => `${lookup(t)} ${p}`],
@@ -396,7 +351,6 @@
     [/^(\d+) 墨锭$/, (m0, n) => `${n} Ink`],
     [/^(\d+) 星章兑换$/, (m0, n) => `Redeem for ${n} Star${n === '1' ? '' : 's'}`],
     [/^对局掉落：每局 (\d+)% 机会掉一件饰品或武器箱，每周最多 (\d+) 次（本周已掉 (\d+) 次）。$/, (m0, p, m, k) => `Match drops: each match has a ${p}% chance to drop a cosmetic or case, up to ${m} per week (${k} this week).`],
-    // 江湖行动的任务（src/armory-core.js 的 C.MISSIONS，{n} 换成数字以后的样子）
     [/^进行 (\d+) 局对战$/, (m0, n) => `Play ${n} match${n === '1' ? '' : 'es'}`],
     [/^赢下 (\d+) 局$/, (m0, n) => `Win ${n} match${n === '1' ? '' : 'es'}`],
     [/^用(.+)赢下 (\d+) 局$/, (m0, h, n) => `Win ${n} match${n === '1' ? '' : 'es'} as ${lookup(h) || h}`],
@@ -415,8 +369,6 @@
     [/^一键开启全部（(\d+)）$/, (m0, n) => `Open all (${n})`],
     [/^🏅 徽记：未装备$/, '🏅 Emblem: none']
   ];
-  // ---------- 3. 查表与翻页面 ----------
-  // 一处查表：先查固定词条，再试模板；返回空串表示“没有这句的译文”
   function lookup(text) {
     if (!text) return '';
     const dict = dictEn();
@@ -430,11 +382,6 @@
     return joined(text);
   }
 
-  // 拼起来的短语：「月华 | 广寒」「绝世 · 霜华武器箱」「被动 · 机栝动能」这类由几段词条加分隔符拼成的句子，
-  // 整句不在表里，但每一段都有译文。按分隔符切开逐段查，全部查得到（或本来就不是中文）才拼回去；
-  // 有一段查不到就当没有译文，不拼出半中半英的句子。
-  // 先按最外层的分隔符切：「月华 | 双子·星冕」先切「 | 」，后半段「双子·星冕」再整段查（查不到才接着切「·」）
-  // 最后才按中文逗号切：无障碍标签「青锋，游龙剑客，本局地利」这种由几个词条拼成的短句
   const JOIN_SEPS = [' | ', ' · ', '·', '，'];
   const CJK = /[\u4e00-\u9fff]/;
   function joined(text) {
@@ -453,7 +400,6 @@
     return hit ? parts.join(sep === '·' ? ' · ' : sep === '，' ? ', ' : sep) : '';
   }
 
-  // 翻译指定文本
   function t(text) {
     if (currentLang === 'zh' || !text || typeof text !== 'string') return text;
     const trimmed = text.trim();
@@ -461,8 +407,6 @@
     return out ? text.replace(trimmed, out) : text;
   }
 
-  // 翻译 title / placeholder / aria-label。原文记在 data-orig-*；页面代码之后改了这个属性
-  // （比如大厅连上以后输入框提示从「正在连接大厅…」换成「在大厅说点什么」），新值既不是原文也不是我们写进去的译文，就当成新的原文
   const TR_ATTRS = ['title', 'placeholder', 'aria-label'];
   function translateAttrs(node) {
     for (const attr of TR_ATTRS) {
@@ -480,20 +424,15 @@
     }
   }
 
-  // 递归或属性扫描翻译 DOM 节点
   function translateNode(node) {
     if (!node) return;
     if (node.nodeType === Node.TEXT_NODE) {
-      // 文本节点没有 dataset 属性：原来这里读 node.datasetOrigText 会在第一个文本节点上抛 TypeError，
-      // 整段翻译走不到底（切成英文等于没反应，还顺带把 chooseLang 后面的 backToMenu 也带崩）。
-      // 原文记在节点自己的属性上，不写进 DOM。
       const orig = node.__origText !== undefined ? node.__origText : node.nodeValue;
       if (node.__origText === undefined) {
         node.__origText = orig;
       }
       const trimmed = orig.trim();
       const out = currentLang === 'en' && trimmed ? lookup(trimmed) : '';
-      // 值没变就不写：一写就是一次 DOM 变更，能省则省（这些节点每帧都可能被重排）
       if (out) {
         const next = trimmed === orig ? out : orig.replace(trimmed, out);
         if (node.nodeValue !== next) node.nodeValue = next;
@@ -506,7 +445,6 @@
     if (node.nodeType === Node.ELEMENT_NODE) {
       translateAttrs(node);
 
-      // 递归子节点（跳过脚本与画布内部）
       if (node.tagName !== 'SCRIPT' && node.tagName !== 'STYLE' && node.tagName !== 'CANVAS' && !node.classList.contains('no-i18n')) {
         for (let i = 0; i < node.childNodes.length; i++) {
           translateNode(node.childNodes[i]);
@@ -523,9 +461,6 @@
     if (target) translateNode(target);
   }
 
-  // 每个页面打开时都是现拼 innerHTML，切完语言之后再画出来的那批文本没人翻译（英文模式下
-  // 打开单人模式、任务、图鉴……全是中文）。盯住 body 的新增节点补一遍（另外盯 title / placeholder / aria-label 三个属性），
-  // 自己写 nodeValue 是 characterData，不会反过来再触发，也就不存在来回翻译的死循环。
   let trMO = null;
   function trWatch() {
     if (trMO || typeof MutationObserver === 'undefined' || typeof document === 'undefined' || !document.body) return;
@@ -536,8 +471,6 @@
         for (const n of r.addedNodes) if (n.nodeType === 1 || n.nodeType === 3) translateNode(n);
       }
     });
-    // 只盯 childList 和这三个属性：自己写 nodeValue 是 characterData，不会反过来触发；
-    // 自己写属性会再来一条记录，但那时值已经是译文，translateAttrs 不会再写
     trMO.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: TR_ATTRS });
   }
 
@@ -546,8 +479,6 @@
     else if (document.addEventListener) document.addEventListener('DOMContentLoaded', trWatch, { once: true });
   }
 
-  // ---------- 4. 挂到全局 ----------
-  // 挂载全局
   if (typeof window !== 'undefined') {
     window.I18N = {
       getLang,
@@ -555,7 +486,7 @@
       t,
       applyTranslations,
       get DICT_EN() { return dictEn(); },
-      get PATTERNS_EN() { return PATTERNS_EN; }   // tools/checks/data-check.mjs 检查每一项的形状
+      get PATTERNS_EN() { return PATTERNS_EN; }
     };
     window.t = t;
   }

@@ -1,5 +1,6 @@
-// ======================= 天枢城 · 守境（资料表） =======================
-// 24 种材料、6 处穿戴部位、8 大流派套装、6 位基础灵侍、7 处城池建筑与五重秘境。
+/** @module src/data/14-bastion-data.js — 14 Bastion Data module. */
+
+// --- Constants & State ---
 const BASTION_MAT_CATS = [
   { id: 'metal', name: '金铁矿石' },
   { id: 'wood', name: '灵木织物' },

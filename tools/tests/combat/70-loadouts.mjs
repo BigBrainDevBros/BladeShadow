@@ -1,4 +1,6 @@
-// Combat regression tests for unlockable stances, badge triggers, and synchronized loadout state.
+/** @module tools/tests/combat/70-loadouts.mjs — 70 Loadouts module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: 'Every hero has a distinct alternate stance profile',

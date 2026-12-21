@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/qingluan.js — Qingluan module. */
+
 Object.assign(SKILLS, {
-  // ---- 青鸾 · Q：翠羽清风（jadebreeze） ----
   jadebreeze: { name: '翠羽清风', cd: 5, desc: '轻挥翠羽医扇卷出清风气浪，击退中远距离敌人并附带迟缓。',
     start(f) { f.vx *= 0.3; },
     update(f) {
@@ -15,7 +16,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['qf_charge', 28] : ['ly_fanswipe', 54],
     ai: (me, foe, d) => d > 110 && d < 390 },
-  // ---- 青鸾 · R：鸾羽回春（luanheal） ----
   luanheal: { name: '鸾羽回春', cd: 9.5, desc: '旋扇聚拢翠羽灵风，恢复自身与周围友军气血并震开贴身强敌。',
     start(f) { f.vx = 0; },
     update(f, foe) {

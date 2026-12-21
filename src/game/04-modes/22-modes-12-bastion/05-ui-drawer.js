@@ -1,5 +1,9 @@
-// ======================= 整备抽屉与 HUD =======================
+/** @module src/game/04-modes/22-modes-12-bastion/05-ui-drawer.js — 05 UI Drawer module. */
+
+// --- Constants & State ---
 let bastionArmoryTab = 'forge';
+
+// --- Internal Helpers ---
 function bastionToggleArmory(force) {
   const B0 = bastionEnsureState();
   B0.armoryOpen = force !== undefined ? !!force : !B0.armoryOpen;

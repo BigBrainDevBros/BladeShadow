@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- cloudflare/admin/00-shell.html — 00 Shell markup. -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -7,17 +8,7 @@
 <meta name="color-scheme" content="dark">
 <title>刃影管理后台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='6' fill='%23b8392e'/%3E%3Cpath d='M10 9h12M16 9v15M11 15l5 4 5-4' stroke='%23fbeee0' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<!--
-  刃影管理后台：Worker 的 /admin 回这一页（python3 tools/build.py 把它打包进 cloudflare/worker.bundle.js）。
-  只连这个 Worker 自己的 /api/admin/*。先用管理员账号（名字 + 密码）或者 ADMIN_SECRET 口令登录，换一个 1 小时的管理令牌；
-  令牌只放在内存里（不写 sessionStorage / localStorage），刷新网页、过期都要重新登录。管理员账号分四种角色，服务器按角色放行。
-  整页只有最下面一段脚本：Worker 按它的 sha256 放行，别的脚本、onclick 这种都不会跑，所以事件一律用 addEventListener。
-  服务器给的字（昵称、原因、说明）一律经过 H`` 转义再放进网页。
-  文件结构：上面的样式 → 页面骨架（登录框、侧栏、各个面板的空容器）→ 最下面一段脚本。
-  脚本按「/* ---------- 名称 ---------- */」分段：工具（转义、数字时间、请求）→ 各个面板（总览、玩家、补偿、兑换码、
-  操作记录、错误、统计、世界监控、登录记录、功能开关、批量、管理员账号）→ 快捷命令面板 → 按钮和表单的事件 → 登录退出。
-  找 bug 提示：按钮没反应先看浏览器控制台有没有 CSP 报错（多半是写了内联事件）；接口报错时回包里的 error 会显示在页面右上角。
--->
+
 <style>
 /*@admin-css*/
 </style>

@@ -1,5 +1,6 @@
-// ======================= 夺旗争锋：2v2 ~ 10v10 团队夺旗战 =======================
-// 双方基地各立战旗；夺取敌方战旗护送回己方阵地即得 1 分，先夺 3 旗者胜。
+/** @module src/game/04-modes/22-modes-14-ctf.js — 22 Modes 14 Ctf module. */
+
+// --- Internal Helpers ---
 const ctfOn = () => M.mode === 'ctf' || (M.mode === 'replay' && REPLAY.on && !!(REPLAY.m && (REPLAY.m.mode === 'ctf' || REPLAY.m.room === 'ctf'))) || !!(typeof netRoom === 'function' && netRoom() && netRoom().rule === 'ctf');
 
 function ctfRoundInit() {
@@ -59,17 +60,14 @@ function ctfMatch() {
     }
     const myTeam = fighterTeam(f), enTeam = 1 - myTeam;
     const enFlag = S.flags[enTeam], myFlag = S.flags[myTeam];
-    // 拾取敌旗
     if (enFlag.carrier < 0 && Math.abs(f.x - enFlag.x) < 62 && Math.abs(f.y - enFlag.y) < 80) {
       enFlag.carrier = f.idx; enFlag.dropped = false;
       if (!RESIM) { ring(f.x, f.y - 60, 110, '255,215,90', 0.36); addP({ type: 'text', text: '夺旗成功!', x: f.x, y: f.y - 120, life: 0.9, max: 0.9, rgb: '255,220,100' }); }
     }
-    // 归还掉落的己旗
     if (myFlag.dropped && myFlag.carrier < 0 && Math.abs(f.x - myFlag.x) < 62 && Math.abs(f.y - myFlag.y) < 80) {
       myFlag.x = myFlag.baseX; myFlag.y = 0; myFlag.dropped = false;
       if (!RESIM) addP({ type: 'text', text: '战旗归位', x: f.x, y: f.y - 115, life: 0.8, max: 0.8, rgb: '120,230,255' });
     }
-    // 护旗回基地得分
     if (enFlag.carrier === f.idx) {
       enFlag.x = f.x; enFlag.y = f.y;
       if (Math.abs(f.x - myFlag.baseX) < 88 && Math.abs(f.y) < 80) {
@@ -95,10 +93,8 @@ function drawCtfField() {
   for (const fl of M.ctf.flags) {
     const col = fl.team === localTeam() ? '#46d3ea' : '#ff5e6c';
     ctx.save();
-    // 基地标记
     ctx.strokeStyle = col; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(fl.baseX, 0, 52, 12, 0, 0, Math.PI * 2); ctx.stroke();
-    // 战旗
     const fx = fl.x, fy = fl.carrier >= 0 ? (fighterByIdx(fl.carrier).y - 145) : fl.y;
     ctx.strokeStyle = '#e9c46a'; ctx.lineWidth = 3.2;
     ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - 110); ctx.stroke();

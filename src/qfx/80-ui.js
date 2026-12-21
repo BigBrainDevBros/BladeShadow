@@ -1,5 +1,6 @@
-/* ---------------- 界面 ---------------- */
-// 本文件：UI：血条、技能栏、路线图、卡片选择等 HTML 界面的刷新（页面骨架在 src/qfx/page.html）。
+/** @module src/qfx/80-ui.js — 80 UI module. */
+
+// --- Constants & State ---
 const UI = {
   c: {}, toastT: 0,
   set(id, v) { if (this.c[id] !== v) { this.c[id] = v; $(id).textContent = v; } },
@@ -65,7 +66,6 @@ const UI = {
     const cards = offerCards(); this.showCards(cards, '破境', `已入${cnNum(Pl.lv - Pl.pending + 1)}境 · 择其一`, c => Game.pickPerk(c));
     this.perks = cards; const rr = $('btnReroll'); rr.hidden = !(Pl.rerolls > 0); rr.textContent = `重掷 · 余 ${Pl.rerolls}（R）`;
   },
-  /* 三张卷轴择一：破境、精锐、藏宝、奇遇共用 */
   showCards(cards, t, sub, onPick) {
     const host = $('cards'); host.innerHTML = ''; $('luT').firstChild.textContent = t; $('luSub').textContent = sub; $('btnReroll').hidden = true;
     cards.forEach((c, i) => { const b = document.createElement('button'), [cls, html] = this.cardHtml(c, i); b.type = 'button'; b.className = cls; b.id = 'card' + i; b.innerHTML = html; b.onclick = () => onPick(c); host.appendChild(b); });

@@ -1,12 +1,10 @@
-// ======================= 角色对象 =======================
-// 本文件：侠客对象和一场比赛的流程。
-//   1. Fighter：一位侠客在场上的全部状态（位置、速度、气血、气、状态机 state、计时器……）
-//   2. 比赛：M（当前对局）、A / B（双方）、2v2 / 肉鸽的队伍和找对手（foeOf）
-//   3. 山河异境的地图：选图、冰面、悬崖、平台、风、天雷（mapTick 每帧更新）
-//   4. 开局 / 回合（startMatch / startRound）、每帧对局逻辑（updateMatch）、结算（showEnd / endRound）
-// 找 bug 提示：对局状态全在 M 和各个 Fighter 里，回滚存档也只存这些；新加的状态字段要放进去，否则联机会不同步。
-const CLONE_SK = {};   // 离影雾身的样子（留下那一刻的骨架，键是「侠客序号:雾身编号」）：只是画面，不进存档
-const CLONE_FADES = []; // 雾身消散残影：纯视觉效果，不进回滚状态
+/** @module src/game/02-combat/08-fighter-01-entity.js — 08 Fighter 01 Entity module. */
+
+// --- Constants & State ---
+const CLONE_SK = {};
+const CLONE_FADES = [];
+
+// --- Internal Helpers ---
 class Fighter {
   constructor(idx) {
     this.idx = idx; this.setChar(idx);
@@ -50,7 +48,7 @@ class Fighter {
     this.maxGuard = this.ch.stat.guardMax || 100;
     this.guard = this.maxGuard;
     this.sinceBlock = 0;
-    this.clones = []; this.cloneN = 0; this.swapId = -1;   // 离影的雾身（09-actions.js「雾身」）：换人、每回合都清空
+    this.clones = []; this.cloneN = 0; this.swapId = -1;
     for (const k of Object.keys(CLONE_SK)) if (k.startsWith(this.idx + ':')) delete CLONE_SK[k];
     delete this.bossSkills;
     delete this.bossUlts;
@@ -62,7 +60,7 @@ class Fighter {
     this.maxGuard = (this.ch && this.ch.stat && this.ch.stat.guardMax) || 100;
     this.guard = this.maxGuard;
     this.sinceBlock = 0;
-    this.clones = []; this.cloneN = 0; this.swapId = -1;   // 离影的雾身（09-actions.js「雾身」）：换人、每回合都清空
+    this.clones = []; this.cloneN = 0; this.swapId = -1;
     for (const k of Object.keys(CLONE_SK)) if (k.startsWith(this.idx + ':')) delete CLONE_SK[k];
     Object.assign(this, { x, y: 0, vx: 0, vy: 0, face: (this.idx % 2 === 0) ? 1 : -1, hp: this.maxHp, lagHp: this.maxHp, lagDelay: 0, huiMaHits: 0,
       skill: null, skPh: 0, skillCD: 0, skill2CD: 0, ink: INK_MAX, escInvul: false, escMode: '', escT: 0, bbX: 0, bbT: 0, twinT: 0, diveAir: false, diveChained: false, skAir: false, flyT: this.ch.fly || 0, flying: false, armorT: 0, armorHits: 0, parryT: 0, thunderGuardT: 0, buffT: 0, sinceHit: 0, regenLeft: Math.round(135 * HERO_HP_SCALE), spN: 0, spPose: null, rooted: false, slowT: 0, defDebuffT: 0, swapFreezeT: 0,
@@ -76,34 +74,39 @@ class Fighter {
       iaidoCD: 0, grappleCD: 0, acupointT: 0,
       sigCD: 0, qiSurgeT: 0, qiSurgeUsed: 0, qiYieldCD: 0, qiYieldLockT: 0, chainBreakUsed: 0, riposteT: 0, riposteCD: 0, ripostePunishT: 0, guardBreakBonusT: 0, resolveUsed: 0, sigRecastT: 0, sigRecastX: 0, sigRecastY: 0, fiveArtsPostChain: 0,
       breakCD: 0, beaconT: 0, quickGetup: false, quickGetupPhase: false, plat: -1, dropT: 0,
-      airCharged: false, feintCD: 0, qiParryCD: 0, qiParryT: 0, petCD: 0, rallyCD: 0, lockIdx: -1, koCount: 0 });   // plat：站在山河异境第几个平台上（-1 是地上或空中）；dropT：刚从平台上落下，这段时间穿过平台
+      airCharged: false, feintCD: 0, qiParryCD: 0, qiParryT: 0, petCD: 0, rallyCD: 0, lockIdx: -1, koCount: 0 });
     this.scarf = []; this.trail = []; this.ghosts = [];
-    if (this.ch.passive === 'magnet') this.pol = 1;   // 磁仙的极性：真正开局时 startRound 用对局随机数再抽（magRoll）
+    if (this.ch.passive === 'magnet') this.pol = 1;
   }
   onGround() { return (this.y >= 0 || this.plat >= 0) && this.vy >= 0; }
 }
-// ======================= 比赛流程 =======================
+
+// --- Constants & State ---
 const M = { mode: 'demo', level: 'normal', phase: 'intro', t: 0, round: 1, wins: [0, 0], timer: 60, koWinner: -1, flags: {}, bans: [], teamSize: 0, squadOrders: ['auto', 'auto'] };
-const MAX_FIGHTERS = 32;   // 最多支持 16v16 同屏大混战（32 名侠客）；四象争锋是 4 队各 4 人
+const MAX_FIGHTERS = 32;
 const FIGHTERS = Array.from({ length: MAX_FIGHTERS }, (_, i) => new Fighter(i));
 let A = FIGHTERS[0], B = FIGHTERS[1], C = FIGHTERS[2], D = FIGHTERS[3];
+
+// --- Module Execution ---
 for (let i = 2; i < MAX_FIGHTERS; i++) FIGHTERS[i].hidden = true;
-const roomDef = () => ROOM_MODES[netRoomMode] || ROOM_MODES.normal;   // 联机房间的规则（src/data/10-modes.js）
-// 正在按哪个联机房间的规则打：联机对局里是这个房间，放联机录像时是录像里记的那个房间（M.mode 是 replay），别的时候没有。
-// 规则（2v2、同袍肉鸽、神决……）都从这里判断，不要只认 M.mode === 'net'，不然录像放出来规则不对
+
+// --- Internal Helpers ---
+const roomDef = () => ROOM_MODES[netRoomMode] || ROOM_MODES.normal;
 const netRoom = () => (M.mode === 'replay' && REPLAY.on && REPLAY.kind === 'net' && REPLAY.m) ? (ROOM_MODES[REPLAY.m.room || REPLAY.m.sub || 'normal'] || null) : M.mode === 'net' ? roomDef() : null;
-// 对局要在别的机器上算得一模一样的时候（联机回滚、放联机录像）：电脑想招、抽秘卷都用对局随机数
 const netSim = () => (ROLL.on && M.mode === 'net') || (M.mode === 'replay' && REPLAY.on && REPLAY.kind === 'net');
 const isLargeTeam = () => meleeOn() || quadOn() || (ctfOn() && M.teamSize > 2);
-// 同屏有几个阵营：四象争锋是 4 个，其余都是 2 个（按编号 idx % 阵营数 分队）
 const teamCount = () => quadOn() ? 4 : 2;
 const is2v2 = () => !isLargeTeam() && (M.mode === 'watch2v2' || M.mode === '2v2' || ctfOn() || (M.mode === 'cuju' && !!M.cujuFour) || (M.mode === 'koth' && !!M.kothFour) || (typeof bastionOn === 'function' && bastionOn()) || !!(netRoom() && netRoom().four) || (M.mode === 'replay' && REPLAY.on && REPLAY.kind !== 'net' && !!(REPLAY.m && REPLAY.m.four)));
 const isRaid = () => M.mode === 'raid' || (M.mode === 'replay' && REPLAY.on && !!(REPLAY.m && REPLAY.m.raid)) || !!(netRoom() && netRoom().raid);
 const isMulti = () => is2v2() || isRaid() || isLargeTeam();
 const fighterTeam = f => isRaid() ? (f && f.idx === 1 ? 1 : 0) : (isLargeTeam() ? ((f ? f.idx : 0) % teamCount()) : is2v2() ? ((f ? f.idx : 0) % 2) : (f ? f.idx : 0));
+
+// --- Constants & State ---
 let _afMask = -1, _afMode = '', _afCacheVer = 0, _afAll = [A, B], _afS0 = [A], _afS1 = [B], _afSides = [[A], [B]];
 const _afFoesAll = [[], [], [], []], _afFoesAlive = [[], [], [], []];
 let _afAliveMask = -1, _afAliveVer = -1;
+
+// --- Internal Helpers ---
 function invalidateFighterCache() { _afMask = -1; _afAliveMask = -1; if (typeof spatialInvalidate === 'function') spatialInvalidate(); }
 function _syncFighterCache() {
   const large = isLargeTeam(), raid = !large && isRaid(), two = !large && !raid && is2v2();
@@ -139,7 +142,6 @@ function _syncFighterCache() {
   } else {
     _afAll = [A, B]; _afS0 = [A]; _afS1 = [B]; _afSides = [_afS0, _afS1];
   }
-  // 预建每个阵营的敌方全表（按 idx 升序，回滚确定性）
   for (let t = 0; t < 4; t++) _afFoesAll[t].length = 0;
   for (let i = 0; i < _afAll.length; i++) {
     const e = _afAll[i];
@@ -174,14 +176,14 @@ const foesOf = f => {
   const myT = fighterTeam(f);
   return _afFoesAlive[myT] || _afFoesAll[myT];
 };
-// 2v2 / 大型团战里谁算电脑（会配合队友选目标）。本地四个玩家用 human[0]～[3]；联机和本地回放里玩家的操控是普通 Ctrl，带 net 标记，也不是电脑
 const cpuTeamwork = f => !!(f.ctrl && !human.includes(f.ctrl) && !f.ctrl.net);
-// 多人对局电脑侠客的「脑子」：专心打一个人的时候，就算被别人打了，也先把手上这套连招打完，再回头反击打他的人。
-//   commit：打中对手后这么多秒内算「连招进行中」；maxCombo：一套连招最多让他专注这么久，免得被人一直牵着；
-//   revenge：被打后这么多秒内，连招一结束就优先反击那个人；range：反击的人离得太远就不追。
+
+// --- Constants & State ---
 const BRAIN = { commit: 0.6, maxCombo: 3.5, revenge: 2.6, range: 560 };
 const BRAIN_STUN = ['hitstun', 'launched', 'held', 'blockstun'];
-const brainT = t => t === undefined ? -99 : t;   // 时间戳可能正好是 0（对局刚开始），不能用 || 兜底
+
+// --- Internal Helpers ---
+const brainT = t => t === undefined ? -99 : t;
 function brainCommitted(f, cur) {
   if (!cur || cur.hidden || cur.hp <= 0) return false;
   if (clock - brainT(f.comboT0) > BRAIN.maxCombo) return false;
@@ -201,7 +203,6 @@ const foeOf = f => {
   const list = foesOf(f);
   if (!list.length) return A;
   if (list.length === 1) { f.target = list[0]; return list[0]; }
-  // 玩家手动锁定目标（按 G 切换锁定）
   if (f.lockIdx >= 0) {
     const locked = fighterByIdx(f.lockIdx);
     if (locked && !locked.hidden && locked.hp > 0 && list.includes(locked)) {
@@ -212,13 +213,10 @@ const foeOf = f => {
   }
   const layered = battleMapOn();
   const distance = (a, b) => layered ? Math.abs(a.x - b.x) + Math.abs(a.y - b.y) * 2 : Math.abs(a.x - b.x);
-  // 电脑侠客的脑子：正在连招的时候不换人，连招打完才回头反击
   if (!isRaid() && cpuTeamwork(f) && f.target && list.includes(f.target) && brainCommitted(f, f.target)) return f.target;
-  // 电脑侠客的团队意识：支持 1/2/3 战术指令、Tab 指挥面板的目标集火 / 阵型 / 队友分工（覆盖 2v2、3v3–16v16 团战、夺旗、四象与同袍肉鸽）
   if (cpuTeamwork(f)) {
-    if (M.cmd) { const ct = cmdPickTarget(f, list, distance); if (ct) { f.target = ct; return ct; } }   // 统帅的战术和任务（22-modes-17-command.js）
+    if (M.cmd) { const ct = cmdPickTarget(f, list, distance); if (ct) { f.target = ct; return ct; } }
     const myTeam = fighterTeam(f);
-    // 显式集火目标（由 Tab 指挥面板或 G 锁定设置）
     const explicitIdx = M.teamFocus && M.teamFocus[myTeam] >= 0 ? M.teamFocus[myTeam] : -1;
     const explicitTgt = explicitIdx >= 0 ? fighterByIdx(explicitIdx) : null;
     const roleIdx = (M.teamRoles && M.teamRoles[f.idx]) || 0;
@@ -270,7 +268,6 @@ const foeOf = f => {
     if (avenge) { f.target = avenge; return avenge; }
   }
   let cur = f.target && !f.target.hidden && f.target.hp > 0 && list.includes(f.target) ? f.target : null;
-  // 高难度多人 AI 综合目标评分（纯确定性，无随机数，保障联机回滚与录像回放一致）
   const smartTarget = cpuTeamwork(f) && (
     (f.ctrl && f.ctrl.brain && f.ctrl.brain.L && f.ctrl.brain.L.read >= 0.3) ||
     (!(f.ctrl && f.ctrl.brain) && typeof LEVELS !== 'undefined' && LEVELS[M.level] && LEVELS[M.level].read >= 0.3)
@@ -336,10 +333,10 @@ const foeOf = f => {
   f.target = best;
   return best;
 };
-const wk = f => WALK * f.ch.stat.walk * (f.relicStance === 1 ? 1.06 : f.relicStance === 2 ? 0.96 : 1) * ((f.slowT || 0) > 0 ? 0.6 : 1) * (scOn() ? scSpd(f) : 1) * (M.cmd ? cmdSpeedMul(f) : 1);   // 爬塔里秘卷、霜冻会改移速
+const wk = f => WALK * f.ch.stat.walk * (f.relicStance === 1 ? 1.06 : f.relicStance === 2 ? 0.96 : 1) * ((f.slowT || 0) > 0 ? 0.6 : 1) * (scOn() ? scSpd(f) : 1) * (M.cmd ? cmdSpeedMul(f) : 1);
 function setChars(a, b) { A.setChar(a); B.setChar(b); }
 
-// 2v2 扩阔擂台交互机关（御风灵泉、天道剑坛、天劫剑雨）
+// --- Constants & State ---
 const ARENA2V2 = {
   geysers: [{ x: 460, cd: 0 }, { x: 2140, cd: 0 }],
   altarTimer: 0,

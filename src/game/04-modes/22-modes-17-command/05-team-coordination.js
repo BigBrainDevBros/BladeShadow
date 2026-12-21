@@ -1,12 +1,11 @@
-// ======================= 团队集体智能：共享战术黑板、六大职责动态分工与策略自适应 =======================
-// 覆盖所有多人模式（2v2、同袍肉鸽、3v3–16v16 群雄会战、夺旗争锋、四象争锋、蹴鞠/灵坛 2v2、固守等）。
-// 每 0.25 秒在 step() 内确定性刷新一次（纯确定性评分，无非确定性随机数，完全兼容回滚与录像回放），
-// 状态存放在 M.aiTeam 中，仅保存 fighter 序号与原始数值，零重度对象分配，16v16 帧耗时开销 < 0.15ms。
+/** @module src/game/04-modes/22-modes-17-command/05-team-coordination.js — 05 Team Coordination module. */
 
+// --- Constants & State ---
 const TEAM_AI_INTERVAL = 0.25;
 const TEAM_ADAPT_WINDOW = 3.5;
 const TEAM_HURT_STATES = ['hitstun', 'launched', 'knockdown', 'held'];
 
+// --- Internal Helpers ---
 function teamAiCreateSlot() {
   return {
     roles: {},        // fighterIdx -> roleId ('main'|'lure'|'peel'|'guard'|'support'|'execute')
@@ -41,7 +40,6 @@ function teamAiBoard(t) {
   return M.aiTeam.teams[t] || null;
 }
 
-// 读取某位队友当前手动指定的职责（0 表示未手动锁定，由 AI 动态分配）
 function teamManualRoleIdx(f) {
   if (!f) return 0;
   if (M.cmd && M.cmd.role && M.cmd.role[f.idx]) return M.cmd.role[f.idx];
@@ -49,7 +47,6 @@ function teamManualRoleIdx(f) {
   return 0;
 }
 
-// 读取某位队友当前生效的六大职责之一
 function teamRoleOf(f) {
   if (!f) return 'main';
   const manual = teamManualRoleIdx(f);
@@ -60,7 +57,6 @@ function teamRoleOf(f) {
   return heroTacticProfile(f).prefRole || 'main';
 }
 
-// 当前队伍生效战术姿态（统一兼容 M.cmd、M.squadOrders 与同袍肉鸽）
 function teamActiveTactic(t) {
   if (M.cmd && typeof cmdTacticOf === 'function') return cmdTacticOf(t) || 'spear';
   if (typeof isRaid === 'function' && isRaid()) return 'spear';
@@ -71,19 +67,16 @@ function teamActiveTactic(t) {
   return (M.squadAuto && M.squadAuto[t] && M.squadAuto[t].sub) || 'spear';
 }
 
-// 供 cmdComputeAdaptive 调用：当策略受挫或僵持时提供反制/重整偏置
 function teamAdaptBias(t) {
   const bb = teamAiBoard(t);
   if (!bb || !bb.adapt) return null;
   return bb.adapt;
 }
 
-// 判断某名队友的攻击/技能距离是否可支援目标
 function teamDist(a, b, layered) {
   return layered ? Math.abs(a.x - b.x) + Math.abs(a.y - b.y) * 2 : Math.abs(a.x - b.x);
 }
 
-// 评估某位侠客的技能冷却与当前战场状态，返回六大职责动态得分
 function teamScoreRoles(f, prof, bb, tac, demand, mates, foes, layered) {
   const base = prof.roles || _DEFAULT_TACTIC_PROFILE.roles;
   const tags = prof.tags || {};
@@ -95,7 +88,6 @@ function teamScoreRoles(f, prof, bb, tac, demand, mates, foes, layered) {
   const qKit = (typeof AI_KIT !== 'undefined' && f.ch && AI_KIT[f.ch.skill]) || {};
   const rKit = (typeof AI_KIT !== 'undefined' && f.ch && AI_KIT[f.ch.skill2]) || {};
 
-  // 技能感知：识别当前可用技能的功能（打断/控制/拉扯/治疗/爆发）
   const hasReadyPeel = (qReady && (qKit.role === 'counter' || qKit.role === 'zone' || qKit.pull || qKit.anti || tags.cc))
     || (rReady && (rKit.role === 'counter' || rKit.role === 'zone' || rKit.pull || rKit.anti || tags.cc));
   const hasReadyHeal = (tags.heal && (rReady || ultReady));
@@ -115,7 +107,6 @@ function teamScoreRoles(f, prof, bb, tac, demand, mates, foes, layered) {
     execute: (base.execute || 0.65) * (demand.execute || 1),
   };
 
-  // 1. 血量与架势态势动态修正：残血脆皮避免硬扛主攻，转为牵制或支援；满血重装更适合保护/破连
   if (hpPct < prof.retreatHp + 0.10) {
     scores.main -= 0.34;
     scores.guard -= (prof.arch === 'vanguard' ? 0.08 : 0.30);
@@ -126,7 +117,6 @@ function teamScoreRoles(f, prof, bb, tac, demand, mates, foes, layered) {
     if (prof.arch === 'vanguard') scores.guard += 0.14;
   }
 
-  // 2. 技能冷却感知修正
   if (hasReadyPeel) scores.peel += 0.18;
   if (hasReadyHeal) scores.support += 0.32;
   if (hasReadySetup) scores.support += 0.14;
@@ -135,7 +125,6 @@ function teamScoreRoles(f, prof, bb, tac, demand, mates, foes, layered) {
   if (ultReady) { scores.main += 0.10; scores.execute += 0.12; }
   if (tags.armor && (qReady || rReady)) scores.guard += 0.16;
 
-  // 3. 空间就近响应：靠近受困队友的人优先破连/保护；靠近残血敌人的刺客优先收割
   if (bb.allyUrgent && bb.allyUrgent.idx !== f.idx) {
     const ally = fighterByIdx(bb.allyUrgent.idx);
     if (ally && ally.hp > 0) {
@@ -159,7 +148,6 @@ function teamScoreRoles(f, prof, bb, tac, demand, mates, foes, layered) {
     scores.main += 0.18;
   }
 
-  // 4. 职责滞回防抖（非紧急情况下保持当前职责至少 1.6 秒，避免频繁跳变）
   const prevRole = bb.roles[f.idx];
   const emergency = (bb.allyUrgent && bb.allyUrgent.score >= 65) || (bb.execTarget >= 0 && hpPct > 0.45);
   if (prevRole && scores[prevRole] !== undefined && !emergency && (clock - (bb.roleAt[f.idx] || -9) < 1.6)) {
@@ -169,13 +157,11 @@ function teamScoreRoles(f, prof, bb, tac, demand, mates, foes, layered) {
   return scores;
 }
 
-// 为整支队伍的 AI 队友进行协同职责分配（保证职责互补、避免扎堆同质化）
 function teamAssignRoles(t, mates, foes, bb, layered) {
   const tac = teamActiveTactic(t);
   const posture = bb.adapt.posture;
   const foeS = typeof cmdCompStats === 'function' ? cmdCompStats(foes) : { assassin: 0, zoner: 0, support: 0, vanguard: 0, n: foes.length };
 
-  // 根据当前战术姿态、自适应态势与敌方阵容计算六大职责需求权重
   const demand = { main: 1.0, lure: 0.92, peel: 0.95, guard: 0.90, support: 0.92, execute: 0.85 };
   if (tac === 'spear') { demand.main += 0.28; demand.execute += 0.20; demand.guard -= 0.10; }
   else if (tac === 'wall') { demand.guard += 0.30; demand.peel += 0.26; demand.support += 0.18; demand.lure -= 0.08; }
@@ -211,7 +197,6 @@ function teamAssignRoles(t, mates, foes, bb, layered) {
   }
   if (!aiMates.length) return;
 
-  // 逐人分配并施加角色多样性递减惩罚，确保小队在任意人数下自然形成互补编组
   const diversityPenalty = aiMates.length <= 3 ? 0.28 : aiMates.length <= 6 ? 0.22 : 0.15;
   for (let i = 0; i < aiMates.length; i++) {
     const f = aiMates[i];
@@ -229,7 +214,6 @@ function teamAssignRoles(t, mates, foes, bb, layered) {
   }
 }
 
-// 协同目标分配：结合六大职责、集火窗口、抗冗余负载平衡与跨侠客共鸣
 function teamAssignTargets(t, mates, foes, bb, layered) {
   bb.targets = {};
   bb.load = {};
@@ -252,7 +236,6 @@ function teamAssignTargets(t, mates, foes, bb, layered) {
   const ctfActive = typeof ctfOn === 'function' && ctfOn() && M.ctf && M.ctf.flags;
   const myFlag = ctfActive ? M.ctf.flags[t] : null;
 
-  // 1. 确定全队主攻集火目标（focusTarget）
   let focus = explicitFoe || null;
   if (!focus && leader && typeof cmdIsPlayerCtrl === 'function' && cmdIsPlayerCtrl(leader.ctrl)) {
     const lk = leader.lockIdx >= 0 ? fighterByIdx(leader.lockIdx) : leader.target;
@@ -271,7 +254,6 @@ function teamAssignTargets(t, mates, foes, bb, layered) {
         - ((e.guard || 100) < 28 ? 130 : 0)
         - (myFlag && myFlag.carrier === e.idx ? 540 : 0)
         - (M.cmd && typeof cmdIs === 'function' && cmdIs(e) ? 150 : 0);
-      // 策略受挫切换为 counter 姿态时，优先集火敌方辅助或脆皮后排撕开突破口
       if (bb.adapt.posture === 'counter' && (ep.arch === 'support' || ep.arch === 'zoner')) s -= 240;
       else if (ep.arch === 'support') s -= 110;
       if (s < bestS) { bestS = s; bestF = e; }
@@ -280,7 +262,6 @@ function teamAssignTargets(t, mates, foes, bb, layered) {
   }
   bb.focusTarget = focus ? focus.idx : foes[0].idx;
 
-  // 每目标理想人数上限（避免过度冗余堆叠）
   const aiMates = mates.filter(m => typeof cpuTeamwork === 'function' && cpuTeamwork(m));
   const softCap = tac === 'spear'
     ? Math.max(2, Math.ceil(aiMates.length * 0.6))
@@ -293,7 +274,6 @@ function teamAssignTargets(t, mates, foes, bb, layered) {
     const load = bb.load[e.idx] || 0;
     let s = teamDist(f, e, layered);
 
-    // 抗冗余过量堆叠惩罚（残血低优先度敌人已有足够队友收尾时，分流去压制其他敌手）
     if (load >= softCap && !(role === 'main' && tac === 'spear')) s += (load - softCap + 1) * 210;
     if (hpPct < 0.16 && load >= 2) s += 260;
     if (myFlag && myFlag.carrier === e.idx) s -= 440;
@@ -330,7 +310,6 @@ function teamAssignTargets(t, mates, foes, bb, layered) {
         if (bb.allyUrgent && bb.allyUrgent.byIdx === e.idx) s -= 280;
       }
     } else if (role === 'support') {
-      // 优先配合跨侠客共鸣队友、控场接应主攻目标，或保护残血队友身旁之敌
       if (e.synTag && e.synTag.team === t && (clock - e.synTag.t) < 2.2
         && typeof hasCrossHeroSynergyPair === 'function' && f.ch && hasCrossHeroSynergyPair(f.ch.id, e.synTag.heroId)) {
         s -= 460;
@@ -339,10 +318,8 @@ function teamAssignTargets(t, mates, foes, bb, layered) {
       if (focus && e.idx === focus.idx) s -= 180;
       if (bb.allyUrgent && bb.allyUrgent.byIdx === e.idx) s -= 220;
     } else if (role === 'lure') {
-      // 牵制：优先避开主攻目标，去缠住敌方后排远程/辅助或孤立敌手，防止对方包夹支援
       if (focus && e.idx === focus.idx && foes.length > 1) s += 260;
       if (ep.arch === 'zoner' || ep.arch === 'support') s -= 230;
-      // 孤立敌手加分
       let iso = 600;
       for (let k = 0; k < foes.length; k++) {
         if (foes[k] !== e) iso = Math.min(iso, Math.abs(foes[k].x - e.x));
@@ -367,7 +344,6 @@ function teamAssignTargets(t, mates, foes, bb, layered) {
   }
 }
 
-// 主刷新函数：每 0.25 秒更新全队共享战术黑板（force=true 时立即刷新，用于切换智策）
 function teamAiTick(force = false) {
   if (typeof isMulti !== 'function' || !isMulti() || (M.phase !== 'fight' && !force)) return;
   const st = teamAiEnsure();
@@ -383,7 +359,6 @@ function teamAiTick(force = false) {
     const foes = foesOf(mates[0]).filter(e => !e.hidden && e.hp > 0);
     if (!foes.length) continue;
 
-    // 1. 统计全队与敌方血线，驱动策略自适应（Tactical Adaptability）
     let myHpSum = 0, foeHpSum = 0;
     for (let i = 0; i < mates.length; i++) myHpSum += mates[i].hp / Math.max(1, mates[i].maxHp);
     for (let i = 0; i < foes.length; i++) foeHpSum += foes[i].hp / Math.max(1, foes[i].maxHp);
@@ -410,7 +385,6 @@ function teamAiTick(force = false) {
       }
     }
 
-    // 2. 扫描已释放奥义的队友，避免多发奥义重叠浪费在同一残血目标上
     bb.ultReserved = {};
     for (let i = 0; i < mates.length; i++) {
       const m = mates[i];
@@ -419,7 +393,6 @@ function teamAiTick(force = false) {
       }
     }
 
-    // 3. 识别最需要保护/破连的危急队友（allyUrgent）
     const cmdr = (M.cmd && typeof cmdFighter === 'function') ? cmdFighter(t) : null;
     let urgent = null;
     for (let i = 0; i < mates.length; i++) {
@@ -451,14 +424,12 @@ function teamAiTick(force = false) {
     }
     bb.allyUrgent = urgent;
 
-    // 4. 识别最佳技能协同/连携窗口（setupOpp）与残血收割目标（execTarget）
     let bestSetup = null, bestExec = -1, bestExecScore = 0;
     for (let j = 0; j < foes.length; j++) {
       const e = foes[j];
       const hpPct = e.hp / Math.max(1, e.maxHp);
       const isCC = TEAM_HURT_STATES.includes(e.state) || (e.jailT || 0) > 0 || !!e.rooted || (e.hookedT || 0) > 0;
       const lowGuard = (e.guard || 100) < 28;
-      // 跨侠客共鸣窗口优先
       if (e.synTag && e.synTag.team === t && (clock - e.synTag.t) < 2.1 && typeof hasCrossHeroSynergyPair === 'function') {
         const hasPartner = mates.some(m => m.idx !== e.synTag.attIdx && m.ch && hasCrossHeroSynergyPair(m.ch.id, e.synTag.heroId));
         if (hasPartner) {
@@ -466,14 +437,12 @@ function teamAiTick(force = false) {
           if (!bestSetup || sc > bestSetup.score) bestSetup = { foeIdx: e.idx, byIdx: e.synTag.attIdx, heroId: e.synTag.heroId, kind: 'cross_synergy', score: sc };
         }
       }
-      // 队友控制/挑飞/破防连携窗口
       if (isCC || lowGuard) {
         const sc = (isCC ? 72 : 54) + (1 - hpPct) * 25;
         if (!bestSetup || sc > bestSetup.score) {
           bestSetup = { foeIdx: e.idx, byIdx: e.lastHitByIdx >= 0 ? e.lastHitByIdx : -1, heroId: '', kind: isCC ? 'combo_chain' : 'guard_break', score: sc };
         }
       }
-      // 收割目标评估（残血或被控低血）
       if (hpPct < 0.38 || (hpPct < 0.50 && (isCC || lowGuard))) {
         const es = (1 - hpPct) * 100 + (isCC ? 24 : 0) + (lowGuard ? 16 : 0);
         if (es > bestExecScore) { bestExecScore = es; bestExec = e.idx; }
@@ -482,17 +451,15 @@ function teamAiTick(force = false) {
     bb.setupOpp = bestSetup;
     bb.execTarget = bestExec;
 
-    // 5. 六大职责动态分配与协同目标负载分配
     teamAssignRoles(t, mates, foes, bb, layered);
     teamAssignTargets(t, mates, foes, bb, layered);
   }
 }
 
-// 供 AIBrain 在释放奥义前校验，避免多发奥义重叠浪费在同一残血目标上
 function teamUltAllowed(me, foe) {
   if (!me || !foe || typeof isMulti !== 'function' || !isMulti()) return true;
   const U = (typeof AI_ULT !== 'undefined' && me.ch && AI_ULT[me.ch.ult]) || {};
-  if (U.heal) return true; // 团队治疗奥义不受重叠限制
+  if (U.heal) return true;
   const t = typeof fighterTeam === 'function' ? fighterTeam(me) : (me.idx % 2);
   const bb = teamAiBoard(t);
   if (!bb || !bb.ultReserved) return true;
@@ -501,7 +468,6 @@ function teamUltAllowed(me, foe) {
   return true;
 }
 
-// 供 foeOf() / cmdPickTarget() 查询集体智能协同目标
 function teamPickTarget(f, list) {
   if (!f || !list || !list.length) return null;
   const t = typeof fighterTeam === 'function' ? fighterTeam(f) : (f.idx % 2);
@@ -514,7 +480,6 @@ function teamPickTarget(f, list) {
   return null;
 }
 
-// 供战术侧边栏显示每位队友当前的动态职责与实时战术状态
 function teamMateStatus(f, bb, t) {
   if (!f) return { roleId: 'main', status: '协同作战', targetName: '' };
   if (f.hp <= 0) return { roleId: teamRoleOf(f), status: '重伤阵亡', targetName: '' };

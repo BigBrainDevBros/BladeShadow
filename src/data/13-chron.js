@@ -1,14 +1,6 @@
-// ======================= 全服肉鸽 · 江湖长卷：全服共享的剧情线 =======================
-// 所有分线、所有侠客一起往下推同一卷剧情：全服只有一份进度（存在 D1 的 chron 表，cloudflare/worker.js 的 chron* 一节），只会往前走。
-// 每一节要全服一起完成一个目标（斩妖、在某一段斩妖、讨伐妖王、斩完几劫、关键战告捷），够数了就进下一节；
-// 这一节出过力的云端账号能领一次奖励（墨锭，每 CHRON.MJ_EVERY 节还有一卷个人秘卷），掉线、换线、过几天再来都能补领，只领一次。
-// 浏览器（src/game/04-modes/22-world-*.js）和服务器（打包进 cloudflare/worker.bundle.js）用的是这同一份表。
-//   CH       章：n 名字，d 开章时的一句话。前 50 章每章 CHRON.PER 节，最后一章（尾声）CHRON.TAIL 节
-//   PLAN     一章里每一节的目标，按顺序排；尾声把这一排走两遍
-//   GOAL     目标：need(ch) 全服要完成多少（ch 是第几章，从 0 数），t 这一节的说明
-//   ZONE     「某一段斩妖」用的段名（和 WL.ZONES、WORLD_ZONES 同一顺序）
-//   墨锭     INK0 + 章数 / 2，每章最后一节另加 INK_END
-// 注意：这个文件浏览器和服务器共用（tools/build.py 把它原样嵌进 cloudflare/worker.bundle.js），只能用两边都有的写法。
+/** @module src/data/13-chron.js — 13 Chron module. */
+
+// --- Constants & State ---
 const CHRON = {
   PER: 20, TAIL: 40, MJ_EVERY: 5, PERS_MAX: 3, INK0: 5, INK_END: 40,
   ZONE: ['竹林', '古道', '山寨', '魔窟'],
@@ -73,7 +65,6 @@ const CHRON = {
     jie: { need: ch => 2 + Math.floor(ch / 8), t: n => `斩完 ${n} 劫` },
     key: { need: ch => 1 + Math.floor(ch / 25), t: n => `关键战告捷 ${n} 次` },
   },
-  // 每一节的一句剧情：按目标分，按节数轮着用
   LINE: {
     kill: ['妖物越聚越多，先把眼前的清干净。', '有村子求救，侠客们连夜赶去。', '妖气散了一些，还不够。', '一路斩过去，给后来的人开出一条路。'],
     zone: ['这一段的妖物最凶，全服的侠客往这里聚。', '有人在这一段失踪了，去把他找回来。', '守住这一段，别让妖物往外走。', '这一段的土地庙快守不住了。'],
@@ -82,8 +73,11 @@ const CHRON = {
     key: ['这一章到了最后，天道派来了守关的人。', '关键战打赢了，这一章才算写完。', '全线一起出手，赢下这一战。', '守关的人很强，带上秘卷再去。'],
   },
 };
-CHRON.N = (CHRON.CH.length - 1) * CHRON.PER + CHRON.TAIL;   // 一共多少节（现在 1040）
-// 第 i 节（从 0 数）：第几章、章里第几节、目标、要多少、奖励。全服进度、浏览器显示、服务器发奖都按这个算
+
+// --- Module Execution ---
+CHRON.N = (CHRON.CH.length - 1) * CHRON.PER + CHRON.TAIL;
+
+// --- Internal Helpers ---
 function chronNode(i) {
   i = Math.floor(+i);
   if (!(i >= 0 && i < CHRON.N)) return null;
@@ -100,4 +94,6 @@ function chronNode(i) {
     line: CHRON.LINE[g][(ch + k) % CHRON.LINE[g].length],
   };
 }
-if (typeof globalThis !== 'undefined') globalThis.RenyingChron = { CHRON, chronNode };   // 服务器（cloudflare/worker.js）从这里拿
+
+// --- Module Execution ---
+if (typeof globalThis !== 'undefined') globalThis.RenyingChron = { CHRON, chronNode };

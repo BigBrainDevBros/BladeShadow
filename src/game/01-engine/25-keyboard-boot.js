@@ -1,7 +1,9 @@
-// ======================= 键盘 =======================
-// 本文件：全局键盘事件（对局里的按键、F1 判定框、暂停……）、切到后台时要不要暂停，以及游戏启动（resize 和最后的初始化）。
-// 注意：这是 src/game/ 里倒数第二个文件，启动代码要在前面所有定义都就绪以后才跑。
+/** @module src/game/01-engine/25-keyboard-boot.js — 25 Keyboard Boot module. */
+
+// --- Constants & State ---
 let TAB_SCOREBOARD = false;
+
+// --- Module Execution ---
 window.addEventListener('keydown', e => {
   initAudio();
   const inTextInput = !!(e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT'));
@@ -31,7 +33,7 @@ window.addEventListener('keydown', e => {
     try { e.target.blur(); } catch (err) {}
     refocusGame();
   }
-  const onBtn = (scr) => !!(e.target && e.target.tagName === 'BUTTON' && typeof e.target.closest === 'function' && e.target.closest('#' + scr));   // 键盘选中了页上某个按钮：Enter / 空格按它，不走快捷键
+  const onBtn = (scr) => !!(e.target && e.target.tagName === 'BUTTON' && typeof e.target.closest === 'function' && e.target.closest('#' + scr));
   const pauseEl = document.getElementById('pause');
   const settingsEl = document.getElementById('settings');
   const helpEl = document.getElementById('help');
@@ -77,7 +79,6 @@ window.addEventListener('keydown', e => {
       return;
     }
   }
-  // 优先关闭最上层浮层弹窗（对手行为栏 / 世界传送 / HUD 定制 / 战队指挥面板），避免 Esc 直接穿透触发暂停
   if (e.code === 'Escape' && !e.repeat) {
     const hudModal = document.getElementById('hudCustomModal');
     if (hudModal && hudModal.style && hudModal.style.display && hudModal.style.display !== 'none') {
@@ -121,11 +122,10 @@ window.addEventListener('keydown', e => {
     if (!paused) refocusGame();
     return;
   }
-  // 非纯对局状态（演示、暂停、菜单/弹窗/结算页打开、对手行为栏打开）不向战斗控制器泄漏按键
   if (M.mode === 'demo' || paused) return;
   if (currentScreen && currentScreen !== 'menu') return;
   if (currentScreen === 'menu' && M.phase !== 'fight') return;
-  if (dummyBarOn()) return;   // 对手行为栏开着：方向键、回车给栏用（26-kbnav.js），不进对局
+  if (dummyBarOn()) return;
   if (typeof bastionOn === 'function' && bastionOn() && !M.bastionPvp && !e.repeat) {
     if (e.code === 'KeyT' && typeof bastionTpToAlly === 'function') { e.preventDefault(); bastionTpToAlly(); return; }
     if (e.code === 'KeyV' && typeof bastionFireSos === 'function') { e.preventDefault(); bastionFireSos(); return; }
@@ -142,7 +142,6 @@ window.addEventListener('keydown', e => {
     TAB_SCOREBOARD = true;
     return;
   }
-  // 保留浏览器缩放快捷键（Ctrl/Cmd + '=' / '-'），未按修饰键时则由五诀战斗系统接管
   if ((e.ctrlKey || e.metaKey) && (e.code === 'Equal' || e.code === 'Minus' || e.code === 'NumpadAdd' || e.code === 'NumpadSubtract')) return;
   let effectiveCode = e.code;
   if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -163,7 +162,7 @@ window.addEventListener('keydown', e => {
       c = human[0];
     } else if (is2v2()) {
       if (M.subMode === 'pp_cc') {
-        c = p === 1 && M.mode !== 'net' ? human[1] : human[0];   // 联机共斗一台电脑只有一个人，方向键也算 1P
+        c = p === 1 && M.mode !== 'net' ? human[1] : human[0];
       } else if (M.subMode === 'pp_pp') {
         c = human[p] || human[0];
       } else {
@@ -212,7 +211,7 @@ window.addEventListener('keyup', e => {
       c = human[0];
     } else if (is2v2()) {
       if (M.subMode === 'pp_cc') {
-        c = p === 1 && M.mode !== 'net' ? human[1] : human[0];   // 联机共斗一台电脑只有一个人，方向键也算 1P
+        c = p === 1 && M.mode !== 'net' ? human[1] : human[0];
       } else if (M.subMode === 'pp_pp') {
         c = human[p] || human[0];
       } else {
@@ -232,7 +231,6 @@ window.addEventListener('keyup', e => {
     if (act === 'jump') c.held.jump = false;
   }
 });
-// 1P 鼠标：左键攻击（按住蓄力，松开释放），右键重斩
 cv.addEventListener('mousedown', e => {
   refocusGame();
   initAudio();
@@ -243,7 +241,7 @@ cv.addEventListener('mousedown', e => {
   }
   if (M.mode === 'demo') return;
   e.preventDefault();
-  if (SETTINGS.kbOnly === true) return;   // 纯键盘模式：鼠标不出招，1P 只用键盘的攻击键
+  if (SETTINGS.kbOnly === true) return;
   const c = human[0];
   if (e.button === 0) { if (typeof secretNoteHumanInput === 'function') secretNoteHumanInput('atk', true); c.held.atk = true; c.atkT = clock; c.press('light'); }
   else if (e.button === 2) {   // 右键单点：腾空闪；按住左键时点右键：远程招式
@@ -270,10 +268,14 @@ cv.addEventListener('auxclick', e => {
   }
 });
 cv.addEventListener('contextmenu', e => e.preventDefault());
-window.addEventListener('beforeunload', () => { if (!loggingOut) saveTowerRun(); });   // 退出账号刷新时不能把上一个人的爬塔又存回去
+window.addEventListener('beforeunload', () => { if (!loggingOut) saveTowerRun(); });
+
+// --- Internal Helpers ---
 function shouldPauseOnBlur() {
   return M.mode !== 'demo' && M.mode !== 'net' && !isAiVsAi() && SETTINGS.backgroundPlay !== true && M.phase !== 'end' && !paused;
 }
+
+// --- Module Execution ---
 window.addEventListener('blur', () => {
   TAB_SCOREBOARD = false;
   human[0].clear(); human[1].clear(); human[2].clear(); human[3].clear();
@@ -282,7 +284,11 @@ window.addEventListener('blur', () => {
     showScreen('pause');
   }
 });
+
+// --- Constants & State ---
 let bgAiTimer = null;
+
+// --- Internal Helpers ---
 function updateBgAiTicker() {
   if (typeof document === 'undefined') return;
   if (document.hidden && ((isAiVsAi() && !paused && M && M.phase === 'fight') || (!bgWorker && backgroundLocalActive()))) {
@@ -314,6 +320,8 @@ function updateBgAiTicker() {
     bgAiTimer = null;
   }
 }
+
+// --- Module Execution ---
 document.addEventListener('visibilitychange', updateBgAiTicker);
 window.addEventListener('focus', () => {
   human[0].clear(); human[1].clear();
@@ -329,11 +337,10 @@ window.addEventListener('pointerdown', e => {
   }
 }, true);
 
-// ======================= 启动 =======================
+// --- Internal Helpers ---
 function resize() {
   const r = cv.getBoundingClientRect(); W = r.width || innerWidth; H = r.height || innerHeight;
   DPR = Math.min(window.devicePixelRatio || 1, 2);
-  // 画质：极高画质（high）采用完整原生物理像素，绝不进行像素降级或压缩
   const q = SETTINGS.quality;
   if (q === 'low') DPR = Math.min(window.devicePixelRatio || 1, 0.85);
   else if (q === 'mid') DPR = Math.min(window.devicePixelRatio || 1, 1.25);
@@ -341,11 +348,13 @@ function resize() {
   DPR = Math.max(0.5, DPR);
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
 }
+
+// --- Module Execution ---
 window.addEventListener('resize', resize);
 resize();
 setMenuHero(menuHeroPick());
 startMatch('demo');
 for (let i = 0; i < 4; i++) { animFighter(A); animFighter(B); }
-requestAnimationFrame(t => { last = t; requestAnimationFrame(ft => { frame(ft); requestAnimationFrame(() => { if (window.RYBoot) window.RYBoot.done(); }); }); });   // 第一帧画好再收起启动画面（src/page.html 的 #boot）
+requestAnimationFrame(t => { last = t; requestAnimationFrame(ft => { frame(ft); requestAnimationFrame(() => { if (window.RYBoot) window.RYBoot.done(); }); }); });
 refocusGame();
 window.addEventListener('load', () => refocusGame());

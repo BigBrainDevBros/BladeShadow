@@ -1,7 +1,9 @@
-// ======================= 回放库界面、置顶保护与筛选预览 =======================
-// 本文件：#replays 回放列表渲染、收藏置顶（免受自动淘汰）、模式/侠客筛选搜索、RYRP2 回放码实时预览与导入导出。
+/** @module src/game/02-combat/11-loop-03c-replay-ui.js — 11 Loop 03c Replay UI module. */
+
+// --- Constants & State ---
 const RP_UI = { mode: 'all', query: '' };
 
+// --- Internal Helpers ---
 function rpModeBucket(m) {
   if (!m) return 'solo';
   if (m.mode === 'net' || m.kind === 'net') return 'net';
@@ -70,6 +72,7 @@ function renderReplays() {
   if ($id('rpList')) $id('rpList').innerHTML = rowsHtml + trRow;
 }
 
+// --- Module Execution ---
 if ($id('rpFilterMode')) {
   $id('rpFilterMode').addEventListener('change', e => {
     RP_UI.mode = e.target.value || 'all';

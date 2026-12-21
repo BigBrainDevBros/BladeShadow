@@ -1,4 +1,6 @@
-// 战斗测试第 99 组：团队 AI 集体智能、六大职责动态分工、技能协同、队友保护、抗冗余目标分配与策略自适应。
+/** @module tools/tests/combat/99-team-ai-coordination.mjs — 99 Team Ai Coordination module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: 'Team AI: all 20 heroes define 6-role profiles and teamAiTick assigns complementary dynamic roles across 5v5/8v8/2v2/quad/raid',

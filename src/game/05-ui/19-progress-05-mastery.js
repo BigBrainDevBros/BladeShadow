@@ -1,5 +1,9 @@
-// ======================= 侠客连招试炼与专精成长系统 (#57) =======================
+/** @module src/game/05-ui/19-progress-05-mastery.js — 19 Progress 05 Mastery module. */
+
+// --- Constants & State ---
 let COMBO_TRIALS = null;
+
+// --- Internal Helpers ---
 function comboTrialsMap() {
   if (!COMBO_TRIALS || !Object.keys(COMBO_TRIALS).length) COMBO_TRIALS = buildComboTrials();
   return COMBO_TRIALS;
@@ -88,9 +92,9 @@ function masteryRecordMatch(w) {
   return masteryGrant(lf.ch.id, xp, { win: won, kos: roundsWon });
 }
 
-// ---------- 连招试炼无缝进阶追踪（自动发奖、自动进下一阶、错招/超时即时反馈、单一退出按钮） ----------
-const TRIAL_LINK_WINDOW = 2.8;        // 相邻招式最大衔接时间（秒）
-const TRIAL_AUTO_ADVANCE_MS = 1300;   // 完成后自动进入下一阶的过渡时间（毫秒）
+// --- Constants & State ---
+const TRIAL_LINK_WINDOW = 2.8;
+const TRIAL_AUTO_ADVANCE_MS = 1300;
 
 const TRIAL_RUN = {
   active: false,
@@ -113,6 +117,7 @@ const TRIAL_RUN = {
   feedback: { kind: 'idle', text: '' },
 };
 
+// --- Internal Helpers ---
 function trialClearAutoTimer() {
   if (TRIAL_RUN.autoTimer) {
     clearTimeout(TRIAL_RUN.autoTimer);
@@ -507,6 +512,7 @@ function renderComboTrialsPane() {
   }).join('');
 }
 
+// --- Module Execution ---
 if ($id('trialHeroSelect')) {
   $id('trialHeroSelect').addEventListener('click', e => {
     const b = e.target.closest('[data-trial-pick]');

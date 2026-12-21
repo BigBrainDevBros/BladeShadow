@@ -1,14 +1,17 @@
-// 本文件：山河异境的地图投票界面和开局；另外几个模式卡上"观战"按钮的绑定也在这里。
-// ---------- 山河异境：投票选地图（地图表在 src/data/12-maps.js）----------
-// 本机：你的一票（再点一次收回）；联机：两边各一票，房主开局时把票随开局一起发过去（rollStart 按种子选图）
+/** @module src/game/04-modes/22-modes-04-maps.js — 22 Modes 04 Maps module. */
+
+// --- Constants & State ---
 let mapsP1 = 0, mapsP2 = 1;
 let mapVote = null;
+
+// --- Module Execution ---
 try { const v = localStorage.getItem('renying-map-vote'); if (MAPS[v]) mapVote = v; } catch (e) {}
+
+// --- Internal Helpers ---
 function setMapVote(id) {
   mapVote = MAPS[id] ? id : null;
   try { if (mapVote) localStorage.setItem('renying-map-vote', mapVote); else localStorage.removeItem('renying-map-vote'); } catch (e) {}
 }
-// 一排地图卡片：名字、说明、得票和概率。数字和中文分开放，界面翻成英文时各自翻
 function mapVoteCards(box, votes, mine, onPick) {
   if (!box) return;
   const odds = mapOdds(votes);
@@ -47,12 +50,23 @@ function startMapsMode(p1, p2, lv, isWatch = false, mapId) {
   startRound();
   say('山河异境 · ' + MAPS[M.map].n, 1.4, 'big', MAPS[M.map].d);
 }
+
+// --- Constants & State ---
 const mapsStartBtn = document.getElementById('mapsStartBtn');
+
+// --- Module Execution ---
 if (mapsStartBtn) mapsStartBtn.addEventListener('click', () => bpStart('maps', { level: pickLevel, isWatch: false }));
+
+// --- Constants & State ---
 const mapsWatchBtn = document.getElementById('mapsWatchBtn');
+
+// --- Module Execution ---
 if (mapsWatchBtn) mapsWatchBtn.addEventListener('click', () => bpStart('maps', { level: pickLevel || 'god', isWatch: true }));
 
+// --- Constants & State ---
 const cpuWatchBtn = document.getElementById('cpuWatchBtn');
+
+// --- Module Execution ---
 if (cpuWatchBtn) cpuWatchBtn.addEventListener('click', () => {
   initAudio();
   paused = false;
@@ -60,7 +74,10 @@ if (cpuWatchBtn) cpuWatchBtn.addEventListener('click', () => {
   else bpStart('cpuWatch');
 });
 
+// --- Constants & State ---
 const tag3WatchBtn = document.getElementById('tag3WatchBtn');
+
+// --- Module Execution ---
 if (tag3WatchBtn) tag3WatchBtn.addEventListener('click', () => {
   bpStart('tag3', { level: pickLevel || 'god', isWatch: true });
 });

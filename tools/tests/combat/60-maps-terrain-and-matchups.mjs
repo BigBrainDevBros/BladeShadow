@@ -1,6 +1,6 @@
-// 战斗测试第 60 组：地图：投票概率、悬崖、冰面、平台、竹林风和雷坛、主场加成，以及雾身 / 磁极侠客在平台上的表现。
-// 由 tools/tests/combat-test.mjs 按文件名顺序载入；每项 { name, fn }，fn 是在沙盒里执行的代码字符串，返回 { pass, error }。
-// 找 bug 提示：测试失败时报的是 name，在本文件里搜这个 name 就能找到它的代码。
+/** @module tools/tests/combat/60-maps-terrain-and-matchups.mjs — 60 Maps Terrain And Matchups module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: '8v8 arena joins five layers with two reversible stair routes and synchronized perks',
@@ -101,7 +101,6 @@ export default [
     })()`
   },
   {
-    // 断崖台：自己走不下崖；被击飞越过崖边坠崖，扣 6% 气血（不会扣死）、弹回台上、途中无敌
     name: 'Cliffside: walking stops at the edge, a launched fighter falls and comes back',
     fn: `(() => {
       mapVote = 'cliff'; startMapsMode(0, 1, 'easy', true); M.phase = 'fight';
@@ -121,7 +120,6 @@ export default [
     })()`
   },
   {
-    // 寒潭冰面：冰上停得慢，越重滑得越远；冰外和其他模式照旧
     name: 'Frozen Pond: ice slows stopping, heavier fighters slide further, other modes unchanged',
     fn: `(() => {
       const slide = (ci, x) => { setChars(ci, (ci + 1) % CHARS.length); A.x = x; A.y = 0; A.vx = 500; A.vy = 0; A.state = 'hitstun'; A.t = 0; A.stun = 9; const x0 = A.x; for (let i = 0; i < 30; i++) physics(A); return A.x - x0; };
@@ -144,7 +142,6 @@ export default [
     })()`
   },
   {
-    // 平台：从上面落下来站得住，站着不往下掉；从下面跳上去会穿过台面再落在上面；↓ + 跳落下去；走出台边掉下去；别的模式没有平台
     name: 'Map platforms: land from above, jump through from below, drop with down + jump, walk off the edge',
     fn: `(() => {
       startMapsMode(0, 1, 'easy', true, 'bamboo'); M.phase = 'fight';
@@ -175,7 +172,6 @@ export default [
     })()`
   },
   {
-    // 风和天雷：计时在 M.mapEnv；风推人、推飞行道具（青锋地利多推一倍）；天雷劈坛上的人（不会劈死），雷鸣地利不怕还回气；地上的人不劈
     name: 'Bamboo wind and Thunder Altar lightning: timed in the match state, home-ground heroes resist',
     fn: `(() => {
       startMapsMode(0, 1, 'easy', true, 'bamboo'); M.phase = 'fight';
@@ -207,7 +203,6 @@ export default [
     })()`
   },
   {
-    // 醉翁墨阁的酒雾回定力（墨羽地利快一倍、醉翁地利涨醉意）；皇城飞檐不弹墙；绯影地利在飞檐上走得快
     name: 'Wine mist, palace eaves and the other home-ground bonuses',
     fn: `(() => {
       startMapsMode(CHAR_IDX.tieshan, CHAR_IDX.moyu, 'easy', true, 'wine'); M.phase = 'fight';
@@ -232,7 +227,6 @@ export default [
     })()`
   },
   {
-    // 离影的雾身留在平台上：位置记着那一层，渡影回去站在平台上；万影归一瞬移到平台上的对手身前。磁仙在平台上吸人，吸到自己那一层
     name: 'Clone and magnet heroes on platforms',
     fn: `(() => {
       const LY = CHAR_IDX.liying, CX = CHAR_IDX.cixian;
@@ -267,7 +261,6 @@ export default [
     })()`
   },
   {
-    // 离影渡影：路过的敌人挨一刀（平衡倍率前约 65，打飞）；不在路上的不挨。磁仙正极普攻、正极 R 伤害比负极高很多
     name: 'LiYing swap path damage and CiXian polarity damage',
     fn: `(() => {
       startMatch('train', 'stand', [CHAR_IDX.liying, CHAR_IDX.qingfeng]);

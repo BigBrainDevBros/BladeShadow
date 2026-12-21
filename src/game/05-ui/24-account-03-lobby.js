@@ -1,8 +1,12 @@
-// ======================= 联机大厅 =======================
-// 本文件：联机状态和延迟显示、房间规则和地图投票、复制邀请链接、匹配对战（mm*）、在线人数心跳（pres*）、
-// 匿名游玩统计（stat*）、按房间号加入、从网址里读房间号。
+/** @module src/game/05-ui/24-account-03-lobby.js — 24 Account 03 Lobby module. */
+
+// --- Internal Helpers ---
 function netStatus(t) { if ($id('netStatus')) $id('netStatus').textContent = t; }
+
+// --- Module Execution ---
 setTimeout(renderAcc, 0);
+
+// --- Internal Helpers ---
 function updateVerLine() {
   const el = $id('verLine');
   if (!el) return;
@@ -12,8 +16,9 @@ function updateVerLine() {
   const names = isEn ? 'Even, Luffy, Opus 5.5, Gemini 4 Argon' : 'Even、Luffy、Opus 5.5、Gemini 4 Argon';
   el.textContent = pre + names;
 }
+
+// --- Module Execution ---
 updateVerLine();
-// 离线单文件版：全部皮肤可用，装备记在本机；在线版拥有完整成长与解锁
 if (OFFLINE_BUILD) { PROF.skins = Object.keys(SKINS); try { PROF.equip = JSON.parse(localStorage.getItem('renying-equip') || '{}'); } catch (e) {} }
 document.body.classList.toggle('offline', OFFLINE_BUILD);
 if (OFFLINE_BUILD) {
@@ -22,6 +27,8 @@ if (OFFLINE_BUILD) {
   mp.innerHTML = '<span class="mk">习武</span><span class="ms">对战电脑 · 闯关 · 车轮战 · 木人桩</span>';
   const ts = document.querySelector('#tutask .sub'); if (ts) ts.textContent = '一分钟学会基本招式，再去挑战电脑与闯关。';
 }
+
+// --- Internal Helpers ---
 function updateNetDiagRtt(ms) {
   if (typeof ms !== 'number' || isNaN(ms)) return;
   const dot = $id('diagRttDot'), val = $id('diagRttVal');
@@ -35,8 +42,11 @@ function updateNetDiagRtt(ms) {
     lping.style.color = ms > 200 ? 'var(--cinnabar)' : ms > 90 ? 'var(--gold)' : 'var(--jade)';
   }
 }
-// 直连走的是哪条路、网络本身来回多久（net-p2p.js 每 2 秒报一次，kind 为空表示断开了）。网络本身就慢时提醒一次，免得以为是游戏卡
+
+// --- Constants & State ---
 let netSlowN = 0, netSlowTold = false;
+
+// --- Internal Helpers ---
 function updateNetDiagPath(kind, ms) {
   const el = $id('diagProtoVal');
   if (!kind) { netSlowN = 0; netSlowTold = false; if (el) el.textContent = 'WebRTC P2P'; return; }
@@ -49,15 +59,18 @@ function updateNetDiagPath(kind, ms) {
     toast(`网络本身就要 ${ms}ms，开着 VPN 或加速器的话关掉再试`);
   }
 }
+
+// --- Module Execution ---
 window.updateNetDiagRtt = updateNetDiagRtt;
 
+// --- Internal Helpers ---
 function updateNetLobby(active, hostName, peerName, roomCode, peerReady) {
   const box = $id('netLobbyBox'), cols = $id('netCols');
   if (!box) return;
   if (!active) {
     box.classList.add('hidden');
     if (cols) cols.classList.remove('hidden');
-    for (const btn of document.querySelectorAll('#lobbyModesSeg button')) btn.disabled = false;   // 出了房间：规则又能自己选了
+    for (const btn of document.querySelectorAll('#lobbyModesSeg button')) btn.disabled = false;
     return;
   }
   box.classList.remove('hidden');
@@ -72,19 +85,26 @@ function updateNetLobby(active, hostName, peerName, roomCode, peerReady) {
     $id('lobbyPeerState').style.color = peerReady ? '#2bd49a' : 'var(--dim)';
   }
 }
+
+// --- Module Execution ---
 window.updateNetLobby = updateNetLobby;
-// 建房、加入、进了房间：露出下面的候战厅、状态和网络情况（平时收着，对战页只有那张 3v3 卡）
+
+// --- Internal Helpers ---
 function roomWrapShow() { const w = $id('roomWrap'); if (w) w.classList.remove('hidden'); }
 
 const netTeamMutator = () => !NET.isRanked && ['normal', 'pp_cc', 'pp_pp', 'melee', 'ctf', 'quad', 'maps'].includes(netRoomMode) && teamMutator === 'mayhem' ? 'mayhem' : 'normal';
-let netRoomMode = 'normal';   // 好友房的规则，见 src/data/10-modes.js 的 ROOM_MODES；排位固定 normal（3v3 车轮战）
-let netTeamSize = 0;          // 好友房大型团战的每队人数（melee: 3/5/8/10/16, ctf: 2/3/5/8/10, quad: 2/4/5/8）
+
+// --- Constants & State ---
+let netRoomMode = 'normal';
+let netTeamSize = 0;
 const ROOM_TEAM_SIZES = {
   melee: [3, 5, 8, 10, 16],
   ctf: [2, 3, 5, 8, 10],
   quad: [2, 4, 5, 8],
 };
 const ROOM_RULE_NAMES = { normal: '3v3 车轮战', pp_cc: '2v2 · 两人打两电脑', pp_pp: '2v2 · 两人对两人', raid: '联机打魔首', chaos: '常规标准', mayhem: '通天神决', maps: '山河异境', cuju: '墨球蹴鞠', cuju2v2: '墨球蹴鞠 (2v2)', koth: '灵坛争锋', koth2v2: '灵坛争锋 (2v2)', party: '江湖百戏', bastion: '天枢守境', melee: '群雄会战', ctf: '夺旗争锋', quad: '四象争锋', tournament: '联机武林大会' };
+
+// --- Internal Helpers ---
 function roomRuleLabel(rule, sz) {
   const base = ROOM_RULE_NAMES[rule] || ROOM_RULE_NAMES.normal;
   const opts = ROOM_TEAM_SIZES[rule];
@@ -93,7 +113,10 @@ function roomRuleLabel(rule, sz) {
   return rule === 'quad' ? `${base} · ${n}v${n}v${n}v${n} (${n * 4}人)` : `${base} · ${n}v${n} (${n * 2}人)`;
 }
 
+// --- Constants & State ---
 const lobbyModesSegEl = $id('lobbyModesSeg');
+
+// --- Module Execution ---
 if (lobbyModesSegEl) {
   lobbyModesSegEl.addEventListener('click', e => {
     const b = e.target.closest('button[data-mode]');
@@ -108,7 +131,11 @@ if (lobbyModesSegEl) {
     SFX.slice();
   });
 }
+
+// --- Constants & State ---
 const lobbyTeamSizeSegEl = $id('lobbyTeamSizeSeg');
+
+// --- Module Execution ---
 if (lobbyTeamSizeSegEl) {
   lobbyTeamSizeSegEl.addEventListener('click', e => {
     const b = e.target.closest('button[data-rtsize]');
@@ -124,6 +151,7 @@ if (lobbyTeamSizeSegEl) {
   });
 }
 
+// --- Internal Helpers ---
 function renderLobbyTeamSize() {
   if (!lobbyTeamSizeSegEl) return;
   const opts = ROOM_TEAM_SIZES[netRoomMode];
@@ -152,7 +180,7 @@ function setRoomModeUI(rule, sizeOverride) {
   }
   renderLobbyTeamSize();
   if ($id('roomRuleNow')) $id('roomRuleNow').textContent = roomRuleLabel(netRoomMode, netTeamSize);
-  if (netRoomMode !== 'normal' && $id('roomMore')) $id('roomMore').open = true;   // 选的是别的规则：把折叠打开，让人看得见
+  if (netRoomMode !== 'normal' && $id('roomMore')) $id('roomMore').open = true;
   renderLobbyMaps();
   renderLobbyMutator();
 }
@@ -161,13 +189,18 @@ function renderLobbyMutator() {
   el.hidden = NET.isRanked || !['normal', 'pp_cc', 'pp_pp', 'melee', 'ctf', 'quad', 'maps'].includes(netRoomMode);
   for (const b of el.querySelectorAll('button')) { b.disabled = NET.role === 'client' && NET.open; b.classList.toggle('sel', b.dataset.mut === netTeamMutator()); b.setAttribute('aria-pressed', String(b.dataset.mut === netTeamMutator())); }
 }
+
+// --- Module Execution ---
 if ($id('lobbyMutator')) $id('lobbyMutator').addEventListener('click', e => {
   const b = e.target.closest('button[data-mut]'); if (!b || (NET.role === 'client' && NET.open)) return;
   teamMutator = b.dataset.mut === 'mayhem' ? 'mayhem' : 'normal';
   renderLobbyMutator(); if (NET.open && NET.role === 'host') send({ sys: 'room_rule', rule: netRoomMode, mut: netTeamMutator(), size: netTeamSize });
 });
-// 山河异境的联机投票：两边各一票（默认是自己在单人页上投的那张），改票时发给对面；房主开局时把两票一起发出去
+
+// --- Constants & State ---
 const NET_MAPV = { host: null, client: null };
+
+// --- Internal Helpers ---
 const netMapVotes = () => !NET.isRanked && (netRoomMode === 'normal' || netRoomMode === 'maps') ? [NET_MAPV.host, NET_MAPV.client] : undefined;
 function netMapVoteSend() {
   NET_MAPV[NET.role === 'client' ? 'client' : 'host'] = mapVote;
@@ -189,12 +222,14 @@ function renderLobbyMaps() {
   if (random) random.setAttribute('aria-pressed', String(!mapVote));
 }
 
+// --- Module Execution ---
 if ($id('lobbyCancelBtn')) $id('lobbyCancelBtn').addEventListener('click', () => {
   netLeave();
   updateNetLobby(false);
   netStatus('已退出武林擂台');
 });
 
+// --- Internal Helpers ---
 function copyRoomInvite() {
   const code = (NET.code || ($id('roomCode') && $id('roomCode').textContent) || '').trim();
   if (!code) return;
@@ -235,11 +270,15 @@ function copyRoomInvite() {
   }
 }
 
+// --- Module Execution ---
 if ($id('copyCodeBtn')) $id('copyCodeBtn').addEventListener('click', copyRoomInvite);
 if ($id('roomCode')) $id('roomCode').addEventListener('click', copyRoomInvite);
 $id('hostBtn').addEventListener('click', () => { initAudio(); roomWrapShow(); netConnect(true); });
-// ---------- 对战大厅：排位赛与好友约战（已移除快速匹配与自动电脑补位） ----------
+
+// --- Constants & State ---
 let mmKind = null;
+
+// --- Internal Helpers ---
 function mmUI(kind) {
   mmKind = kind || null;
   const box = $id('mmSearch');
@@ -268,8 +307,12 @@ function mmTick() {
   }
   $id('mmSearchSub').textContent = sub;
 }
+
+// --- Module Execution ---
 setInterval(mmTick, 1000);
 setInterval(() => { if ($id('netp').classList.contains('on') && !mmKind) renderLobby(); }, 30000);
+
+// --- Internal Helpers ---
 function mmGo(kind) {
   if (kind !== 'ranked') { toast('已移除快速匹配，请使用排位赛或好友约战'); return; }
   initAudio();
@@ -279,6 +322,8 @@ function mmGo(kind) {
   mmStart('ranked');
   netStatus(`排位赛：${rkLabel()}`);
 }
+
+// --- Module Execution ---
 if ($id('mmRankBtn')) $id('mmRankBtn').addEventListener('click', () => mmGo('ranked'));
 $id('mmCancelBtn').addEventListener('click', () => { statQueueResult(false); netReset(); netStatus('已取消'); });
 $id('mmRankInfoBtn').addEventListener('click', () => {
@@ -293,15 +338,11 @@ $id('rkInfoClose').addEventListener('click', () => {
   else $id('rkInfo').classList.add('hidden');
 });
 setTimeout(() => { try { rkCheckPending(); } catch (e) {} }, 2500);
-// 在线情况：多少局在打、多少人在匹配、首页全服在线人数
-// 人数有两个来源，谁大用谁：
-//   1. 云端到场表：每个标签页 30 秒报一次，90 秒内报过的算在线。算所有开着网页的人，
-//      但只有自己那一报成功时才拿得到新数字，所以它慢。
-//   2. 江湖驿站的大厅名单：浏览器之间直连，谁进来谁出去立刻广播，秒级。只算连得上大厅的人。
-// 以前两个来源都没数时用 Math.max(1, …) 兜底，于是人再多、只要自己那一报没拿到就显示“1 人”。
-// 现在没数就显示“—”；大厅接得上时靠它秒级同步、云端 30 秒一报就够；大厅接不上才加密到 10 秒，
-// 补上“别人进来了”这件事（大厅被防火墙挡掉、或者 WebRTC 连不上别人时就是这条路）。
+
+// --- Constants & State ---
 const PRES = { sid: '', srv: null, at: 0, busy: false, fail: 0, last: 0, timer: 0, again: false, burst: 0 };
+
+// --- Internal Helpers ---
 function presSid() {
   if (PRES.sid) return PRES.sid;
   try { PRES.sid = sessionStorage.getItem('renying-presence-sid') || ''; } catch (e) {}
@@ -311,19 +352,14 @@ function presSid() {
   }
   return PRES.sid;
 }
-// 换过网络（手机切流量、VPN 开关、IPv6 地址轮换）之后云端会认为这个 sid 是别人顶替的，
-// 一直回“sid 不对”。这时换个 sid 重新登记，不然这个标签页再也不会出现在在线人数里。
 function presRotateSid() {
   PRES.sid = '';
   try { sessionStorage.removeItem('renying-presence-sid'); } catch (e) {}
   return presSid();
 }
 const presUrl = () => (window.CloudSave && CloudSave.getEndpoint ? CloudSave.getEndpoint() : '') + '/api/presence';
-// 对局中：正在打任何一局（联机、开放世界、人机、爬塔……都算），回到主菜单或打完停在结算页就不算；排队匹配算 queue
 const presState = () => (M.mode !== 'demo' && M.phase !== 'end') ? 'match' : (mmKind ? 'queue' : 'menu');
 const presLive = () => typeof SOC !== 'undefined' && SOC.state === 'on';
-// 大厅直连能秒级推名单，这时候云端 30 秒一报就够；网页挂后台没人看，60 秒保个到场就行；
-// 连续几次报不上去（云端挂了、额度用完了）也别硬刷，退到 60 秒。
 function presGap() {
   const srvMs = PRES.srv && Number.isFinite(+PRES.srv.every) ? Math.max(15000, Math.min(120000, +PRES.srv.every * 1000)) : 45000;
   if (typeof document !== 'undefined' && document.hidden) return Math.max(60000, srvMs);
@@ -335,12 +371,10 @@ function presSchedule(ms) { clearTimeout(PRES.timer); PRES.timer = setTimeout(()
 async function presBeat(again) {
   if (PRES.busy) { PRES.again = true; return; }
   PRES.busy = true; PRES.last = Date.now();
-  // 以前没有超时：一条请求卡住，busy 就一直开着，后面的心跳全被吞掉，人数停在旧值上
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const cut = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, 8000) : 0;
   let rotate = false;
   try {
-    // text/plain 不用先发 OPTIONS 预检，关网页时的 sendBeacon 也是这个格式
     const r = await fetch(presUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sid: presSid(), st: presState() }), signal: ctl ? ctl.signal : undefined });
     const d = await r.json().catch(() => null);
     if (r.ok && d && typeof d.online === 'number') {
@@ -355,7 +389,6 @@ async function presBeat(again) {
   refreshOnline();
   if (PRES.again) { PRES.again = false; presSchedule(500); } else presSchedule(presGap());
 }
-// 有“可能变了”的事就立刻报一次（切回窗口、对局状态变了、别人进出大厅），最多每 5 秒一次
 function presKick() {
   if (PRES.busy) { PRES.again = true; return; }
   const wait = 5000 - (Date.now() - PRES.last);
@@ -365,11 +398,14 @@ function presKick() {
 function presBye() {
   try { if (navigator.sendBeacon) navigator.sendBeacon(presUrl(), new Blob([JSON.stringify({ sid: presSid(), bye: true })], { type: 'text/plain' })); } catch (e) {}
 }
+
+// --- Module Execution ---
 window.addEventListener('pagehide', presBye);
-// ---------- 匿名游玩统计（服务器 POST /api/stats，管理网页「游玩统计」看） ----------
-// 只报几件事：打开网页、新手教学开始 / 走完 / 跳过、开了哪个模式的一局。不带名字、账号、邮箱；
-// 编号是这台浏览器自己随机生成的（renying-anon-id），服务器再加盐哈希一次才存。设置里「匿名统计」可以关；离线版不报。
+
+// --- Constants & State ---
 const STATQ = { q: [], timer: 0, skip: false, match: null, queueStarted: 0, reviewVote: '' };
+
+// --- Internal Helpers ---
 function statId() {
   let id = '';
   try { id = localStorage.getItem('renying-anon-id') || ''; } catch (e) {}
@@ -385,7 +421,7 @@ function statEv(k) {
   if (!statOn()) return;
   STATQ.q.push(k);
   if (STATQ.q.length >= 20) statFlush();
-  else if (!STATQ.timer) STATQ.timer = setTimeout(statFlush, 15000);   // 攒 15 秒一起报，少发请求
+  else if (!STATQ.timer) STATQ.timer = setTimeout(statFlush, 15000);
 }
 function statFlush(beacon) {
   clearTimeout(STATQ.timer); STATQ.timer = 0;
@@ -403,7 +439,6 @@ function statMode() {
   return k;
 }
 function statBucket(seconds) { return seconds < 30 ? '0' : seconds < 60 ? '1' : seconds < 120 ? '2' : seconds < 240 ? '3' : '4'; }
-// 一局开始（第一回合、比分 0:0）：记是哪个模式。重算回滚、首页演示、新手教学不算
 function statMatch() {
   if (typeof RESIM !== 'undefined' && RESIM) return;
   if (STATQ.skip || M.mode === 'demo' || TUT || M.round !== 1 || M.wins[0] || M.wins[1]) return;
@@ -442,8 +477,11 @@ function statMatchQuit() {
   const seconds = Math.max(0, (Date.now() - run.at) / 1000);
   statEv(`quit:${run.mode}`); statEv(`dur:${run.mode}:${statBucket(seconds)}`);
 }
-// 匿名对局训练上传：只发战斗状态与按键样本，不发回放、姓名、账号、皮肤或精确时间。
+
+// --- Constants & State ---
 const AIQ_KEY = 'renying-ai-match-queue', AIQ_MAX = 30;
+
+// --- Internal Helpers ---
 const aiTrainOn = () => !OFFLINE_BUILD && SETTINGS.aiTraining !== false && !!(window.CloudSave && CloudSave.getEndpoint && CloudSave.getEndpoint());
 const aiTrainUrl = () => (window.CloudSave && CloudSave.getEndpoint ? CloudSave.getEndpoint() : '') + '/api/ai-training';
 function aiTrainQueue() { try { const q = JSON.parse(localStorage.getItem(AIQ_KEY) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
@@ -466,7 +504,11 @@ function aiTrainMatch(m, modeOverride) {
   try { localStorage.setItem(AIQ_KEY, JSON.stringify(q.slice(-AIQ_MAX))); } catch (e) { return; }
   aiTrainFlush();
 }
+
+// --- Constants & State ---
 let aiTrainBusy = false;
+
+// --- Internal Helpers ---
 async function aiTrainFlush() {
   if (aiTrainBusy || !aiTrainOn() || !navigator.onLine) return;
   aiTrainBusy = true;
@@ -482,24 +524,26 @@ async function aiTrainFlush() {
     }
   } catch (e) {} finally { aiTrainBusy = false; }
 }
+
+// --- Module Execution ---
 window.addEventListener('online', aiTrainFlush);
 setTimeout(aiTrainFlush, 5000);
 setInterval(aiTrainFlush, 60000);
 window.addEventListener('pagehide', () => statFlush(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) statFlush(true); });
-setTimeout(() => { statEv('open'); statFlush(); }, 3000);   // 打开网页：等云端地址准备好再报
-// 首页和联机页的人数：总在线 / 对局中 / 匹配中 都以云端的统计为准。
-// 云端连不上（断网、两次没报成功、两分钟没有新数）就写「未知」，不拿本机或大厅的零碎数字凑一个假数。
+setTimeout(() => { statEv('open'); statFlush(); }, 3000);
+
+// --- Internal Helpers ---
 function onlineNow() {
   const fresh = PRES.srv && Date.now() - PRES.at < 120e3 && PRES.fail < 2 && !(typeof navigator !== 'undefined' && navigator.onLine === false);
   if (!fresh) return null;
-  const hall = (typeof SOC !== 'undefined' && SOC.online) ? SOC.online.length : 0;   // 大厅那边只可能少算：比云端多就说明云端那一报还没到
+  const hall = (typeof SOC !== 'undefined' && SOC.online) ? SOC.online.length : 0;
   const s = PRES.srv;
   return { total: Math.max(s.online || 0, hall), playing: s.playing || 0, waiting: s.waiting || 0 };
 }
 function refreshOnline() {
   const o = onlineNow(), set = (id, t) => { const el = $id(id); if (el && el.textContent !== t) el.textContent = t; };
-  const pill = $id('homeOnlinePill'); if (pill) pill.classList.toggle('online-unknown', !o);   // 不知道人数时绿点变灰
+  const pill = $id('homeOnlinePill'); if (pill) pill.classList.toggle('online-unknown', !o);
   if (!o) {
     set('netOnlineOverview', '在线人数未知 · 连不上服务器');
     set('homeOnlineCount', '全服在线人数未知');
@@ -508,23 +552,28 @@ function refreshOnline() {
   const parts = [`对局中 ${o.playing} 人`]; if (o.waiting) parts.push(`匹配中 ${o.waiting} 人`);
   set('netOnlineOverview', `${o.total} 人在线 · ` + parts.join(' · '));
   set('homeOnlineCount', `全服 ${o.total} 人在线`);
-  // 首页「匹配对战」：有别人正在排队就告诉一声，现在点进去就能配上，人少的时候大家能凑到一起
   const others = o.waiting - (mmKind ? 1 : 0);
   const card = $id('mMatch'), ms = card && card.querySelector('.ms');
   if (card) card.classList.toggle('mm-hot', others > 0);
   if (ms) set2(ms, others > 0 ? '有人正在排位等对手 · 现在点就能开打' : '3v3 车轮战 · 排位与好友约战');
 }
 function set2(el, t) { if (el.textContent !== t && el.textContent !== (window.t ? window.t(t) : t)) el.textContent = t; }
+
+// --- Module Execution ---
 setInterval(refreshOnline, 1000);
 setTimeout(refreshOnline, 300);
 setTimeout(() => presBeat(), 1200);
-// 进了对局、进了匹配、回到菜单：状态变了就立刻报一次，别等下一个 30 秒
+
+// --- Constants & State ---
 let presSt = '';
+
+// --- Module Execution ---
 setInterval(() => { const st = presState(); if (st !== presSt) { presSt = st; presKick(); } }, 2000);
-// 切回窗口、从后台回来：立刻要一次最新数字（这也是“两个人各开一个窗口”时最常用的场景）
 ['focus', 'pageshow', 'online'].forEach(ev => window.addEventListener(ev, () => { presKick(); refreshOnline(); }));
-window.addEventListener('offline', refreshOnline);   // 断网：马上改成「未知」
+window.addEventListener('offline', refreshOnline);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) presKick(); else presSchedule(presGap()); refreshOnline(); });
+
+// --- Internal Helpers ---
 function joinByCode() {
   initAudio();
   const code = $id('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -539,9 +588,13 @@ function spectateByCode() {
   if (code.length !== 4) return netStatus('房间码是 4 位');
   if (typeof netSpectateP2P === 'function') netSpectateP2P(code);
 }
+
+// --- Module Execution ---
 $id('joinBtn').addEventListener('click', joinByCode);
 if ($id('specJoinBtn')) $id('specJoinBtn').addEventListener('click', spectateByCode);
 $id('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinByCode(); });
+
+// --- Internal Helpers ---
 function checkUrlRoom() {
   try {
     const p = new URLSearchParams(location.search);
@@ -563,7 +616,8 @@ function checkUrlRoom() {
     }
   } catch (e) {}
 }
-setTimeout(checkUrlRoom, 300);
 
+// --- Module Execution ---
+setTimeout(checkUrlRoom, 300);
 
 if ($id('lobbyMapRandom')) $id('lobbyMapRandom').addEventListener('click', () => { setMapVote(null); netMapVoteSend(); renderLobbyMaps(); });

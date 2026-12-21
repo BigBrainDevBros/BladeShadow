@@ -1,4 +1,5 @@
-/* Accessibility Suite & Responsive Mobile/Tablet Layout (#58) */
+/* src/styles/86-accessibility-and-audio-captions.css — 86 Accessibility And Audio Captions stylesheet. */
+
 html[data-ui-scale="large"] body { font-size: 16.5px; }
 html[data-ui-scale="large"] .panel,
 html[data-ui-scale="large"] .setrow,
@@ -36,7 +37,6 @@ html[data-reduced-flash="1"] *::after {
   .rp-code-box { flex-wrap: wrap; }
 }
 
-/* Spatial Audio Captions (#59) */
 .sfx-caption {
   position: fixed;
   left: 50%;
@@ -64,4 +64,3 @@ html[data-reduced-flash="1"] *::after {
 .sfx-cap-pill.k-ult,
 .sfx-cap-pill.k-ko { border-color: #f87171; color: #fecaca; }
 .sfx-cap-pill.k-stance { border-color: #a78bfa; color: #ede9fe; }
-

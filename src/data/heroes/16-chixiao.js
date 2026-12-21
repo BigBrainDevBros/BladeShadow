@@ -1,4 +1,5 @@
-// 炽霄：这一位侠客的全部数据（字段说明在 src/data/00-heroes.js）。
+/** @module src/data/heroes/16-chixiao.js — 16 Chixiao module. */
+
 defHero({
   id: 'chixiao', skin: 'ch', en: 'Chi Xiao',
   bal: { normal: 0.92, skill: 0.94, ult: 0.95, cd: 1.0, hp: 0.96 },

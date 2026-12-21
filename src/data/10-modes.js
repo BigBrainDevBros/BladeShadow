@@ -1,15 +1,5 @@
-// ======================= 模式表 =======================
-// 点将台和对局按这里的设定走，加一个模式先在这里加一行。点将台的顺序在 src/data/11-bp-orders.js。
-//
-// MODES：本机打开点将台时的模式（bpStart 的第一个参数）
-//   bp      用 BP_ORDERS 里哪个顺序；squadBp 按同袍人数换顺序（{ 人数: 顺序 }，没写的人数用 bp）
-//   team    每边选好几个人（picks 是 [[…], […]]），不写就是每边一个人
-//   local   本机自己推进每一步（不等联机对面）
-//   sides   两边固定的名字；us 你这一边的名字（不写是「你」）；foe 对面的名字（不写就用联机对手的名字或「对手」）
-// ROOM_MODES：联机房间的规则（netRoomMode），点将台的写法同上，另外：
-//   slots   [房主控制的侠客, 加入的人控制的侠客]，编号 0 A、1 B、2 C、3 D；其余侠客由电脑控制
-//   four    场上四个人（2v2）；raid 同袍肉鸽（三人打魔首 B）；rule 'chaos' 天机乱斗 / 'mayhem' 神决的随机词条 / 'maps' 山河异境的地图
-// 找 bug 提示：某个模式开局不对，先查这里的设定，再查 src/game/02-combat/08-fighter-03-lifecycle.js 的 startMatch 怎么读它。
+/** @module src/data/10-modes.js — 10 Modes module. */
+
 const MODES = {
   cpu: { bp: 'duel', local: true, foe: '电脑' },
   cpuWatch: { bp: 'duel', local: true, sides: ['苍龙 (AI)', '赤凤 (AI)'] },
@@ -34,7 +24,7 @@ const MODES = {
   raid: { bp: 'squad3', squadBp: { 2: 'squad2' }, team: true, local: true, sides: ['同袍义军', '融魂魔首'] },
   '2v2': { bp: 'duo', team: true, local: true, us: '我方战队', foe: '敌方战队' },
 };
-const MODE_DEFAULT = { bp: 'duel' };   // 不在表里的模式
+const MODE_DEFAULT = { bp: 'duel' };
 
 const ROOM_MODES = {
   normal: { bp: 'trioSnake', team: true, slots: [[0], [1]] },

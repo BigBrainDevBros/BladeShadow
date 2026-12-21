@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/yuehua.js — Yuehua module. */
+
 Object.assign(ULTS, {
-  // ---- 月华 · 大招 E：月华如水（moonflow） ----
   moonflow: { name: '月华如水', desc: '双手结月印，盘坐入定。月华凝露，回复 135 点生命；月芒震退贴身之敌（75 伤害）。绽放触发【太阴化生】：重置月镜架招与月轮回旋冷却，并获得 4 秒月魄霸体护盾（格挡硬直减伤）。',
     begin(f) {
       f.sp = 'wave'; f.spPose = 'yh_lotus'; f.invul = 0.5; f.hp = Math.min(f.maxHp, f.hp + Math.round(100 * HERO_HP_SCALE)); f.hitDone = false;

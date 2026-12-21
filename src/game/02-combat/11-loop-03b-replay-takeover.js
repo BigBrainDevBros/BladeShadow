@@ -1,6 +1,9 @@
-// ======================= 复盘接管残局演练（v1.3.0 / v1.4.0 独立模块） =======================
+/** @module src/game/02-combat/11-loop-03b-replay-takeover.js — 11 Loop 03b Replay Takeover module. */
+
+// --- Constants & State ---
 const REPLAY_TAKEOVER = { active: false, savedState: null, savedMeta: null, side: 0, timer: 0, maxDur: 8.0, totalFrame: 0, segIdx: 0, p: 0, f: 0, nf: 0, kind: 'loc', ev: [] };
 
+// --- Internal Helpers ---
 class TakeoverOppCtrl extends Ctrl {
   constructor(oppIdx, kind, ev, startP, startF, startNf) {
     super();
@@ -120,6 +123,7 @@ function replayTakeoverExit() {
   return true;
 }
 
+// --- Module Execution ---
 if ($id('rpTakeover')) {
   $id('rpTakeover').addEventListener('click', () => replayStartTakeover());
 }

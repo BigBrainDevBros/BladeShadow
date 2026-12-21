@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-// 凌雀 AI 测试：连段路线（飞梭挂印记 → 换影引爆 → 追击 / 大招续印记）按难度分得开。
-//   node tools/tests/ai-lingque-test.mjs            情景检查 + 每个难度对打统计
-//   node tools/tests/ai-lingque-test.mjs --n 4      每个难度每个对手打 4 场（默认 4：气血放大后低难度胜率接近 0，2 场样本太小会排不出先后）
-//
-// 文件结构：1. 情景检查（摆局面，看凌雀大脑这一帧想按什么）  2. 每个难度对打统计（引爆次数、胜率）
-// 找 bug 提示：情景检查失败看 src/ai/ 里凌雀那一段；统计不达标先用更大的 --n 确认不是运气。
+/** @module tools/tests/ai-lingque-test.mjs — Ai Lingque Test module. */
+
 import { makeEnv, HEROES } from '../ai/ai-arena.mjs';
 
+// --- Internal Helpers ---
 const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
+
+// --- Constants & State ---
 const N = +arg('n', 4), LQ = HEROES.indexOf('lingque'), OPP = HEROES.indexOf('qingfeng');
 const env = await makeEnv();
 let fails = 0;
+
+// --- Internal Helpers ---
 const check = (ok, name, info = '') => { console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}${info ? ' — ' + info : ''}`); if (!ok) fails++; };
 
-// ---------- 情景：摆好局面，让凌雀的大脑想一帧，看它按了什么 ----------
 function scene(level, setup, directRoute = false) {
   env.seed(7);
   env.startMatch('cpu', 'normal', [LQ, OPP], true);
@@ -24,7 +24,7 @@ function scene(level, setup, directRoute = false) {
   A.state = 'idle'; A.t = 1; A.skillCD = 0; A.skill2CD = 0; A.meter = 0; A.breakCD = 0; A.invul = 0;
   B.state = 'idle'; B.t = 1; B.needleMark = 0; B.breakCD = 0; B.invul = 0;
   setup(A, B, br);
-  br.ev = B.state + ':'; br.evT = -10; br.next = 0; br.lqNext = 0;   // 已经看清对手在干什么
+  br.ev = B.state + ':'; br.evT = -10; br.next = 0; br.lqNext = 0;
   const pressed = [];
   const orig = br.press.bind(br); br.press = (a, why) => { pressed.push(a); orig(a, why); };
   if (directRoute) {
@@ -33,8 +33,9 @@ function scene(level, setup, directRoute = false) {
   } else br.think(A, B);
   return pressed;
 }
+
+// --- Module Execution ---
 console.log('情景检查');
-// 对手带印记、正在挨打（闪不了）：寻常以上都会换影引爆，入门不刻意打
 for (const lv of ['normal', 'hard', 'impossible', 'god']) {
   let hit = 0;
   for (let k = 0; k < 20; k++) if (scene(lv, (A, B) => { B.state = 'hitstun'; B.stun = 0.6; B.needleMark = 3; }).includes('skill2')) hit++;
@@ -45,17 +46,15 @@ for (const lv of ['normal', 'hard', 'impossible', 'god']) {
   for (let k = 0; k < 20; k++) if (scene('easy', (A, B) => { B.state = 'hitstun'; B.stun = 0.6; B.needleMark = 3; }).includes('skill2')) hit++;
   check(hit <= 12, 'easy：不会专门找引爆时机（交给通用打法）', `${hit}/20`);
 }
-// 对手站着、腾空闪还在、印记还长：劲敌以上先不放（等对手交闪），寻常照放
 {
   const waitHard = scene('god', (A, B) => { B.needleMark = 3.2; B.breakCD = 0; }).includes('skill2');
   check(!waitHard, 'god：对手留着腾空闪时不急着放换影');
   let n = 0;
   for (let k = 0; k < 20; k++) if (scene('normal', (A, B) => { B.needleMark = 3.2; B.breakCD = 0; }).includes('skill2')) n++;
   check(n >= 8, 'normal：有印记就放（不会等闪）', `${n}/20`);
-  const hurry = scene('god', (A, B) => { B.needleMark = 0.9; B.breakCD = 0; }).includes('skill2');   // 换影要先漂移回拉再扑回来，约 0.6 秒才到
+  const hurry = scene('god', (A, B) => { B.needleMark = 0.9; B.breakCD = 0; }).includes('skill2');
   check(hurry, 'god：印记快没了就不等，直接引爆');
 }
-// 刚引爆、对手被挑飞、换影已清零：有满气的绝顶 / 天道放大招续印记，劲敌直接换影追击，寻常不追
 {
   const setup = (A, B) => {
     B.state = 'launched'; B.y = -120; B.vy = -300;
@@ -68,7 +67,6 @@ for (const lv of ['normal', 'hard', 'impossible', 'god']) {
   const nm = []; for (let k = 0; k < 10; k++) nm.push(scene('normal', setup, true));
   check(nm.filter(p => p.includes('skill2') || p.includes('special')).length === 0, 'normal：引爆后不会接追击');
 }
-// 没印记、对手站着不挡：去扔飞梭挂印记；对手在格挡就不扔
 {
   let q = 0; for (let k = 0; k < 20; k++) if (scene('god', () => {}).includes('skill')) q++;
   check(q >= 15, 'god：没印记时扔飞梭挂印记', `${q}/20`);
@@ -76,10 +74,13 @@ for (const lv of ['normal', 'hard', 'impossible', 'god']) {
   check(qb === 0, 'god：对手在格挡时不扔飞梭', `${qb}/20`);
 }
 
-// ---------- 对打统计：每个难度的凌雀打劲敌难度的所有角色（对手固定，只比凌雀自己），数引爆次数和胜率 ----------
 console.log('\n对打统计（凌雀对劲敌难度的每个角色各 ' + N + ' 场）');
+
+// --- Constants & State ---
 const stats = {};
 let seed = 900;
+
+// --- Module Execution ---
 for (const lv of ['easy', 'normal', 'hard', 'impossible', 'god']) {
   let det = 0, chain = 0, ultX = 0, wins = 0, games = 0;
   for (let o = 0; o < HEROES.length; o++) {
@@ -98,7 +99,6 @@ for (const lv of ['easy', 'normal', 'hard', 'impossible', 'god']) {
           const [, button, reason] = br.debug.at(-1) || [];
           if (button === 'special' && reason === 'lingque') ultX++;
         }
-        // 换影冷却在放换影的途中被清零 = 这一下引爆了印记
         if (me.state === 'skill' && me.skill === 'shadowdash' && prevCD > 0 && me.skill2CD === 0) { det++; if (env.clock - lastDet < 4) chain++; lastDet = env.clock; }
         prevCD = me.skill2CD;
       }

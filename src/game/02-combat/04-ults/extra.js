@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/extra.js — Extra module. */
+
 Object.assign(ULTS, {
-  // ---- 辅助招式（不直接占一个按键）：百鸟朝凤（phoenix） ----
   phoenix: { name: '百鸟朝凤', desc: '原地凝枪，向前连刺八道枪影，一枪远过一枪，末枪一挑把人送上半空（终结75伤害）。此招可挡。',
     begin(f) { f.sp = 'thrusts'; f.spN = 0; f.spPose = 'ls_stance'; f.invul = 0.2; },
     update(f, foe) {
@@ -14,6 +15,5 @@ Object.assign(ULTS, {
       }
       if (f.t >= 0.95) endSpecial(f);
     } },
-  // ---- 辅助招式（不直接占一个按键）：八仙过海（eightimm） ----
   eightimm: { name: '八仙过海', flurry: true, n: 8, iv: 0.085, slash: 12, fin: 76, desc: '醉眼一睁，滚身扑入；一扑得手，八仙醉拳轮番上身。打完醉意直接灌满。' },
 });

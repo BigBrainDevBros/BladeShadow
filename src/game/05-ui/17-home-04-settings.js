@@ -1,7 +1,6 @@
-// ======================= 设置与键位 =======================
-// 本文件：设置页（SETTING_ROWS 定义每一行）和改键（KEY_ACTIONS、handleKeyRebind）。
-// 找 bug 提示：设置项读写都走 SETTINGS / saveSettings（01-core.js）；改键存在 custom1PKeys（06-input-net.js）。
-// ======================= 设置 =======================
+/** @module src/game/05-ui/17-home-04-settings.js — 17 Home 04 Settings module. */
+
+// --- Constants & State ---
 let settingsBack = 'menu';
 const SETTING_ROWS = [
   { group: '操控与游戏', k: 'lang', name: '语言 / Language', opts: [['zh', '简体中文'], ['en', 'English']] },
@@ -76,6 +75,8 @@ const KEY_ACTIONS = [
 ];
 let rebindingKey = null;
 let keyCatFilter = 'all';
+
+// --- Internal Helpers ---
 function keyActionLabel(act) {
   const row = KEY_ACTIONS.find(([k]) => k === act);
   return row ? row[1] : act;
@@ -90,7 +91,7 @@ function handleKeyRebind(e) {
   }
   const act = rebindingKey;
   const taken = Object.keys(custom1PKeys).find(a => a !== act && custom1PKeys[a] === e.code);
-  if (taken) custom1PKeys[taken] = custom1PKeys[act];   // 这个键已经给了别的动作：两个对调，别让那个动作没键可按
+  if (taken) custom1PKeys[taken] = custom1PKeys[act];
   custom1PKeys[act] = e.code;
   try { localStorage.setItem('renying-1p-keys', JSON.stringify(custom1PKeys)); } catch (err) {}
   applyCustomKeys();
@@ -143,6 +144,8 @@ function buildSettings() {
   `;
   $id('setList').innerHTML = baseHtml + `<section class="setting-group keypanel-group"><h3>${cvT('键位')}</h3>${keyHtml}</section>`;
 }
+
+// --- Module Execution ---
 $id('settingPresets').addEventListener('click', e => {
   const b = e.target.closest('[data-settings-preset]'), preset = b && DISPLAY_PRESETS[b.dataset.settingsPreset];
   if (!preset) return;
@@ -188,7 +191,7 @@ $id('setList').addEventListener('click', e => {
   buildSettings();
   if (k === 'lang' && typeof xiwuPresetRender === 'function') xiwuPresetRender();
   if (k === 'kbOnly') kbOnlySet(SETTINGS.kbOnly);
-  if (k === 'quality') { SETTINGS.qualityChosen = true; saveSettings(); resize(); }   // 手动选过画质：以后不再自动降
+  if (k === 'quality') { SETTINGS.qualityChosen = true; saveSettings(); resize(); }
   if (k === 'autoSkin') applySkins();
 });
 $id('setList').addEventListener('input', e => {
@@ -196,11 +199,15 @@ $id('setList').addEventListener('input', e => {
   SETTINGS[k] = +e.target.value; $id('sv_' + k).textContent = Math.round(SETTINGS[k] * 100) + '%'; saveSettings();
   if (k === 'music' || k === 'sfx') applyVolumes();
 });
+
+// --- Internal Helpers ---
 function cancelKeyRebind() {   // 点了改键又直接离开设置：别让监听留着吞掉对局里按下的第一个键
   if (!rebindingKey) return;
   rebindingKey = null;
   window.removeEventListener('keydown', handleKeyRebind, true);
 }
+
+// --- Module Execution ---
 $id('setHelp').addEventListener('click', () => {
   cancelKeyRebind();
   if (settingsBack === 'pause' && M.mode !== 'demo') showScreen('help');

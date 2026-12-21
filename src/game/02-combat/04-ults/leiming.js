@@ -1,6 +1,6 @@
+/** @module src/game/02-combat/04-ults/leiming.js — Leiming module. */
+
 Object.assign(ULTS, {
-  // ---- 雷鸣 · 大招 E：雷霆万钧（thunder） ----
-  // 升级：引动五道分支九天神雷贯通五层战场直劈敌阵（8v8 自动锁敌分劈，1v1 聚焦轰击），每道落雷附带跨层连锁闪电！
   thunder: { name: '雷霆万钧', desc: '一拳击破长空，引动五道九天分支神雷贯通战场各层直劈而下（每道 46 伤害，破防击飞并附带跨层连锁电弧传导至周围敌手）。引雷触发【雷帝灌顶】：重置雷闪与金刚雷铠冷却，自身回涌 30% 绝技气量！',
     begin(f) {
       f.sp = 'cast'; f.spN = 0; f.spPose = 'lm_kick'; f.invul = 0.25;

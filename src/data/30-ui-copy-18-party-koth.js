@@ -1,4 +1,6 @@
-// 英文界面词条 · 灵坛争锋、江湖百戏与同袍肉鸽：{ 中文原文: 英文译文 }
+/** @module src/data/30-ui-copy-18-party-koth.js — 30 UI Copy 18 Party Koth module. */
+
+// --- Module Execution ---
 Object.assign(UI_COPY_EN, {
   "灵坛争锋": "Altar Control",
   "占领灵坛，无限复活抢分": "Capture rotating altars with infinite respawns",

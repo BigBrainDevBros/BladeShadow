@@ -1,15 +1,11 @@
-// ======================= 天魔讨伐：全服一起打同一只天魔 =======================
-// 找 bug 提示：打完交伤害先存在本机（gbSavePending），连上服务器再补交（gbFlush），所以断网打完也不会丢。
-// 天魔的血量、谁打了多少、谁斩杀的都只在服务器上（cloudflare/worker.js 的 /api/gboss），这里不编人也不编进度：
-// 页面上的名单、正在出战的人数、最近战报全是服务器回来的真实记录，连不上就直说连不上。
-// 一次出战：先领票 → 抽十卷秘卷（三选一）→ 和天魔打 90 秒（天魔倒下会再站起来，越打越凶）→ 交上打出的伤害。
-// 伤害每秒存一份到本机（GB_PENDING_KEY）：打到一半刷新、断网、关掉网页，下次打开会把已经打出的伤害补交上去，
-// 同一张票服务器只认一次，所以重交不会多算。
+/** @module src/game/04-modes/22-tianmo.js — 22 Tianmo module. */
+
+// --- Constants & State ---
 const GB_PENDING_KEY = 'renying-gboss-pending', GB_KILLS_KEY = 'renying-gboss-kills';
 const GB_FIGHT = 90, GB_HP_MUL = 4, GB_DRAFT = 10;
 const GB = { st: null, at: 0, err: '', loading: false, ticket: null, dmg: 0, lastHp: 0, phase: 1, saveT: 0, picks: [], result: null, sending: false, retry: null };
 
-// 全服击败过几代天魔（解锁几卷天书）：以服务器为准，本机留一份，离线时也能用上次的数
+// --- Internal Helpers ---
 function gbossKills() {
   if (GB.st) return GB.st.kills | 0;
   try { return Math.max(0, parseInt(localStorage.getItem(GB_KILLS_KEY) || '0', 10) || 0); } catch (e) { return 0; }
@@ -41,7 +37,6 @@ async function gbLoad() {
   GB.loading = false;
 }
 
-// ---------- 首页的小卡片 ----------
 function gbHome() {
   const el = $id('homeGboss'); if (!el) return;
   const st = GB.st;
@@ -53,7 +48,6 @@ function gbHome() {
   $id('homeGbossBar').style.width = pct + '%';
 }
 
-// ---------- 讨伐页 ----------
 function openGboss() { showScreen('gboss'); renderGboss(); gbLoad(); gbFlush(); }
 function renderGboss() {
   const body = $id('gbBody'); if (!body) return;
@@ -62,12 +56,12 @@ function renderGboss() {
   $id('gbMsg').textContent = pend && pend.uid === gbUid() ? (GB.sending ? '正在补交上次出战的伤害…' : '上次出战的伤害还没交上去，联网后会自动补交') : '';
   if (!st) { body.innerHTML = GB.err ? uiState('error', GB.err) : uiState('loading', '正在查看天魔的情况…'); $id('gbGo').disabled = true; return; }
   const b = st.boss, hero = CHARS[gbHeroIdx(b.hero)], pct = b.hp / b.maxHp * 100;
-  const off = now - GB.at;   // 服务器时间换成本机时间
+  const off = now - GB.at;
   const affix = gbAffix(st).map(id => `<span class="gb-affix" title="${esc(SC_BY[id].d)}"><b>${esc(SC_BY[id].n)}</b>${esc(SC_BY[id].d)}</span>`).join('');
   const top = st.top.length ? st.top.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${esc(r.name)}</td><td class="n">${r.dmg.toLocaleString()}</td><td class="n">出战 ${r.runs} 次</td></tr>`).join('')
     : `<tr><td colspan="4" class="gb-none">${uiState('empty', '这一代还没有人出战，第一刀等你来砍')}</td></tr>`;
   const feed = st.feed.length ? st.feed.map(r => `<li><b>${esc(r.name)}</b> <span>造成 ${r.dmg.toLocaleString()} 伤害</span>${r.killed ? ' · <em>斩杀</em>' : ''}<small>${gbAgo(r.at, st.now)}</small></li>`).join('') : `<li class="gb-none">${uiState('empty', '还没有战报')}</li>`;
-  const last = st.last ? esc(`上一代（${CHARS[gbHeroIdx(st.last.hero)].name}）${st.last.killed ? `被 ${st.last.killer} 斩杀` : '没被打死，遁走了'}`) : '';   // 整句一个文本节点，英文模板才对得上
+  const last = st.last ? esc(`上一代（${CHARS[gbHeroIdx(st.last.hero)].name}）${st.last.killed ? `被 ${st.last.killer} 斩杀` : '没被打死，遁走了'}`) : '';
   const me = !gbCloud() ? '登录云端账号才能出战（游客和本机存档只能观战）'
     : st.me && st.me.runs ? `你这一代造成 ${st.me.dmg.toLocaleString()} 伤害（出战 ${st.me.runs} 次）` : '你这一代还没出战';
   const rule = `大家各自出战（不是同场联机），伤害都扣在这一只天魔身上。一次出战先抽十卷秘卷（每卷三选一，金边【天时】为当前侠客精选；可用的侠客专属卷尽量每两卷出现一次），再打 ${GB_FIGHT} 秒，天魔倒下会再站起来。天魔被斩杀或遁走后，按伤害发墨锭，伤害前三和斩杀者另得一个武器箱，下次打开武库自动领取。`;
@@ -87,13 +81,12 @@ function renderGboss() {
   $id('gbGo').disabled = !gbCloud() || !!(pend && pend.uid === gbUid());
 }
 
-// ---------- 交伤害：本机先存一份，交上了才删 ----------
 function gbPending() { try { const p = JSON.parse(localStorage.getItem(GB_PENDING_KEY) || 'null'); return p && /^[0-9a-f]{20}$/.test(p.id) ? p : null; } catch (e) { return null; } }
 function gbSavePending(p) { try { if (p) localStorage.setItem(GB_PENDING_KEY, JSON.stringify(p)); else localStorage.removeItem(GB_PENDING_KEY); } catch (e) {} }
 async function gbFlush(n = 0) {
   const p = gbPending();
   if (!p || GB.sending || !gbCloud() || p.uid !== gbUid()) return null;
-  if (GB.ticket && GB.ticket.id === p.id && M.mode === 'boss' && M.phase !== 'end') return null;   // 还在打这一场
+  if (GB.ticket && GB.ticket.id === p.id && M.mode === 'boss' && M.phase !== 'end') return null;
   GB.sending = true; clearTimeout(GB.retry);
   let res = null;
   try {
@@ -101,7 +94,7 @@ async function gbFlush(n = 0) {
     gbSavePending(null);
     GB.result = res; gbAdopt(res);
   } catch (e) {
-    if (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 401) gbSavePending(null);   // 票不对、找不到：交不上了
+    if (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 401) gbSavePending(null);
     else if (n < 4) GB.retry = setTimeout(() => gbFlush(n + 1), [2e3, 5e3, 10e3, 20e3][n]);
     res = { err: e };
   }
@@ -111,7 +104,6 @@ async function gbFlush(n = 0) {
   return res;
 }
 
-// ---------- 出战 ----------
 async function gbossGo() {
   if (!gbCloud()) { $id('gbMsg').textContent = '登录云端账号才能出战'; return; }
   if (menuHeroId < 0) setMenuHero(menuHeroPick());
@@ -164,14 +156,13 @@ function gbPick(id) {
 function gbFight() {
   showScreen(null);
   paused = false;
-  startRound();   // 秘卷和天魔词缀的开局效果在这里生效
+  startRound();
   B.maxHp = Math.round(B.maxHp * GB_HP_MUL); B.hp = B.lagHp = B.maxHp;
   GB.lastHp = B.hp;
   M.timer = GB_FIGHT;
   recBegin('loc');
   say(`天魔讨伐 · 第 ${GB.ticket.gen} 代`, 1.4);
 }
-// 每帧（对战中）：记下天魔掉了多少血；天魔倒下就再站起来，越打越凶
 function gbossStep() {
   const d = GB.lastHp - Math.max(0, B.hp);
   if (d > 0) GB.dmg += d;
@@ -190,7 +181,6 @@ function gbKeep() {
   const p = gbPending();
   if (p && GB.ticket && p.id === GB.ticket.id) { p.dmg = Math.round(GB.dmg); gbSavePending(p); }
 }
-// 打完了（倒下、时间到、中途退出）：存好伤害，交上去
 function gbossFinish(why) {
   if (!GB.ticket) return;
   M.phase = 'end';
@@ -224,13 +214,13 @@ function gbEndText() {
   }
   $id('endRank').textContent = t;
 }
-// 中途退出（暂停菜单里的「返回菜单」）：已经打出的伤害照样交
 function gbossQuit() {
   if (M.mode === 'boss' && M.phase !== 'end') gbossFinish('quit');
 }
 
+// --- Module Execution ---
 $id('gbGo').addEventListener('click', () => { SFX.slice && SFX.slice(); gbossGo(); });
 $id('homeGboss').addEventListener('click', () => { SFX.slice && SFX.slice(); navTo('gboss'); });
 setTimeout(() => { gbLoad(); gbFlush(); }, 1500);
-window.addEventListener('pagehide', () => { if (M.mode === 'boss' && M.phase !== 'end') gbKeep(); });   // 关网页、刷新前把最后这一秒的伤害也存上
+window.addEventListener('pagehide', () => { if (M.mode === 'boss' && M.phase !== 'end') gbKeep(); });
 setInterval(() => { if (currentScreen === 'gboss' || currentScreen === 'menu') gbLoad(); }, 30000);

@@ -1,26 +1,23 @@
 #!/usr/bin/env node
-// 帧数表：每位侠客的普攻（前摇 / 判定 / 后摇）和 Q / 右键 / 大招（第一下打中在第几帧、整招多少帧能动），1 帧 = 1/60 秒。
-// 普攻直接读招式表（src/data/01-moves.js 的 MOVES 按侠客 stat 和 moveMods 算好的 CHAR_MOVES）；技能和大招在无画面沙盒里放一遍量出来。
-//   node tools/checks/frame-data.mjs           重新量，写 docs/ai/frame-data.json（基准）和 docs/ai/frame-data.md（给人看）
-//   node tools/checks/frame-data.mjs --check   重新量，和 docs/ai/frame-data.json 比，有一格不一样就列出来并退出码 1（改手感前后对比用）
-//
-// 文件结构：
-//   1. 在无画面沙盒里逐位侠客量帧数（普攻读表，技能 / 大招实际放一遍数帧）
-//   2. 拼出给人看的 Markdown 表
-//   3. --check：和基准逐格对比；否则写回基准
+/** @module tools/checks/frame-data.mjs — Frame Data module. */
+
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { makeEnv } from '../ai/ai-arena.mjs';
 
 import { fileURLToPath } from 'node:url';
+
+// --- Constants & State ---
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const JSON_OUT = ROOT + 'docs/ai/frame-data.json', MD_OUT = ROOT + 'docs/ai/frame-data.md';
 const check = process.argv.includes('--check');
 const MOVE_KEYS = ['l1', 'l2', 'l3', 'l4', 'l5', 'hv', 'cs1', 'cs2', 'a1', 'a2', 'dl'];
 
-// ---------- 1. 量帧数 ----------
-// 下面反引号里的整段是在沙盒里执行的游戏代码，能直接用游戏的全局变量（CHARS、A、B、step…）
 const env = await makeEnv();
+
+// --- Module Execution ---
 env.seed(1);
+
+// --- Constants & State ---
 const data = JSON.parse(env.run(`(() => {
   const fr = s => Math.round(s * 60 * 10) / 10;
   const out = [];
@@ -59,16 +56,20 @@ const data = JSON.parse(env.run(`(() => {
   return JSON.stringify(out);
 })()`));
 
-// ---------- 2. 拼 Markdown 表 ----------
 const md = ['# 帧数表', '', '由 `node tools/checks/frame-data.mjs` 生成，1 帧 = 1/60 秒。改招式或技能的时间后重新生成；`--check` 用来确认手感没变。', '',
     '## 普攻：前摇 / 判定 / 后摇（帧）', '', '| 侠客 | ' + MOVE_KEYS.join(' | ') + ' |', '|' + ' --- |'.repeat(MOVE_KEYS.length + 1)];
+
+// --- Module Execution ---
 for (const r of data) md.push(`| ${r.name} | ` + MOVE_KEYS.map(k => r.moves[k] ? r.moves[k].join(' / ') : '-').join(' | ') + ' |');
 md.push('', '## 技能和大招：第一下打中 / 整招结束（帧，-1 是这样放没打中站在身前的木桩）', '', '| 侠客 | Q | 右键 | 大招 |', '| --- | --- | --- | --- |');
+
+// --- Internal Helpers ---
 const cell = s => s ? `${s.id} ${s.hit} / ${s.total}` : '-';
+
+// --- Module Execution ---
 for (const r of data) md.push(`| ${r.name} | ${cell(r.skills.skill)} | ${cell(r.skills.skill2)} | ${cell(r.skills.ult)} |`);
 md.push('');
 
-// ---------- 3. 对比基准或写回 ----------
 if (check) {
   if (!existsSync(JSON_OUT)) { console.log('还没有 docs/ai/frame-data.json，先不带 --check 跑一遍'); process.exit(1); }
   const base = JSON.parse(readFileSync(JSON_OUT, 'utf8')), diff = [];
@@ -76,7 +77,6 @@ if (check) {
     if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) walk(a[k], b[k], p + '.' + k); }
     else if (JSON.stringify(a) !== JSON.stringify(b)) diff.push(`${p}：原来 ${JSON.stringify(a)}，现在 ${JSON.stringify(b)}`);
   };
-  // 按名字对齐：新加或删掉的侠客也要报出来（按下标比会漏掉多出来的那一位）
   const now = new Map(data.map(r => [r.name, r])), was = new Set(base.map(r => r.name));
   for (const r of base) if (now.has(r.name)) walk(r, now.get(r.name), r.name); else diff.push(`${r.name}：基准里有，现在没有了`);
   for (const r of data) if (!was.has(r.name)) diff.push(`${r.name}：新侠客，基准里还没有（不带 --check 重新生成）`);

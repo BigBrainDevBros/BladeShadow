@@ -1,13 +1,12 @@
-// ======================= 新手教学 =======================
-// 本文件有三块互不相关的内容（按出现顺序）：
-//   1. 新手教学（TUT_STEPS：每一步的提示和完成条件）和第一次进来时选语言
-//   2. 回滚联机（ROLL）：存档 capState / 读档 restState / 校验 hashState，收到对方迟到的输入就回到那一帧重算（rollResim）
-//   3. 手机和平板的触屏操作（TOUCH / TUI：虚拟摇杆和按钮）
-// 找 bug 提示：存档会自动带上每位侠客身上的所有字段（F_SKIP 里列的除外）、M、飞行道具、替身、对局随机数和几个全局计时；
-// 回滚不同步多半是新状态放在了别的全局变量里（不进存档），或者被误加进了 F_SKIP。
-// 在木人桩里一步一步教，每一步都检测你是不是真的做到了
+/** @module src/game/05-ui/20-tutorial.js — 20 Tutorial module. */
+
+// --- Constants & State ---
 let TUT = null;
+
+// --- Internal Helpers ---
 function stunA() { A.state = 'hitstun'; A.t = 0; A.stun = 3; A.vx = 0; A.flash = 0.1; A.comboHits = 3; }
+
+// --- Constants & State ---
 const TUT_STEPS = [
   { t: '移动身法', d: '按 A、D 左右走动，熟悉侠客的立回步法。', ok: () => Math.abs(A.x - TUT.x0) > 260 },
   { t: '起跳与滞空', d: '按 W 或空格起跳，身在半空再按一次，便是二段跳。', ok: () => A.jumps >= 2 },
@@ -21,8 +20,9 @@ const TUT_STEPS = [
   { t: '绝境腾空闪', d: '受到硬直连击陷入绝境时，按右键（或左 Shift）引爆真气触发「腾空闪」逃脱并获短暂无敌！', ok: () => A.escInvul, setup: () => { A.breakCD = 0; stunA(); } },
   { t: '真元爆发 · 绝招', d: '怒气已为你灌满！按 E 释放震撼全场的天地绝技！', ok: () => A.state === 'special', setup: () => { A.meter = 100; } },
 ];
-// 快速上手只走五步：走动、五段连击、门派技能、腾空闪、大招（一分钟内学完）；完整教学十一步都走，在帮助里开
 const TUT_QUICK = [0, 2, 6, 9, 10];
+
+// --- Internal Helpers ---
 const tutCur = () => TUT ? TUT.list[TUT.step] : -1;
 function tutSkillName(slot) {
   const ch = CHARS[trainChar] || CHARS[0], key = slot === 2 ? ch.skill2 : ch.skill;
@@ -45,8 +45,8 @@ function startTutorial(full) {
   if (!(typeof trainChar === 'number' && trainChar >= 0 && trainChar < CHARS.length)) {
     trainChar = typeof menuHeroPick === 'function' ? menuHeroPick() : 0;
   }
-  dummyCfg.act = 'stand';   // 教学里稻草人只按教学的安排出手
-  if (typeof STATQ !== 'undefined') STATQ.skip = true;   // 教学用的木人桩局不算一局
+  dummyCfg.act = 'stand';
+  if (typeof STATQ !== 'undefined') STATQ.skip = true;
   startTraining('dummy');
   if (typeof STATQ !== 'undefined') STATQ.skip = false;
   if (typeof applyTrainStanceAndConditions === 'function' && typeof TRAIN_PRE !== 'undefined') {
@@ -58,6 +58,8 @@ function startTutorial(full) {
   $id('tutBox').classList.remove('hidden');
   if (typeof statEv === 'function') statEv('tut_start');
 }
+
+// --- Constants & State ---
 const TUT_TOUCH = [
   '拨动左摇杆，左右走动熟悉身法。',
   '向上推摇杆或点「跳」；在半空中再点一次触发二段跳。',
@@ -71,6 +73,8 @@ const TUT_TOUCH = [
   '受到攻击陷入僵直时，点「闪」腾空闪逃脱危局！',
   '真元已蓄满，点击发光的「大招」释放天地绝技！'
 ];
+
+// --- Internal Helpers ---
 function tutNext() {
   TUT.step++; TUT.wait = 0; TUT.hit = {}; TUT.x0 = A.x;
   const st = TUT_STEPS[tutCur()];
@@ -86,7 +90,6 @@ function tutTick(dt) {
   if (A.state === 'attack' && A.hitConfirmed) TUT.hit[A.moveName] = true;
   if (A.state === 'blockstun' && TUT.prev !== 'blockstun') TUT.blocks++;
   TUT.prev = A.state;
-  // 教学第8步：风刃防御
   if (cur === 7 && !TUT.wait) {
     TUT.shotT -= dt;
     if (TUT.shotT <= 0) {
@@ -94,7 +97,6 @@ function tutTick(dt) {
       spawnProj(B, { kind: 'wind', x: B.x + dir * 40, y: B.y - 62, vx: dir * 620, w: 56, h: 52, life: 2.4, dmg: 2, kb: [160, 0], stun: 0.3, hs: 0.04 });
     }
   }
-  // 教学第9步：近战出招诱导精准招架
   if (cur === 8 && !TUT.wait) {
     TUT.parryShotT = (TUT.parryShotT || 0) - dt;
     if (TUT.parryShotT <= 0 && B.state === 'idle') {
@@ -140,19 +142,24 @@ async function tutFinish() {
   TUT = null; paused = true; showScreen('tutdone'); SFX.gong();
 }
 function endTutorial() { TUT = null; $id('tutBox').classList.add('hidden'); }
+
+// --- Module Execution ---
 $id('tutMenu').addEventListener('click', () => { paused = false; toMenu(); });
 $id('tutStay').addEventListener('click', () => { paused = false; showScreen(null); });
-// 教学打完直接给两条路：和电脑打一局、和朋友联机（离线版没有联机，openScreen 会换成闯关）
 if ($id('tutCpu')) $id('tutCpu').addEventListener('click', () => { paused = false; toMenu(); openScreen('cpu'); });
 if ($id('tutNet')) $id('tutNet').addEventListener('click', () => { paused = false; toMenu(); openScreen('netp'); });
 $id('tutYes').addEventListener('click', () => startTutorial());
 $id('tutNo').addEventListener('click', () => { if (typeof statEv === 'function') statEv('tut_skip'); try { localStorage.setItem('renying-tut-seen', '1'); } catch (e) {} backToMenu(); });
-// 初次进入游戏语言偏好引导弹窗
+
+// --- Constants & State ---
 let langPromptDone = false;
+
+// --- Module Execution ---
 try {
   langPromptDone = !!localStorage.getItem('renying-lang-chosen');
 } catch (e) {}
 
+// --- Internal Helpers ---
 function chooseLang(l) {
   try { localStorage.setItem('renying-lang-chosen', '1'); } catch (e) {}
   langPromptDone = true;
@@ -164,10 +171,11 @@ function chooseLang(l) {
   if (!seen && $id('menu').classList.contains('on')) showScreen('tutask');
 }
 
+// --- Module Execution ---
 if ($id('lpPickZh')) $id('lpPickZh').addEventListener('click', () => chooseLang('zh'));
 if ($id('lpPickEn')) $id('lpPickEn').addEventListener('click', () => chooseLang('en'));
 
-setTimeout(() => { if ($id('menu').classList.contains('on')) showScreen('menu'); }, 0);   // 一打开就和点返回回来的首页一个样子（顶栏在、底栏不变）
+setTimeout(() => { if ($id('menu').classList.contains('on')) showScreen('menu'); }, 0);
 setTimeout(() => {
   if (!langPromptDone && $id('menu').classList.contains('on')) {
     showScreen('langPrompt');

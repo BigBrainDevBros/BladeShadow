@@ -1,14 +1,17 @@
-// ======================= 回滚联机（v2.6） =======================
-// 两边都完整计算对战，每帧只交换按键。对方的按键没到就先猜“他还按着之前的键”，
-// 真实按键到了发现猜错，就读出那一帧的存档，用正确的按键瞬间重算到现在。
+/** @module src/game/01-engine/20-rollback.js — 20 Rollback module. */
+
+// --- Constants & State ---
 const ROLL = { on: false, F: 0, D: 3, N: 240, MAXP: 40, snaps: [], loc: [], rem: [], used: [], remChg: {}, remLast: -1,
   lastRemH: 0, lastSentH: 0, locMax: -1, pend: Infinity, out: [], peerAdv: 0, skipT: 0, stall: 0, ckOut: null, ended: false,
   rollbacks: 0, rbFrames: 0, desyncs: 0, ctrls: null };
 const EMPTY_IN = { h: 0, p: [] };
-// 只影响画面的字段不进存档
 const F_SKIP = new Set(['ch', 'moves', 'look', 'ctrl', 'trail', 'scarf', 'j', 'sk', 'move', 'ghosts', 'ghostT', 'lagHp', 'lagDelay', 'flash', 'walkPh', 'vox', 'voy', 'snap', 'rot', 'skinKey', 'target', 'flurryVictim', '_ryFx', '_ryPhys', 'beaconT']);
+
+// --- Module Execution ---
 for (const k of Object.keys(SFX)) { const fn = SFX[k]; SFX[k] = (...a) => (RESIM ? undefined : fn(...a)); }
 { const m0 = metal; metal = (...a) => (RESIM ? undefined : m0(...a)); }
+
+// --- Internal Helpers ---
 function fastClone(v, seen) {
   if (v === null || typeof v !== 'object') return v;
   if (typeof Fighter !== 'undefined' && v instanceof Fighter) return { __f: v.idx };
@@ -43,13 +46,13 @@ function capF(f) {
   const o = {};
   for (const k in f) { if (F_SKIP.has(k)) continue; const v = f[k]; if (typeof v === 'function') continue; o[k] = v && typeof v === 'object' ? jclone(v) : v; }
   o.hasMove = !!f.move;
-  o.tgt = f.target ? f.target.idx : -1;   // 2v2 锁定的目标会影响打谁，也得存（存成序号）
+  o.tgt = f.target ? f.target.idx : -1;
   o.fv = f.flurryVictim ? f.flurryVictim.idx : -1;
   if (f._ryPhys && typeof RYPhysics !== 'undefined' && RYPhysics.snapshotFighter) o._rySnap = RYPhysics.snapshotFighter(f);
   return o;
 }
 function resF(f, o) {
-  if (o.chIdx !== undefined && o.chIdx !== f.chIdx) f.setChar(o.chIdx);   // 回滚跨过了换人：先换回当时的角色
+  if (o.chIdx !== undefined && o.chIdx !== f.chIdx) f.setChar(o.chIdx);
   for (const k in f) if (!F_SKIP.has(k) && !(k in o)) delete f[k];
   for (const k in o) { if (k === 'hasMove' || k === 'tgt' || k === 'fv' || k === '_rySnap') continue; const v = o[k]; f[k] = v && typeof v === 'object' ? jclone(v) : v; }
   f.move = o.hasMove && f.moveName ? f.moves[f.moveName] : null;
@@ -58,9 +61,11 @@ function resF(f, o) {
   if (o._rySnap && typeof RYPhysics !== 'undefined' && RYPhysics.restoreFighter) RYPhysics.restoreFighter(f, o._rySnap);
   else delete f._ryPhys;
 }
-// 电脑侠客的“脑子”也得进存档（2v2 联机里有电脑）：回滚重算时它得想出和第一次一模一样的招
-// 它记着的人和飞行道具按序号存（不然存档会把整个对手连同对手的脑子一起拷一遍，还会绕圈），对位图的数字表照原样拷
+
+// --- Constants & State ---
 const BRAIN_SKIP = new Set(['c', 'me', 'foe', 'L', 'debug', 'geneOverride']);
+
+// --- Internal Helpers ---
 function brainOut(v, seen) {
   if (v === null || typeof v !== 'object') return v;
   if (v instanceof Fighter) return { __f: v.idx };
@@ -83,7 +88,7 @@ function brainIn(v) {
   if (v === null || typeof v !== 'object') return v;
   if (Array.isArray(v)) return v.map(brainIn);
   if ('__f' in v) return fighterByIdx(v.__f);
-  if ('__p' in v) return projs.find(q => q.id === v.__p) || { isProj: true, id: v.__p, gone: true };   // 那颗已经没了：留个同编号的空壳，谁都不等于它
+  if ('__p' in v) return projs.find(q => q.id === v.__p) || { isProj: true, id: v.__p, gone: true };
   if ('__ta' in v) return Float32Array.from(v.__ta);
   const o = {}; for (const k in v) o[k] = brainIn(v[k]); return o;
 }
@@ -98,12 +103,11 @@ function resBrain(br, o) {
 }
 function capC(c) { const o = { h: { ...c.held }, b: { ...c.buf }, a: c.atkT }; if (c.brain) o.br = capBrain(c.brain); return o; }
 function resC(c, o) { c.held = { ...o.h }; c.buf = { ...o.b }; c.atkT = o.a; if (c.brain && o.br) resBrain(c.brain, o.br); }
-// 2v2 联机时场上四个人、擂台机关都要进存档，1v1 只存两个人
 function capState() {
   const fs = allFighters();
   const st = { clock, hitstop, superFreeze, so: superOwner ? superOwner.idx : -1, projSeq, rng: GRNG.s,
     f: fs.map(capF), projs: jclone(projs), decoys: jclone(decoys), M: jclone(M), c: fs.map(f => capC(f.ctrl)) };
-  if (fs.length > 2) { const { scars, ...arena } = ARENA2V2; st.arena = jclone(arena); }   // 地上焦痕只是画面（颜色跟着各自看到的皮肤）
+  if (fs.length > 2) { const { scars, ...arena } = ARENA2V2; st.arena = jclone(arena); }
   return st;
 }
 function restState(st) {
@@ -120,8 +124,6 @@ function restState(st) {
   if (isRaid()) raidBossSkills();
 }
 function hashState(st) {
-  // sk 是画面上的骨架（残影里也带着），不算。键按名字排好再算：回滚时 resF 会删掉再补回字段，
-  // 同一个状态在回滚过的一边和没回滚的一边键的先后不一样，不排序的话两边算出来不同，会被当成不同步
   const txt = JSON.stringify(st, (k, v) => (k === 'sk' || k === 'motion') ? undefined : typeof v === 'number' ? Math.round(v * 1000) / 1000
     : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(q => [q, v[q]])) : v);
   let h = 2166136261; for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -138,9 +140,7 @@ function applyInput(c, inp) {
     c.press(a);
   }
 }
-// 每台电脑操控哪几个人（fighter 序号）：[房主, 加入的人]。四人切磋一台电脑两个人（1P 键位和 2P 键位）
 function netSlots() { return roomDef().slots.map(s => s.slice()); }
-// 一帧的按键里拆出第 k 个人的：按住的键每人 8 位，按下的键第二个人带前缀 "2"
 function slotInput(inp, k) {
   if (!k) return inp.p.some(a => a[0] === '2') ? { h: inp.h & 255, p: inp.p.filter(a => a[0] !== '2') } : (inp.h > 255 ? { h: inp.h & 255, p: inp.p } : inp);
   return { h: (inp.h >> 8) & 255, p: inp.p.filter(a => a[0] === '2').map(a => a.slice(1)) };
@@ -154,7 +154,7 @@ function localInput() {
   return { h, p: pr };
 }
 function rollStart(ch, seed, duo, mv, map, mut, competitiveScrolls = null, loadouts = null, teamSize = 0) {
-  if (typeof currentScreen !== 'undefined' && (currentScreen === 'buffDraft' || currentScreen === 'mapBriefing')) showScreen(null);   // 加入方：房主开打时收起通览和密卷页
+  if (typeof currentScreen !== 'undefined' && (currentScreen === 'buffDraft' || currentScreen === 'mapBriefing')) showScreen(null);
   refocusGame();
   setChars(ch[0], ch[1]);
   setupNetMatch(teamSize);
@@ -166,11 +166,9 @@ function rollStart(ch, seed, duo, mv, map, mut, competitiveScrolls = null, loado
   M.competitiveScrolls = competitiveScrolls && typeof competitiveScrolls === 'object' ? competitiveScrolls : null;
   M.hasBuffs = !!(M.competitiveScrolls && Object.values(M.competitiveScrolls).some(team => Object.keys(team || {}).length));
   M.teamMutator = !NET.isRanked && ['normal', 'pp_cc', 'pp_pp', 'melee', 'ctf', 'quad', 'maps'].includes(netRoomMode) && mut === 'mayhem' ? 'mayhem' : 'normal';
-  // 山河异境：房主在点将台上选好的图随开局发来（map）；同阵容再战没有点将台，就按两边的票和种子选
   if (MAPS[map]) M.map = map;
   else if (Array.isArray(mv) || roomDef().rule === 'maps') M.map = mapPick(mv, mapSeedRand(seed));
-  if (Array.isArray(duo) && Array.isArray(duo[0]) && Array.isArray(duo[1])) M.duo = [duo[0].slice(0, 3), duo[1].slice(0, 3)];   // 各选 3 人（或 2 人），输一回合换下一人
-  // 两边用同一套操控：玩家的人只听回滚记下的按键，其余的人（2v2 里）是两边各跑一份、一模一样的电脑
+  if (Array.isArray(duo) && Array.isArray(duo[0]) && Array.isArray(duo[1])) M.duo = [duo[0].slice(0, 3), duo[1].slice(0, 3)];
   ROLL.slots = netSlots(); ROLL.ctrls = [];
   for (const f of allFighters()) {
     if (ROLL.slots[0].includes(f.idx) || ROLL.slots[1].includes(f.idx)) { const c = new Ctrl(); c.net = true; ROLL.ctrls[f.idx] = c; f.ctrl = c; }
@@ -184,7 +182,7 @@ function rollStart(ch, seed, duo, mv, map, mut, competitiveScrolls = null, loado
   Object.assign(ROLL, { on: true, F: 0, snaps: [], loc: [], rem: [], used: [], remChg: {}, remLast: ROLL.D - 1, lastRemH: 0, lastSentH: 0,
     locMax: ROLL.D - 1, pend: Infinity, out: [], peerAdv: 0, skipT: 0, stall: 0, ckOut: null, ended: false, rollbacks: 0, rbFrames: 0, desyncs: 0, mid: seed | 0 });
   for (let f = 0; f < ROLL.D; f++) { ROLL.loc[f] = EMPTY_IN; ROLL.rem[f] = EMPTY_IN; }
-  const early = (ROLL.early || []).filter(x => x.m === ROLL.mid); ROLL.early = [];   // 对方先开了这一局，早到的按键补上
+  const early = (ROLL.early || []).filter(x => x.m === ROLL.mid); ROLL.early = [];
   BP = null; showScreen(null); creditT = 0;
   recBegin('net');
   startRound();
@@ -213,15 +211,14 @@ function rollResim() {
   RESIM = true;
   try { for (let f = from; f < R.F; f++) rollFrame(f); } finally { RESIM = false; }
   R.rollbacks++; R.rbFrames += R.F - from;
-  // 画面上从旧位置平滑滑到新位置
   fs.forEach((f, i) => { const dx = pre[i][0] - f.x, dy = pre[i][1] - f.y; if (Math.abs(dx) < 140 && Math.abs(dy) < 140) { f.vox = (f.vox || 0) + dx; f.voy = (f.voy || 0) + dy; } });
 }
 function rollAdvance() {
   const R = ROLL;
   if (NET.hold || R.ended) return false;
-  if (R.F - R.remLast > R.MAXP) { R.stall += STEP; return false; }          // 对方的按键太久没到：等一等
+  if (R.F - R.remLast > R.MAXP) { R.stall += STEP; return false; }
   if (R.skipT > 0) R.skipT -= STEP;
-  else if ((R.F - 1 - R.remLast) - R.peerAdv > 8) { R.skipT = 0.25; return false; }   // 比对方快太多：停一帧让他追上
+  else if ((R.F - 1 - R.remLast) - R.peerAdv > 8) { R.skipT = 0.25; return false; }
   R.stall = 0;
   if (R.pend < R.F) rollResim();
   const fi = R.F + R.D;
@@ -235,7 +232,6 @@ function rollAdvance() {
   rollFrame(R.F);
   R.F++;
   recNet();
-  // 胜负只在两边按键都确认过的帧上结算
   const cf = Math.min(R.F, R.remLast + 1), cs = R.snaps[cf % R.N];
   if (!R.ended && cs && cs.f === cf && cs.st.M.phase === 'end') { R.ended = true; showEnd(cs.st.M.koWinner); }
   if (R.F % 60 === 0) { const f = Math.min(R.F - 30, R.remLast); const sn = R.snaps[f % R.N]; if (f > 0 && sn && sn.f === f) R.ckOut = [f, hashState(sn.st)]; }
@@ -263,7 +259,6 @@ function rollTick(real) {
   if (R.stall > 0.35) { netOverlay('等待对手的网络…'); R.stallShown = true; }
   else if (R.stallShown) { netOverlay(''); R.stallShown = false; }
 }
-// 每局的消息都带着这一局的编号：上一局结算时还在发的旧消息不能算进新一局（否则新局的确认帧会被旧帧号顶上去，对面的按键全被丢掉）
 const rollMine = msg => msg.m === undefined || msg.m === ROLL.mid;
 function rollRecv(msg) {
   const R = ROLL;
@@ -287,7 +282,6 @@ function rollRecv(msg) {
     }
   }
 }
-// 状态不一致时：房主把一帧“两边都确认过”的存档发给对方
 function rollSendSync() {
   const R = ROLL, f = Math.min(R.F, R.remLast + 1), sn = R.snaps[f % R.N];
   const st = f === R.F ? capState() : (sn && sn.f === f ? sn.st : null);

@@ -1,6 +1,6 @@
-// 战斗测试第 40 组：通用规则：侠客属性和被动、回血、瞄准方向、联机点将、闯关和同袍肉鸽的开局、蓄力斩被挡和破招。
-// 由 tools/tests/combat-test.mjs 按文件名顺序载入；每项 { name, fn }，fn 是在沙盒里执行的代码字符串，返回 { pass, error }。
-// 找 bug 提示：测试失败时报的是 name，在本文件里搜这个 name 就能找到它的代码。
+/** @module tools/tests/combat/40-rules-and-arenas.mjs — 40 Rules And Arenas module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: 'All heroes runtime maxHp, weight, reach, fly, and passives match hero settings',

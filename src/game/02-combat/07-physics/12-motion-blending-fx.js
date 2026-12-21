@@ -1,16 +1,6 @@
-// ============================================================================
-// RenYing Martial Arts Physics — Module 12: Motion Blending, FX & Integration
-// ----------------------------------------------------------------------------
-// Procedural martial arts animation dynamics, ink-wash combat FX & top-level
-// RYPhysics integration hooks:
-//   - Procedural pose blending & 2nd-order spring-interpolated limb/torso recoil
-//   - Volume-preserving squash-and-stretch impulse deformation
-//   - Procedural weapon ribbon trail history buffer (水墨刀光)
-//   - Directional impact sparks, ground shockwaves & meridian ring particles
-//   - Cinematic finisher slow-motion camera impulse (timeScale, zoom, focus)
-//   - Top-level hooks: RYPhysics.ensureFighter, stepFighter, resolveHit,
-//     drawFighterFx, getTelemetry, snapshotFighter, restoreFighter
-// ============================================================================
+/** @module src/game/02-combat/07-physics/12-motion-blending-fx.js — 12 Motion Blending Fx module. */
+
+// --- Module Execution ---
 (function (root) {
   'use strict';
 
@@ -18,9 +8,6 @@
     ? (window.RYPhysics = window.RYPhysics || {})
     : (root.RYPhysics = root.RYPhysics || {}));
 
-  // --------------------------------------------------------------------------
-  // 1. Deterministic Math, Hash PRNG & Environment Helpers
-  // --------------------------------------------------------------------------
   var PI = Math.PI;
   var TWO_PI = Math.PI * 2;
   var EPS = 1e-6;
@@ -43,7 +30,6 @@
     return Math.round(v * 1000) * 0.001;
   }
 
-  // Pure deterministic hash in [0, 1) — zero Math.random() calls
   function detRand(seed) {
     var x = (seed | 0) ^ 0x9e3779b9;
     x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
@@ -82,11 +68,7 @@
     return { primary: primary, secondary: secondary, ink: '24,26,34' };
   }
 
-  // --------------------------------------------------------------------------
-  // 2. Configuration Constants
-  // --------------------------------------------------------------------------
   var CONFIG = {
-    // Spring-damper pose recoil parameters
     torsoStiffness: 240,
     torsoDamping: 22,
     headStiffness: 290,
@@ -95,7 +77,6 @@
     limbDamping: 24,
     poseBlendRate: 14.0,
 
-    // Squash-and-stretch oscillator
     deformStiffness: 260,
     deformDamping: 18,
     minScaleX: 0.72,
@@ -103,29 +84,22 @@
     minScaleY: 0.72,
     maxScaleY: 1.38,
 
-    // Weapon ribbon trail buffer
     ribbonMaxPoints: 18,
     ribbonPointLifeSec: 0.20,
     ribbonMinSpeedSq: 180,
 
-    // Visual particle & ring pools
     maxParticles: 240,
     maxRings: 48,
     sparkGravity: 820,
     inkGravity: 420,
 
-    // Cinematic finisher camera impulse
     maxCinematicSec: 0.75,
     cameraSpringK: 140,
     cameraSpringC: 18
   };
 
-  // --------------------------------------------------------------------------
-  // 3. Per-Fighter Motion & Recoil State (Deterministic Simulation State)
-  // --------------------------------------------------------------------------
   function createMotionState() {
     return {
-      // 2nd-order damped harmonic springs
       torsoPitch: 0,
       torsoPitchVel: 0,
       torsoOffX: 0,
@@ -139,19 +113,16 @@
       rearArmRecoil: 0,
       rearArmVel: 0,
 
-      // Pose transition blending
       prevState: 'idle',
       poseBlend: 1.0,
       wasGrounded: true,
       prevVy: 0,
 
-      // Volume-preserving squash & stretch
       stretch: 0,          // >0 = vertical stretch, <0 = horizontal squash
       stretchVel: 0,
       scaleX: 1.0,
       scaleY: 1.0,
 
-      // Deterministic FX seed counter (monotone per fighter)
       fxSeq: 0
     };
   }
@@ -216,9 +187,6 @@
     }
   }
 
-  // --------------------------------------------------------------------------
-  // 4. Spring-Damper Solver & Squash-and-Stretch Impulse Engine
-  // --------------------------------------------------------------------------
   var _SP_OUT = { p: 0, v: 0 };
   function stepSpring(pos, vel, target, k, c, dt) {
     var safeDt = clamp(dt, 0, 0.033);
@@ -260,7 +228,6 @@
     var face = signOr(f.face, 1);
     var grounded = isFighterGrounded(f);
 
-    // Detect state change -> initiate procedural pose blend
     if (state !== m.prevState) {
       m.poseBlend = 0.0;
       if (state === 'attack' || state === 'skill') {
@@ -273,13 +240,11 @@
         m.headNodVel += 9.0 * face;
         m.stretchVel -= 3.8;
       } else if (state === 'air' && m.wasGrounded && (f.vy || 0) < -160) {
-        // Jump takeoff vertical stretch
         m.stretchVel += 5.4;
       }
       m.prevState = state;
     }
 
-    // Detect ground landing -> volume-preserving impact squash
     if (grounded && !m.wasGrounded) {
       var impactSpeed = Math.abs(m.prevVy || 0);
       var squashMag = clamp(impactSpeed / 140, 1.8, 7.5);
@@ -292,10 +257,8 @@
     m.wasGrounded = grounded;
     m.prevVy = f.vy || 0;
 
-    // Advance procedural pose blend weight
     m.poseBlend = clamp(m.poseBlend + CONFIG.poseBlendRate * safeDt, 0, 1);
 
-    // Target torso lean based on horizontal velocity & combat state
     var vx = f.vx || 0;
     var targetPitch = clamp((vx / 480) * 0.22, -0.28, 0.28);
     if (state === 'block' || state === 'blockstun') targetPitch = -0.14 * face;
@@ -325,7 +288,6 @@
     m.rearArmRecoil = spRear.p;
     m.rearArmVel = spRear.v;
 
-    // Volume-preserving squash-and-stretch spring (scaleX * scaleY ~= 1)
     var spStretch = stepSpring(m.stretch, m.stretchVel, 0, CONFIG.deformStiffness, CONFIG.deformDamping, safeDt);
     m.stretch = clamp(spStretch.p, -0.32, 0.36);
     m.stretchVel = spStretch.v;
@@ -354,9 +316,6 @@
     };
   }
 
-  // --------------------------------------------------------------------------
-  // 5. Procedural Weapon Ribbon Trail Buffer (Visual-Only, RESIM-Safe)
-  // --------------------------------------------------------------------------
   function sampleWeaponSegment(f) {
     var face = signOr(f.face, 1);
     var wlen = getWeaponLength(f);
@@ -378,7 +337,6 @@
     var fx = ensureVisualFx(f);
     var safeDt = clamp(dt || 0.016, 0, 0.05);
 
-    // Age existing ribbon points and prune expired ones
     var writeIdx = 0;
     for (var i = 0; i < fx.ribbon.length; i++) {
       var pt = fx.ribbon[i];
@@ -433,7 +391,6 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Draw tapered ink-wash outer blade ribbon
     for (var i = 1; i < pts.length; i++) {
       var p0 = pts[i - 1];
       var p1 = pts[i];
@@ -450,7 +407,6 @@
       ctx.fillStyle = 'rgba(' + pal.primary + ',' + alpha.toFixed(3) + ')';
       ctx.fill();
 
-      // Bright inner edge spine along the weapon tip arc
       ctx.beginPath();
       ctx.moveTo(p0.tipX, p0.tipY);
       ctx.lineTo(p1.tipX, p1.tipY);
@@ -462,9 +418,6 @@
     ctx.restore();
   }
 
-  // --------------------------------------------------------------------------
-  // 6. Directional Impact Sparks, Shockwaves & Meridian Ring Particle Physics
-  // --------------------------------------------------------------------------
   var PARTICLES = [];
   var RINGS = [];
 
@@ -532,7 +485,6 @@
       });
     }
 
-    // Orbiting meridian qi motes
     for (var i = 0; i < 8; i++) {
       var s = (seedBase || 17) + i * 43;
       var ang = (TWO_PI * i) / 8 + detRange(s, -0.15, 0.15);
@@ -597,7 +549,6 @@
     if (isResimulating()) return;
     var safeDt = clamp(dt || 0.016, 0, 0.05);
 
-    // Step particles
     var pWrite = 0;
     for (var i = 0; i < PARTICLES.length; i++) {
       var p = PARTICLES[i];
@@ -622,7 +573,6 @@
     }
     PARTICLES.length = pWrite;
 
-    // Step rings
     var rWrite = 0;
     for (var j = 0; j < RINGS.length; j++) {
       var r = RINGS[j];
@@ -641,7 +591,6 @@
     if (!ctx) return;
     ctx.save();
 
-    // Draw expanding shockwaves & meridian rings
     for (var i = 0; i < RINGS.length; i++) {
       var r = RINGS[i];
       var life = 1 - clamp(r.age / r.maxAge, 0, 1);
@@ -660,7 +609,6 @@
       ctx.restore();
     }
 
-    // Draw directional sparks, ink droplets, meridian motes & dust
     for (var j = 0; j < PARTICLES.length; j++) {
       var p = PARTICLES[j];
       var pLife = 1 - clamp(p.age / p.maxAge, 0, 1);
@@ -684,9 +632,6 @@
     ctx.restore();
   }
 
-  // --------------------------------------------------------------------------
-  // 7. Cinematic Finisher Slow-Motion Camera Impulse
-  // --------------------------------------------------------------------------
   var CAMERA = {
     active: false,
     timer: 0,
@@ -734,7 +679,6 @@
       }
     }
 
-    // Smooth recovery of timeScale & spring-damped zoom
     CAMERA.timeScale = lerp(CAMERA.timeScale, CAMERA.targetTimeScale, clamp(10 * safeDt, 0, 1));
     if (!CAMERA.active && Math.abs(CAMERA.timeScale - 1.0) < 0.005) {
       CAMERA.timeScale = 1.0;
@@ -744,7 +688,6 @@
     CAMERA.zoomOffset = spZ.p;
     CAMERA.zoomVel = spZ.v;
 
-    // Deterministic decaying micro-shake
     if (CAMERA.shakeMag > 0.15) {
       CAMERA.seq++;
       CAMERA.shakeX = detRange(CAMERA.seq * 73, -CAMERA.shakeMag, CAMERA.shakeMag);
@@ -791,9 +734,6 @@
     CAMERA.flashAlpha = 0;
   }
 
-  // --------------------------------------------------------------------------
-  // 8. Event Bridge for Grapple / Combo / Hit FX
-  // --------------------------------------------------------------------------
   function handlePhysicsEvents(events) {
     if (!Array.isArray(events) || isResimulating()) return;
     for (var i = 0; i < events.length; i++) {
@@ -823,21 +763,16 @@
     }
   }
 
-  // --------------------------------------------------------------------------
-  // 9. Top-Level RYPhysics Integration Hooks
-  // --------------------------------------------------------------------------
   function ensureFighter(f) {
     if (!f) return null;
     if (!f._ryPhys) f._ryPhys = {};
 
-    // Initialize sibling modules if loaded
     if (RYPhysics.Kinematics && typeof RYPhysics.Kinematics.ensureState === 'function') RYPhysics.Kinematics.ensureState(f);
     if (RYPhysics.Stance && typeof RYPhysics.Stance.ensureState === 'function') RYPhysics.Stance.ensureState(f);
     if (RYPhysics.Guard && typeof RYPhysics.Guard.ensureState === 'function') RYPhysics.Guard.ensureState(f);
     if (RYPhysics.Aerial && typeof RYPhysics.Aerial.ensureState === 'function') RYPhysics.Aerial.ensureState(f);
     if (RYPhysics.Knockback && typeof RYPhysics.Knockback.ensureState === 'function') RYPhysics.Knockback.ensureState(f);
 
-    // Initialize modules 10, 11, 12
     if (RYPhysics.Grapple && typeof RYPhysics.Grapple.ensureState === 'function') RYPhysics.Grapple.ensureState(f);
     if (RYPhysics.ComboEngine && typeof RYPhysics.ComboEngine.ensureState === 'function') RYPhysics.ComboEngine.ensureState(f);
     ensureMotionState(f);
@@ -880,17 +815,14 @@
     var safeDt = clamp(dt || 0.016, 0, 0.05);
     var events = [];
 
-    // 1. Step grapple / throw coupled physics
     if (RYPhysics.Grapple && typeof RYPhysics.Grapple.stepFighter === 'function') {
       RYPhysics.Grapple.stepFighter(f, safeDt, opts.fighters, events);
     }
 
-    // 2. Step combo chain timers, cancel buffers & juggle scaling recovery
     if (RYPhysics.ComboEngine && typeof RYPhysics.ComboEngine.stepFighter === 'function') {
       RYPhysics.ComboEngine.stepFighter(f, safeDt);
     }
 
-    // 3. Step sibling physics modules if present
     if (RYPhysics.Kinematics && typeof RYPhysics.Kinematics.stepFighter === 'function') {
       RYPhysics.Kinematics.stepFighter(f, safeDt, opts);
     }
@@ -904,10 +836,8 @@
       RYPhysics.Aerial.stepFighter(f, safeDt, opts);
     }
 
-    // 4. Step deterministic spring-damper pose recoil & squash-stretch
     stepMotionSprings(f, safeDt);
 
-    // 5. Visual-only FX updates (strictly skipped on RESIM)
     if (!isResimulating()) {
       updateWeaponRibbon(f, safeDt);
       if (events.length > 0) handlePhysicsEvents(events);
@@ -934,13 +864,11 @@
     var ptY = (hitPt && typeof hitPt[1] === 'number') ? hitPt[1] : ((def.y || 0) - 56);
     var dirX = signOr(m.dir || att.face || (def.x - att.x), 1);
 
-    // Classify move category for ComboEngine
     var category = opts.category || m.category || (m.ult ? 'ult' : (m.skill ? 'skill' : (m.big ? 'heavy' : 'light')));
     var moveId = opts.moveId || m.name || m.directionalId || category;
     var baseDmg = typeof m.dmg === 'number' ? m.dmg : 16;
     var baseStun = typeof m.stun === 'number' ? m.stun : (m.big ? 0.38 : 0.24);
 
-    // Evaluate through ComboEngine (proration, counter-hit, frame advantage, team synergy)
     var comboRes = null;
     if (RYPhysics.ComboEngine && typeof RYPhysics.ComboEngine.recordHit === 'function') {
       comboRes = RYPhysics.ComboEngine.recordHit(att, def, {
@@ -955,7 +883,6 @@
       }, opts.fighters);
     }
 
-    // Apply deterministic spring recoil & squash-and-stretch impulses to both fighters
     var heavyFactor = (m.ult ? 1.65 : (m.big ? 1.25 : 0.85));
     var defMotion = ensureMotionState(def);
     var attMotion = ensureMotionState(att);
@@ -985,7 +912,6 @@
       });
     }
 
-    // Spawn visual impact FX & cinematic slow-mo (non-simulation, RESIM-guarded)
     if (!isResimulating()) {
       var seed = ((att.idx || 0) * 131 + (def.idx || 0) * 257 + defMotion.fxSeq * 37) | 0;
       var isCounter = !!(comboRes && comboRes.context && comboRes.context.isCounter);
@@ -1061,9 +987,6 @@
     return out;
   }
 
-  // --------------------------------------------------------------------------
-  // 10. Public Exports on RYPhysics.MotionFX & Top-Level RYPhysics Hooks
-  // --------------------------------------------------------------------------
   RYPhysics.MotionFX = {
     CONFIG: CONFIG,
     ensureMotionState: ensureMotionState,
@@ -1089,7 +1012,6 @@
     resetGlobalFx: resetGlobalFx
   };
 
-  // Top-level integration hooks required by RenYing combat & render loops
   RYPhysics.ensureFighter = ensureFighter;
   RYPhysics.snapshotFighter = snapshotFighter;
   RYPhysics.restoreFighter = restoreFighter;

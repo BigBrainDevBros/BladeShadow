@@ -1,19 +1,16 @@
-// ======================= 成长系统：墨锭、任务、皮肤、排位 =======================
-// 本文件：皮肤表和皮肤的展示场景。
-//   SKINS：所有原有皮肤（侠客、品质、名字……）；武库新皮肤在 src/armory-core.js
-//   SCENES / pickScene：皮肤卡片背后的场景和天气；drawShape / drawGlyph / drawOrb / drawWeather：场景里的小图形
-// 注意：tools/build.py 用正则从这里读皮肤名字给管理网页，SKINS 每一行的写法（两格缩进、key: { char, rarity, name }）不要改。
+/** @module src/game/05-ui/19-progress-01-skins.js — 19 Progress 01 Skins module. */
+
+// --- Constants & State ---
 const RAR_NAME = { starter: '初始', common: '普通', rare: '稀有', legend: '传说' };
 const RAR_RGB = { starter: '190,190,205', common: '159,177,201', rare: '111,168,255', legend: '233,196,106' };
-// 皮肤的稀有度颜色：武器箱里的饰品照武库的五档（精铁、碧玉、灵犀、赤霄、绝世），不在武器箱里的（比如青锋行）照原来的稀有 / 传说
+
+// --- Internal Helpers ---
 function skinGrade(k) {
   const S = SKINS[k], C = window.ArmoryCore, it = S && C && C.ITEM[k];
   if (it) return { t: it.tier, n: C.TIER[it.tier].n, c: C.TIER[it.tier].c };
   if (k === 'qf_qfx' || k === 'lq_star' || k === 'li_star' || k === 'cx_star') return { t: 'gold', n: '★ 绝世', c: '228,174,57' };
   return { t: S ? S.rarity : 'rare', n: RAR_NAME[S && S.rarity] || '稀有', c: RAR_RGB[S && S.rarity] || RAR_RGB.rare };
 }
-// 统一品质综合权重：用于由低到高（最差到最好）排序及自动穿戴最高品质
-// 精铁 10 -> 碧玉/稀有 20 -> 灵犀/普通传说 30 -> 赤霄/顶级传说 40 -> ★ 绝世卓越 50
 function skinWeight(k) {
   if (!k) return 0;
   const C = window.ArmoryCore, it = C && C.ITEM && C.ITEM[k];
@@ -29,7 +26,11 @@ function skinWeight(k) {
   }
   return 10;
 }
+
+// --- Constants & State ---
 const CHAR_RARITY = { yuxiao: 'legend', zuixian: 'rare', gouchen: 'rare', lingque: 'rare', liying: 'rare', cixian: 'rare', qianji: 'rare', chixiao: 'rare', xuanji: 'legend', qingluan: 'rare', xuanwu: 'rare', qingfeng: 'starter', tieshan: 'common', leiming: 'common', feiying: 'rare', liuyun: 'rare', lingshuang: 'rare', moyu: 'legend', yuehua: 'legend', yanling: 'legend' };
+
+// --- Internal Helpers ---
 function getWeeklyRotation() {
   const now = new Date();
   const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
@@ -50,6 +51,8 @@ function getWeeklyRotation() {
   }
   return result;
 }
+
+// --- Constants & State ---
 const SKINS = {
   qf_frost: { char: 'qingfeng', rarity: 'rare', name: '烟雨', look: { body: '#eef4f2', shade: '#86a29e', scarf: '#4f8a96', slash: '140,205,215', blade: '#f2fbff' }, deco: { head: 'jadepin', dress: ['#e4efed', '#3d6870'], sash: '#2f5a56', back: 'umbrella', weapStyle: 'rain_sword' }, fx: { th: 'rain', c: '150,210,225', c2: '230,248,255' } },
   qf_gold: { char: 'qingfeng', rarity: 'legend', name: '金乌', look: { body: '#fff3d2', shade: '#c9a45a', scarf: '#ffb62e', slash: '255,196,90', blade: '#fff3cf' }, deco: { head: 'crown', robe: 'gold', breastplate: '#ffd966', shoulder: '#d4af37', back: 'crowwings', trail: 'ember', aura: 'ember', weapStyle: 'sun_sword' }, fx: { th: 'flame', c: '255,175,60', c2: '255,80,20' } },
@@ -92,8 +95,6 @@ const SKINS = {
   li_star: { char: 'liying', rarity: 'legend', name: '幽夜星魄', exclusive: true, look: { body: '#0d1822', shade: '#060c12', scarf: '#5ef0ff', slash: '94,240,255', blade: '#f0fdff', outline: '#7feeff', outlineA: 0.92 }, deco: { head: 'wraithveil', hideBaseHead: true, mask: '#7feeff', robe: 'abyss_wraith', breastplate: '#143246', shoulder: '#1e4a66', cape: '#091824', back: 'soulmirrors', orbs: '#5ef0ff', trail: 'snow', aura: 'aurora', weapStyle: 'star_mistblade' }, fx: { th: 'nebula', c: '94,240,255', c2: '165,185,255' } },
   cx_star: { char: 'cixian', rarity: 'legend', name: '极星乾坤', exclusive: true, look: { body: '#221d34', shade: '#110d1c', scarf: '#ffb24a', slash: '255,195,110', blade: '#fffaf0', outline: '#ffd699', outlineA: 0.92 }, deco: { head: 'polarhalo', robe: 'polar_robe', breastplate: '#3e2c64', shoulder: '#5c4290', cape: '#1a1230', back: 'astrolabe', orbs: '#ffb24a', trail: 'gold', aura: 'gold', weapStyle: 'star_magnet' }, fx: { th: 'thunder', c: '255,195,110', c2: '100,160,255' } },
 };
-// ======================= 皮肤场景和特效：稀有皮肤换天色、天气和命中特效，传说皮肤整个场景都换 =======================
-// sky 天空渐变 orb 天上的月亮/太阳 mist 雾色 mtn 远山 bam 竹林 wx 天气 hit 命中图案 hitC 命中颜色 stars 星星多少 rays 光柱
 const SCENES = {
   qf_frost: { sky: ['#081216', '#12282f', '#24434b', '#122126'], orb: 'moon', orbC: '205,228,232', mist: '170,210,215', mtn: ['#1a3238', '#10222a'], bam: ['#0a1a16', '#06120e'], wx: 'rain', wxC: '190,225,235', hit: 'ripple', hitC: '170,220,230' },
   qf_qfx: { sky: ['#120e16', '#3a2836', '#a65e5e', '#3c2630'], orb: 'moon', orbC: '255,232,214', mist: '235,200,200', mtn: ['#2a2232', '#1a1622'], bam: ['#0c1a14', '#06100a'], wx: 'petal', wxC: '255,190,210', hit: 'leaves', hitC: '140,230,200', stars: 0.4 },
@@ -137,7 +138,6 @@ const SCENES = {
   cx_star: { sky: ['#0d081a', '#241242', '#4e287a', '#1e0e38'], orb: 'rift', orbC: '255,215,130', mist: '210,170,255', mtn: ['#281448', '#140828'], bam: ['#100420', '#080212'], wx: 'spark', wxC: '255,220,130', hit: 'sunburst', hitC: '255,195,110', stars: 0.6, rays: true },
 };
 const SCN_DEF = { mtn: ['#241f48', '#1a1636'], bam: ['#110f26', '#0b0a1c'], mist: '190,160,220' };
-// 默认擂台动态天气环境变体（清晨竹风、暮色残阳、风雨雷霆、静谧竹夜）
 const DEFAULT_WEATHER_THEMES = [
   null, // 默认经典月夜
   { sky: ['#0d141e', '#1c2836', '#2a3c4e', '#1a2430'], orb: 'moon', orbC: '210,235,245', mist: '160,195,215', mtn: ['#1e2c38', '#141e26'], bam: ['#0f1c16', '#08120e'], wx: 'rain', wxC: '190,225,245', hit: 'ripple', hitC: '170,220,235', storm: true },
@@ -146,12 +146,12 @@ const DEFAULT_WEATHER_THEMES = [
 ];
 let defaultWeatherIdx = 0;
 const WX_RISE = { ember: 1, gold: 1, lava: 1 };
-let SCN = null;   // 这一场的场景（null 是默认的月夜竹林）
+let SCN = null;
+
+// --- Internal Helpers ---
 function sceneOf(k) { const T = k && SCENES[k], S = k && SKINS[k]; return T && S ? { ...T, key: k, legend: S.rarity === 'legend', name: S.name } : null; }
-// 两边都有皮肤时，用稀有度高的；一样高用自己的
 function pickScene() {
   SCN = null;
-  // The home scene has its own background and demo hero; combat skin themes must not leak into it.
   if (M.mode === 'demo') return;
   const me = localIdx();
   for (const i of [me, 1 - me]) {
@@ -164,7 +164,6 @@ function pickScene() {
     SCN = DEFAULT_WEATHER_THEMES[defaultWeatherIdx];
   }
 }
-// ---------- 小图形：天气和命中碎片 ----------
 function drawShape(kind, s, rgb, a) {
   const c = `rgba(${rgb},${a})`;
   ctx.fillStyle = c; ctx.strokeStyle = c;
@@ -202,7 +201,6 @@ function drawShape(kind, s, rgb, a) {
     if (kind === 'gold' && s > 2) { ctx.strokeStyle = `rgba(255,250,220,${a})`; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-s * 2.5, 0); ctx.lineTo(s * 2.5, 0); ctx.moveTo(0, -s * 2.5); ctx.lineTo(0, s * 2.5); ctx.stroke(); }
   }
 }
-// 锦鲤：头朝 +x，身子一扭一扭，尾鳍跟着摆；spot 是背上的一块白斑（不要就传空）
 function drawKoi(s, body, spot, wig) {
   const w = Math.sin(wig) * 0.35, tx = -s * 0.95, ty = w * s * 0.6;
   ctx.fillStyle = body;
@@ -211,7 +209,6 @@ function drawKoi(s, body, spot, wig) {
   for (const sg of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 0.45, sg * s * 0.58, s * 0.38, s * 0.14, sg * 0.7, 0, 7); ctx.fill(); }
   if (spot) { ctx.fillStyle = spot; ctx.beginPath(); ctx.ellipse(s * 0.25, -s * 0.08, s * 0.48, s * 0.24, 0.15, 0, 7); ctx.fill(); }
 }
-// ---------- 命中图案：以命中点为中心，放大并淡出 ----------
 function drawGlyph(kind, r, rgb, a) {
   const c = `rgba(${rgb},${a})`, w = `rgba(255,255,255,${a * 0.8})`;
   ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -236,7 +233,6 @@ function drawGlyph(kind, r, rgb, a) {
     ctx.fillStyle = w; ctx.beginPath(); ctx.arc(0, 0, r * 0.1, 0, 7); ctx.fill();
   }
 }
-// ---------- 天上的东西：月亮、太阳、血月、日蚀、极光、金莲、裂月、云日、凤凰、天河 ----------
 function drawOrb(T, mx, my, mr, t) {
   const o = T ? T.orb : 'moon', c = T ? T.orbC : '255,236,210';
   const glow = (r0, r1, a) => { const g = ctx.createRadialGradient(mx, my, r0, mx, my, r1); g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(mx - r1, my - r1, r1 * 2, r1 * 2); };
@@ -261,7 +257,7 @@ function drawOrb(T, mx, my, mr, t) {
     glow(mr * 0.6, mr * 5, 0.4);
     disk(`rgb(${c})`);
     ctx.fillStyle = 'rgba(60,0,10,0.35)'; [[-0.3, -0.2, 0.25], [0.28, 0.18, 0.32], [-0.05, 0.42, 0.14]].forEach(([a, b, r]) => { ctx.beginPath(); ctx.arc(mx + a * mr, my + b * mr, r * mr, 0, 7); ctx.fill(); });
-    ctx.strokeStyle = 'rgba(20,0,4,0.7)'; ctx.lineWidth = mr * 0.05;   // 划过月面的黑云
+    ctx.strokeStyle = 'rgba(20,0,4,0.7)'; ctx.lineWidth = mr * 0.05;
     for (let k = 0; k < 3; k++) { const yy = my - mr * 0.5 + k * mr * 0.5, dx = Math.sin(t * 0.2 + k) * mr * 0.3; ctx.beginPath(); ctx.moveTo(mx - mr * 1.6 + dx, yy); ctx.quadraticCurveTo(mx + dx, yy - mr * 0.15, mx + mr * 1.6 + dx, yy + mr * 0.05); ctx.stroke(); }
   } else if (o === 'eclipse') {
     glow(mr * 0.9, mr * 4.5, 0.5);
@@ -283,7 +279,7 @@ function drawOrb(T, mx, my, mr, t) {
       const g = ctx.createLinearGradient(0, -w, 0, w); g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(0.5, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
       ctx.fillStyle = g; ctx.fillRect(-L, -w, L * 2, w * 2);
     }
-    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(8,6,28,0.32)'; ctx.beginPath();   // 尘带
+    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(8,6,28,0.32)'; ctx.beginPath();
     for (let x = -L; x <= L; x += mr * 0.5) ctx.lineTo(x, Math.sin(x / (mr * 2.6)) * mr * 0.22 - mr * 0.12);
     for (let x = L; x >= -L; x -= mr * 0.5) ctx.lineTo(x, Math.sin(x / (mr * 2.6) + 0.8) * mr * 0.16 + mr * 0.1);
     ctx.fill(); ctx.globalCompositeOperation = 'lighter';
@@ -291,14 +287,14 @@ function drawOrb(T, mx, my, mr, t) {
       const x = (hash(k + 210) - 0.5) * L * 2, y = (hash(k + 330) + hash(k + 450) - 1) * mr * 1.7, tw = 0.35 + 0.65 * Math.sin(t * (0.8 + hash(k + 570) * 2.2) + k) ** 2, z = 1.2 + hash(k + 690) * 2.2;
       ctx.fillStyle = `rgba(${k % 5 ? '255,255,255' : '255,200,240'},${0.7 * tw})`; ctx.fillRect(x - z / 2, y - z / 2, z, z);
     }
-    ctx.rotate(0.12); ctx.scale(1, 0.46);   // 星系盘斜着放，旋臂在盘里慢慢转
+    ctx.rotate(0.12); ctx.scale(1, 0.46);
     for (let arm = 0; arm < 2; arm++) for (let k = 0; k < 48; k++) {   // 旋臂
       const q = k / 48, an = arm * Math.PI + q * 4.4 + t * 0.05, r = mr * (0.2 + q * 1.7);
       ctx.fillStyle = `rgba(${q < 0.45 ? '255,235,250' : c},${0.6 * (1 - q)})`;
       ctx.beginPath(); ctx.arc(Math.cos(an) * r, Math.sin(an) * r, (1 - q) * 4.5 + 1.2, 0, 7); ctx.fill();
     }
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, mr * 1.05); g.addColorStop(0, 'rgba(255,252,255,0.95)'); g.addColorStop(0.25, `rgba(${c},0.55)`); g.addColorStop(1, `rgba(${c},0)`);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, mr * 1.05, 0, 7); ctx.fill();   // 星核（压扁成斜着的椭圆，不像月亮）
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, mr * 1.05, 0, 7); ctx.fill();
     ctx.restore();
   } else if (o === 'lotus') {   // 金莲托月
     glow(mr * 0.6, mr * 5, 0.42);
@@ -336,7 +332,6 @@ function drawOrb(T, mx, my, mr, t) {
     ctx.restore();
   }
 }
-// 光柱：从天上斜照下来的几道光（传说场景）
 function drawRays(T, mx, my) {
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (let k = 0; k < 5; k++) {
@@ -348,7 +343,6 @@ function drawRays(T, mx, my) {
   }
   ctx.restore();
 }
-// 天气：按时间算出位置，不用存状态（世界坐标里画，跟着镜头）
 function drawWeather(T, sc) {
   const n = Math.round((T.legend ? 90 : 42) * (SETTINGS.quality === 'low' ? 0.4 : SETTINGS.quality === 'mid' ? 0.7 : 1)), spanX = W / sc + 200, top = -groundY() / sc - 60, spanY = -top + 30, rise = WX_RISE[T.wx];
   for (let i = 0; i < n; i++) {
@@ -367,7 +361,6 @@ function drawWeather(T, sc) {
     ctx.restore();
   }
 }
-// 卡面和图鉴演示用：在一块画布里画出整个皮肤场景
 function paintSceneCard(CW, CH, T, t, u) {
   const bg = ctx.createLinearGradient(0, 0, 0, CH);
   T.sky.forEach((c, k) => bg.addColorStop([0, 0.45, 0.75, 1][k], c));
@@ -375,7 +368,7 @@ function paintSceneCard(CW, CH, T, t, u) {
   ctx.fillStyle = '#fff';
   for (let i = 0; i < 40 * (T.stars === undefined ? 1 : T.stars); i++) { ctx.globalAlpha = 0.25 + 0.5 * hash(i + 30); ctx.fillRect(hash(i) * CW, hash(i + 50) * CH * 0.5, 1.2 * u, 1.2 * u); }
   ctx.globalAlpha = 1;
-  const keepW = W; W = CW;   // 极光按画布宽度画
+  const keepW = W; W = CW;
   drawOrb(T, CW * 0.66, CH * 0.24, Math.min(CW, CH) * 0.13, t);
   W = keepW;
   const mt = T.mtn || SCN_DEF.mtn;

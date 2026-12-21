@@ -1,8 +1,7 @@
-// 英文界面词条 · 天工传世典藏、玄机、青鸾新皮肤、大型团战模式卡片、键位设置分类。
-// 规则和其他 30-ui-copy 文件一样：键必须和源码里的中文一字不差，同一个键只写一次。
-// 拼出来的句子（「传世 · 斩数 · 青锋 | 青花龙泉」「司南浑仪 · 武库」）靠 i18n.js 按分隔符逐段查，所以这里只要每一段都有译文。
+/** @module src/data/30-ui-copy-24-heirloom-and-modes.js — 30 UI Copy 24 Heirloom And Modes module. */
+
+// --- Module Execution ---
 Object.assign(UI_COPY_EN, {
-  // 天工传世 · 器灵纪（src/armory-core.js、src/armory/）
   "传世": "Heirloom",
   "斩数": "Kill Counter",
   "传世斩数": "Heirloom Kill Counter",
@@ -32,9 +31,7 @@ Object.assign(UI_COPY_EN, {
   "浑天玑衡": "Celestial Armillary",
   "敦煌飞天": "Dunhuang Apsara",
   "剔红镇岳": "Carved Lacquer Mountain",
-  // 青鸾的新皮肤
   "翠羽铃医": "Jade-Feather Healer",
-  // 玄机（图鉴、关卡）
   "玄机台": "Xuanji Terrace",
   "三臂星规控距 · 星火压制与重力场削减架势(810血)": "Three-arm compass controls range · Star fire pressure and a gravity field that wears down Poise (810 HP)",
   "【星枢牵引 · 刻线聚元】星规流火与重力力场持续削防攒气；奥义「星宿归元」循星轨六连斩后合拢三臂重击。": "[Star Pivot Pull · Etched Lines Gather Qi] Gauge Spark and the gravity field keep wearing down defense and build meter. Ultimate \"Celestial Alignment\" follows the star path with six slashes, then closes all three arms into a heavy strike.",
@@ -51,7 +48,6 @@ Object.assign(UI_COPY_EN, {
   "✦ 重力削防": "✦ Gravity Guard Break",
   "重力削防": "Gravity Guard Break",
   "星火穿刺": "Star Fire Pierce",
-  // 习武 · 大型团战卡片和面板（src/page.html）
   "2v2 · 4人": "2v2 · 4 players",
   "3v3 · 6人": "3v3 · 6 players",
   "5v5 · 10人": "5v5 · 10 players",
@@ -111,7 +107,6 @@ Object.assign(UI_COPY_EN, {
   "战术与统帅": "Tactics and Command",
   "战况总览": "Battle overview",
   "刃影武库 · 排位赛 · 好友约战 · 技能升级": "RenYing Armory · Ranked · Friend matches · Skill upgrades",
-  // 设置 · 键位分类（src/game/05-ui/17-home-04-settings.js）
   "键位分类": "Key categories",
   "默认方案 · 点击按键改键，按 Esc 取消": "Default layout · Click a key to rebind it, Esc to cancel",
   "鼠标亦可直接操作：左键轻击与蓄力，右键腾空闪，左键加右键施放远程招式；冲突按键会自动互换。": "You can also use the mouse: left click for light attacks and charging, right click for an air dodge, and left plus right for ranged moves. Conflicting keys swap automatically.",
@@ -133,7 +128,6 @@ Object.assign(UI_COPY_EN, {
   "分派任务": "Assign Task",
   "战意号令": "Battle Cry",
   "FULL AUTO：一键全自动优化全阵容徽记、皮肤、灵宠、架势、招式并清理重复饰品": "FULL AUTO: one click to optimize emblems, skins, pets, stances and moves for the whole roster, and clear duplicate cosmetics",
-  // 墨迹色彩与无尽试炼赐福
   "墨迹色彩": "Ink Brush Palette",
   "松烟原墨": "Pine Soot (Default)",
   "朱砂赤墨": "Cinnabar Vermilion",

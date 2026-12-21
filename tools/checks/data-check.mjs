@@ -1,40 +1,32 @@
 #!/usr/bin/env node
-// 构建时检查 src/data/ 的数据表：必填字段、不认识的字段、编号唯一、引用的东西存在。有一处不对就退出码 1，tools/build.py 会停下来。
-//   node tools/checks/data-check.mjs
-// 加一张新表：在下面 TABLES 里加一项 { name, check(t, env, err) }，name 是表的全局名字。
-//
-// 文件结构：
-//   1. 通用的形状检查（shape / unique / 对话行）
-//   2. 侠客：属性、外观、招式、列传、故事写法（checkHeroes）
-//   3. 模式和点将台顺序（checkModes）
-//   4. 山河异境的地图（checkMaps）
-//   5. 界面文案的中英对照（checkUiCopy）
-//   6. 英文模板 PATTERNS_EN（checkPatterns）
-//   7. 过期词条（staleCopy）
-//   8. 入口：在无画面沙盒里载入游戏，逐表检查，汇总报错
-//
-// 找 bug 提示：报错格式是「位置：原因」，位置写的是表名和下标（如 HEROES[3].char），照着去 src/data/ 找。
+/** @module tools/checks/data-check.mjs — Data Check module. */
+
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import vm from 'node:vm';
 import { dataFiles } from '../ai/ai-code.mjs';
 import { makeEnv } from '../ai/ai-arena.mjs';
 
 import { fileURLToPath } from 'node:url';
+
+// --- Constants & State ---
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const errors = [];
+
+// --- Internal Helpers ---
 const err = (where, msg) => errors.push(`${where}：${msg}`);
+
+// --- Constants & State ---
 const UI_COPY_FILES = readdirSync(ROOT + 'src/data')
   .filter(name => /^30-ui-copy-[a-z0-9-]+\.js$/.test(name))
   .sort()
   .map(name => `src/data/${name}`);
 
-// ---------- 通用的形状检查 ----------
-// spec 的写法：'str' 非空字符串、'num' 数字、'pos' 正数、'int' 整数、'bool'、'arr' 数组、'obj' 对象、'any'；
-// 字段名后面带 ? 是选填。spec 里没写的字段算写错（多半是拼错了字段名）。
 const TYPES = {
   str: v => typeof v === 'string' && v.length > 0, num: v => typeof v === 'number' && isFinite(v), pos: v => typeof v === 'number' && v > 0,
   int: v => Number.isInteger(v), bool: v => typeof v === 'boolean', arr: Array.isArray, obj: v => !!v && typeof v === 'object' && !Array.isArray(v), any: () => true,
 };
+
+// --- Internal Helpers ---
 function shape(where, o, spec) {
   if (!TYPES.obj(o)) { err(where, '应该是一个对象 { … }'); return false; }
   const known = new Set();
@@ -54,14 +46,15 @@ const unique = (where, list, what) => {
 const line = (where, l) => { if (!Array.isArray(l) || l.length !== 2 || typeof l[0] !== 'string' || !TYPES.str(l[1])) err(where, `对话一行要写成 [说话的人, 话]，现在是 ${JSON.stringify(l)}`); };
 const lines = (where, ls) => { if (!Array.isArray(ls) || !ls.length) err(where, '要有至少一行对话'); else ls.forEach((l, i) => line(`${where}[${i}]`, l)); };
 
-// ---------- 侠客 ----------
+// --- Constants & State ---
 const STAT = { hp: 'pos', walk: 'pos', speed: 'pos', dmg: 'pos', reach: 'pos', swing: 'pos', jump: 'pos', weight: 'pos', defRating: 'pos', guardMax: 'pos', guardStab: 'pos', guardChip: 'num', guardRegen: 'pos', poise: 'pos', size: 'pos' };
 const LOOK = { body: 'str', shade: 'str', outline: 'str', outlineA: 'num', scarf: 'str', slash: 'str', blade: 'str', head: 'str', weapon: 'str', 'hair?': 'str' };
 const CHAR = { id: 'str', name: 'str', role: 'str', diff: 'int', escCD: 'pos', skill: 'str', skill2: 'str', ult: 'str', passive: 'str', passiveName: 'str', passiveDesc: 'str',
   stat: 'obj', look: 'obj', ai: 'obj', beats: 'arr', weakTo: 'arr', 'meterMul?': 'pos', 'hitFeel?': 'pos', 'moveMods?': 'obj', 'jumps?': 'int', 'fly?': 'pos', 'scaling?': 'num', 'inkShot?': 'bool', 'cancel?': 'obj', 'clone?': 'obj', 'profile?': 'obj' };
 const CANCEL_SPEC = { blockEarly: 'num', chainAt: 'num', skill2FromLight: 'bool', skillOnHit: 'bool' };
-// 雾身（离影）：上限、存在秒数、拴绳距离、换影结印 / 凝身 / 无敌秒数、打碎一个给对手多少气
 const CLONE_SPEC = { max: 'int', life: 'pos', leash: 'num', swapSeal: 'pos', swapLand: 'pos', swapInvul: 'pos', breakMeter: 'num', swapPathDmg: 'num', swapPathPad: 'num', 'hp?': 'pos', 'subHp?': 'pos', 'swapArmor?': 'num', 'swapFreeze?': 'num', 'waveDmg?': 'num', 'waveGuardMul?': 'num', 'shadowMarkMax?': 'pos', 'shadowBurstDmg?': 'pos', 'shadowExecDmg?': 'pos', 'shadowExecWindow?': 'pos' };
+
+// --- Internal Helpers ---
 function checkClone(w, c) {
   if (!shape(w, c, CLONE_SPEC)) return;
   if (!(c.max >= 1 && c.max <= 10)) err(w, `max 是场上最多几个雾身，只能是 1~10，现在是 ${c.max}`);
@@ -70,13 +63,15 @@ function checkClone(w, c) {
   for (const k of ['swapSeal', 'swapLand', 'swapInvul']) if (c[k] !== undefined && !(c[k] <= 1)) err(w, `${k} 是秒数，不能超过 1，现在是 ${c[k]}`);
   if (!(c.breakMeter >= 0 && c.breakMeter <= 100)) err(w, `breakMeter 是 0~100 的气，现在是 ${c.breakMeter}`);
 }
-// 一招普攻（src/data/01-moves.js 的 MOVES）；侠客的 moveMods 每项都是选填，另外可以写 dmgAbs、suAdd、reachMul
+
+// --- Constants & State ---
 const MOVE = { p: 'arr', su: 'num', ac: 'pos', rc: 'num', dmg: 'num', kb: 'arr', stun: 'num', hs: 'num', box: 'arr', next: 'obj',
   'lunge?': 'num', 'snd?': 'str', 'launch?': 'bool', 'jumpCancel?': 'bool', 'air?': 'bool', 'knock?': 'bool', 'unblockable?': 'bool', 'big?': 'bool', 'track?': 'bool', 'spike?': 'bool', 'hitNext?': 'obj' };
 const MOVE_MOD = { ...Object.fromEntries(Object.entries(MOVE).map(([k, t]) => [k.endsWith('?') ? k : k + '?', t])), 'dmgAbs?': 'num', 'suAdd?': 'num', 'reachMul?': 'pos' };
 const FOREST = { hero: 'str', heroName: 'str', title: 'str', place: 'str', synopsis: 'str', stageNames: 'arr', waveDialogues: 'arr', bossIntro: 'str' };
 const FIGHT = { foe: 'str', lv: 'str', goal: 'str', 'time?': 'pos', 'hp?': 'pos', 'foeHp?': 'pos', 'mySc?': 'arr', 'foeSc?': 'arr' };
 
+// --- Internal Helpers ---
 function checkFight(where, f, env, ids) {
   if (!shape(where, f, FIGHT)) return;
   if (!ids.includes(f.foe)) err(where, `对手 ${f.foe} 不是侠客`);
@@ -106,7 +101,6 @@ function checkSaga(where, s, env, ids) {
   if (!choice) { err(where, '前四节里要有一节写 choice 抉择'); return; }
   const w = `${where}.nodes[4]`, n = s.nodes[4], flags = choice.opts.map(o => o.f);
   if (!shape(w, n, { place: 'str', name: 'str', pre: 'any', fight: 'any', 'post?': 'any', end: 'obj' })) return;
-  // 第 5 节的 pre / fight / post 可以不分抉择，也可以写成 { flag: 内容 }；end 一定按抉择分
   const byFlag = (k, each) => {
     const v = n[k];
     if (v === undefined) return;
@@ -124,7 +118,6 @@ function checkSaga(where, s, env, ids) {
     if (shape(`${w}.end.${f}`, e, { title: 'str', text: 'arr' })) lines(`${w}.end.${f}.text`, e.text);
   }
 }
-// 故事的统一写法（字段齐不齐上面已经查过，这里查写法；模板写在 src/data/00-heroes.js 的说明里）
 function checkStory(w, h) {
   const n = h.char.name, f = h.forest, s = h.saga;
   const title = (k, t) => { if (!new RegExp(`^${n}传 · [^ ·]{2,8}$`).test(t)) err(w, `${k} 要写成「${n}传 · 两到八个字」，现在是「${t}」`); };
@@ -146,12 +139,10 @@ function checkStory(w, h) {
   const ends = Object.values(s.nodes[4].end || {}).map(e => e && e.title);
   unique(w + ' saga.nodes[4].end', ends, '结局标题');
 }
-// base：侠客的 cancel 已经并上了通用的 CANCEL，只查他自己改过的项（和 base 不一样的），通用那份的错在 CANCEL 报一次就够
 function checkCancel(w, c, base) {
   if (!shape(w, c, base ? Object.fromEntries(Object.entries(CANCEL_SPEC).map(([k, t]) => [k + '?', t])) : CANCEL_SPEC)) return;
   for (const k of ['blockEarly', 'chainAt']) if (k in c && (!base || c[k] !== base[k]) && !(c[k] >= 0 && c[k] <= 1)) err(w, `${k} 是 0~1 的比例，现在是 ${c[k]}`);
 }
-// 一招里引用别的东西：连段接的招要存在，音效要有，判定框四个数、击退两个数
 function checkMove(w, m, env) {
   for (const k of ['next', 'hitNext']) for (const [btn, to] of Object.entries(m[k] || {})) {
     if (!['light', 'heavy'].includes(btn)) err(w, `${k} 只能写 light / heavy，现在有 ${btn}`);
@@ -163,14 +154,11 @@ function checkMove(w, m, env) {
   if (m.p !== undefined && !(m.p.length === 2 && m.p.every(TYPES.str))) err(w, `p 要写成 [起手动作, 出手动作]`);
   for (const k of ['su', 'rc']) if (m[k] !== undefined && m[k] < 0) err(w, `${k} 不能是负数`);
 }
-// 招式表：每招的字段都要齐（形状见上面的 MOVE）
 function checkMoves(env) {
   for (const [k, m] of Object.entries(env.MOVES)) if (shape(`src/data/01-moves.js MOVES.${k}`, m, MOVE)) checkMove(`src/data/01-moves.js MOVES.${k}`, m, env);
   checkCancel('src/data/01-moves.js CANCEL', env.CANCEL, null);
 }
-// 侠客表：每位侠客的 char / look / stat / 招式改动 / 列传 / 故事，以及 id 不重复、克制关系指向存在的侠客
 function checkHeroes(env) {
-  // 每个文件单独跑一遍，看它登记了哪位侠客，好对上文件名
   const ctx = vm.createContext({});
   const byFile = [];
   for (const p of dataFiles()) {
@@ -224,7 +212,6 @@ function checkHeroes(env) {
     checkSaga(w + ' saga', h.saga, env, ids);
     if (TYPES.obj(f) && TYPES.str(f.title) && TYPES.str(f.synopsis) && TYPES.str(f.bossIntro) && Array.isArray(f.stageNames) && Array.isArray(f.waveDialogues) && TYPES.obj(h.saga) && TYPES.str(h.saga.title) && TYPES.str(h.saga.motive)) checkStory(w, h);
   });
-  // 皮肤：<前缀>_xxx 的皮肤要属于这个前缀的侠客
   const bySkin = Object.fromEntries(H.map(h => [h.skin, h.id]));
   for (const [k, s] of Object.entries(env.SKINS)) {
     const owner = bySkin[k.split('_')[0]];
@@ -232,7 +219,6 @@ function checkHeroes(env) {
   }
 }
 
-// ---------- 模式和点将台顺序 ----------
 function checkModes(env) {
   const { BP_ORDERS, MODES, ROOM_MODES, MODE_DEFAULT } = env;
   for (const [k, o] of Object.entries(BP_ORDERS)) {
@@ -269,7 +255,6 @@ function checkModes(env) {
   }
 }
 
-// ---------- 山河异境的地图 ----------
 function checkMaps(env) {
   const { MAPS, MAP_POOL } = env, w0 = 'src/data/12-maps.js';
   const heroIds = new Set((env.HEROES || []).map(h => h.id));
@@ -301,9 +286,6 @@ function checkMaps(env) {
   }
 }
 
-// 以后的表在这里加一项（表还没写进 src/data/ 时会跳过）
-// ---------- 界面文案（中文 → 英文） ----------
-// 键、值都要是非空字符串；同一句中文写了两遍的话，后一行会悄悄盖掉前一行，所以按源码逐行查重
 function checkUiCopy(env) {
   const where = 'src/data/30-ui-copy-*.js';
   const t = env.UI_COPY_EN;
@@ -312,14 +294,11 @@ function checkUiCopy(env) {
     if (!TYPES.str(k) || k !== k.trim()) err(where, `键 ${JSON.stringify(k)} 要是非空、首尾没有空白的中文原文`);
     if (!TYPES.str(v)) err(where, `「${k}」的译文应该是非空字符串，现在是 ${JSON.stringify(v)}`);
   }
-  const keys = [];   // 侠客说明的译文在 31-hero-copy.js 里补进同一张表：所有文件合起来查重
+  const keys = [];
   for (const f of [...UI_COPY_FILES, 'src/data/31-hero-copy.js']) for (const m of readFileSync(ROOT + f, 'utf8').matchAll(/^\s*("(?:[^"\\]|\\.)*")\s*:/gm)) keys.push(JSON.parse(m[1]));
   unique('30-ui-copy chunks + 31-hero-copy.js', keys, '键');
 }
 
-// ---------- 英文模板（src/i18n.js 的 PATTERNS_EN） ----------
-// 每一项都要是 [正则, 替换函数或字符串]。两段模板合并时少一个逗号，[a, b] [c, d] 会被当成取下标，
-// 悄悄变成 undefined，英文界面一查表就报错；同一个正则写了两遍，后一条永远用不上。
 function checkPatterns() {
   const where = 'src/i18n.js PATTERNS_EN';
   const ctx = vm.createContext({ window: {}, console });
@@ -340,17 +319,10 @@ function checkPatterns() {
   });
 }
 
-// ---------- 词条有没有过期（本机提醒，CI 里算错） ----------
-// 30-ui-copy chunks / 31-hero-copy.js 的中文键在 src/ 和 cloudflare/ 的源码里都找不到，多半是中文改了、英文没跟着改，
-// 这条英文已经用不上，界面上那句会退回中文。运行时拼出来的句子（星座皮肤「双子·星冕」、带数字的提示）
-// 不会原样出现在源码里：把键按非汉字切开，每一段（两个字以上）都找得到就算还在用。
-// 加 --strict-copy 就当成错误；CI 里 tools/build.py 会自动加上（环境变量 CI），本机只提醒。
 function staleCopy() {
   const COPY = [...UI_COPY_FILES, 'src/data/31-hero-copy.js'], SKIP = [...COPY, 'src/i18n.js', 'cloudflare/worker.bundle.js'];
   const walk = d => readdirSync(ROOT + d).flatMap(f => { const p = d + '/' + f; return statSync(ROOT + p).isDirectory() ? walk(p) : [p]; });
   const hay = [...walk('src'), ...walk('cloudflare')].filter(p => /\.(js|mjs|html)$/.test(p) && !SKIP.includes(p)).map(p => readFileSync(ROOT + p, 'utf8')).join('\n');
-  // 查一句话在不在源码里：原样找一遍；带引号、反斜杠、换行的再按源码里转义后的写法找一遍。
-  // 同一段短语会被问好几次，查过的记下来；转义后和原文一样时不再重复扫一遍（hay 有几 MB，没找到就要从头扫到尾）
   const seen = new Map();
   const has = t => {
     let r = seen.get(t);
@@ -370,8 +342,7 @@ function staleCopy() {
   return out;
 }
 
-// ---------- 入口 ----------
-// 每张表的名字（沙盒里的全局变量名）和检查函数
+// --- Constants & State ---
 const TABLES = [
   { name: 'MOVES', check: checkMoves },
   { name: 'HEROES', check: checkHeroes },
@@ -381,11 +352,21 @@ const TABLES = [
 ];
 
 const env = await makeEnv();
+
+// --- Internal Helpers ---
 const get = name => env.run(`typeof ${name} === 'undefined' ? undefined : ${name}`);
+
+// --- Constants & State ---
 const refs = Object.fromEntries(['LEVELS', 'SAGA_GOAL', 'SC_BY', 'SKILLS', 'ULTS', 'WEAPON_LEN', 'MOVES', 'SKINS', 'BP_ORDERS', 'MODES', 'ROOM_MODES', 'MODE_DEFAULT', 'UI_COPY_EN', 'CANCEL', 'SFX', 'MAPS', 'MAP_POOL', 'HEROES'].map(k => [k, get(k)]));
+
+// --- Module Execution ---
 for (const t of TABLES) if (get(t.name) !== undefined) t.check(refs);
 checkPatterns();
+
+// --- Constants & State ---
 const stale = staleCopy();
+
+// --- Module Execution ---
 if (stale.length && process.argv.includes('--strict-copy')) for (const x of stale) err(x, '源码里已经找不到这句中文（改过中文没改英文？），这条英文用不上了');
 if (errors.length) {
   console.log(`src/data/ 的数据表有 ${errors.length} 处不对：`);

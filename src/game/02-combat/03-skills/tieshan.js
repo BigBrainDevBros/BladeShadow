@@ -1,5 +1,7 @@
+/** @module src/game/02-combat/03-skills/tieshan.js — Tieshan module. */
+
+// --- Module Execution ---
 Object.assign(SKILLS, {
-  // ---- 铁山 · Q：震地（quake） ----
   quake: { name: '震地', cd: 8, breakout: true, desc: '双手擎刀，怒砸大地，地裂冲击波范围大增（扩大35%）。起手带霸体（抵挡1次攻击），砸地直击施加【撼地重震】（0.45 秒脑震荡），把人掀上云霄。唯腾空者不受地裂所侵。',
     start(f) { f.armorT = 0.28; f.armorHits = 1; f.vx = 0; if (f.y < 0) f.vy = Math.min(f.vy, 0); },
     update(f, foe) {
@@ -17,7 +19,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['ts_lift', 20] : ['ts_slam', 60],
     ai: (me, foe, d) => d < 420 && foe.onGround() },
-  // ---- 铁山 · R（右键）：铁壁冲（ironwall） ----
   ironwall: { name: '铁壁冲', cd: 6, nofric: true, desc: '狂暴冲锋掀起通天巨浪（通天判定，彻底封锁空中跳跃与腾空位移）。携千钧重势巨浪拍岸，对空中敌人强行下砸截落，双倍瓦解一切格挡！',
     start(f) { f.armorT = 0.38; f.armorHits = 1; f.vx = 0; },
     update(f, foe) {
@@ -33,7 +34,6 @@ Object.assign(SKILLS, {
         const isCrimson = f.skinKey === 'ts_crimson';
         const waveRGB = isCrimson ? '255,60,70' : '255,200,100';
 
-        // 巨浪推进视觉：多层直插云霄的狂涛气浪粒子
         if (!RESIM) {
           const wx = f.x + f.face * 55;
           for (let h = 0; h < 6; h++) {
@@ -46,7 +46,6 @@ Object.assign(SKILLS, {
           dust(f.x + f.face * 35, f.y, 4);
         }
 
-        // 通天巨浪判定：平地擂台直贯云霄（-2200px），多层战场限高至本层上空（-340px）避免穿楼误伤
         const waveTop = typeof battleMapOn === 'function' && battleMapOn() ? -340 : -2200;
         if (strike(f, foe, {
           box: [-10, waveTop, 135, 0],

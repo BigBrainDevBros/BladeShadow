@@ -1,10 +1,12 @@
+/** @module tools/tests/econ/45-retired-hero-skins.mjs — 45 Retired Hero Skins module. */
+
+// --- Module Execution ---
 section('退场侠客的饰品：旧款换成接替的那一款；上一版丢掉了的按流水原样找回（每个号只做一次）');
 {
   T = nextNoon();
   const map = C.RETIRED, olds = Object.keys(map);
   ok(olds.length === 14 && olds.every(k => !C.isItem(k) && C.isItem(map[k]) && C.ITEM[map[k]].col && C.charOf(map[k])), '14 款旧款都有接替的那一款，旧编号不再是饰品');
   ok(olds.every(k => !C.HERO_IDS.includes({ yu: 'youhuang', pl: 'polang' }[k.split('_')[0]])), '旧款只属于已经退场的幽篁、破浪');
-  // 存档里旧款还在（上一版还没读过这个号）：读进来直接换编号，斩数和名字标签照旧
   const n0 = C.normalize({ ...C.blank(), nid: 9, inv: [{ i: 3, k: 'yu_sf1', st: 7, n: '旧名', t: T, src: 'case' }], via: ['yu_sf1', 'pl_st1'], promoKeys: ['yu_ic1'],
     hist: [{ t: T, kind: 'sell', k: 'pl_st3', st: -1, price: 9 }] }, { now: T, uid: 'x' });
   ok(n0.inv.length === 1 && n0.inv[0].k === 'ql_sf1' && n0.inv[0].st === 7 && n0.inv[0].n === '旧名' && n0.inv[0].i === 3, '库存里的旧款换成新款，编号、斩数、名字照旧', n0.inv);
@@ -14,7 +16,6 @@ section('退场侠客的饰品：旧款换成接替的那一款；上一版丢�
   C.normalize(C.blank(), env0);
   ok(env0.skins.join() === 'ql_sf1,qf_p1' && !env0.equip.youhuang && env0.equip.qingfeng === 'qf_p1', '可穿的皮肤换成新编号、去重；穿在退场侠客身上的拿掉', env0);
 
-  // 老号 A：旧款还在存档里，还有一件挂在市场上
   const A = await newUser('retire_a', { ink: 100 });
   await econ(A.token, 'sync');
   const sa = stateOf(A.uid), la = 'a1b2c3d4e5f60718';
@@ -39,7 +40,6 @@ section('退场侠客的饰品：旧款换成接替的那一款；上一版丢�
   await econ(A.token, 'sync');
   ok(!stateOf(A.uid).lst.length && stateOf(A.uid).hist.some(h => h.kind === 'sold' && h.k === 'xw_ym2'), '卖家照常结账，记录里是新款');
 
-  // 老号 C：上一版读存档时旧款已经被丢掉了（库存、via 里都没了），可穿的皮肤和流水里还记着
   const D = await newUser('retire_c', { ink: 100 });
   await econ(D.token, 'sync');
   const sd = stateOf(D.uid), base = sd.nid + 10;
@@ -48,7 +48,7 @@ section('退场侠客的饰品：旧款换成接替的那一款；上一版丢�
   const logIt = (act, detail) => ENV.DB.raw.prepare('INSERT INTO econ_log (uid, at, act, ok, ink0, ink1, detail) VALUES (?, ?, ?, 1, 0, 0, ?)').run(D.uid, T - 86400e3, act, JSON.stringify(detail));
   logIt('open', { r: `yu_ic3#${base} st12` });
   logIt('trade', { ad: [`pl_st2#${base + 1}`, `pl_st2#${base + 2}`, `pl_st1#${base + 3}`], rm: [] });
-  logIt('trade', { rm: [`pl_st1#${base + 3}`] });   // 熔铸掉了的：不找回
+  logIt('trade', { rm: [`pl_st1#${base + 3}`] });
   logIt('open', { r: `pl_st4#${base + 4}` });
   const lid = 'f0e1d2c3b4a59687';
   ENV.DB.raw.prepare('INSERT INTO mkt (id, seller, k, st, item_json, price, at, state, paid) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)').run(lid, D.uid, 'pl_st4', -1, JSON.stringify({ i: base + 4, k: 'pl_st4', st: -1, n: '', t: T, src: 'case' }), 450, T);

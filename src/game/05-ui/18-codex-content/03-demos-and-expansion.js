@@ -1,3 +1,6 @@
+/** @module src/game/05-ui/18-codex-content/03-demos-and-expansion.js — 03 Demos And Expansion module. */
+
+// --- Constants & State ---
 const HERO_ULT_REPLAYS = {
   qingfeng: [
     { p: 'qf_charge', d: 0.48, lab: '纳刀 · 蓄势' },
@@ -338,7 +341,7 @@ const SKILL_FUN = {
   lingque: { passive: '飞梭织悬丝，碰一下就留下印记。', light: '子母飞梭刺得比针还快。', charge: '蓄力一梭子，隔着衣服都疼。', air: '凌波踏空，身法灵巧似惊雀。', skill: '飞梭脱手，丝线连着千里之外。', ranged: '印记一亮，瞬身穿刺直接清空CD！', ult: '万线归宗，漫天悬丝罗网避无可避。', esc: '悬丝一荡，人已在数丈之外。' }
 };
 
-// ======================= 扩展 20 位侠客专属图鉴内容与全套动画脚本 =======================
+// --- Module Execution ---
 Object.assign(PASSIVE_SHORT, {
   chixiao: '重击蓄力霸体 · 烈焰突刺与炎轮点燃对手(860血)',
   xuanji: '三臂星规控距 · 星火压制与重力场削减架势(810血)',
@@ -471,4 +474,5 @@ Object.assign(HERO_METER_EXPLAIN, {
   }
 })();
 
-let cxPrev = null;   // 正在预览的皮肤（null = 用自己装备的）
+// --- Constants & State ---
+let cxPrev = null;

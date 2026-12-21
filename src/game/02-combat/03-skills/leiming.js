@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/leiming.js — Leiming module. */
+
 Object.assign(SKILLS, {
-  // ---- 雷鸣 · Q：雷闪（thunderfist） ----
   thunderfist: { name: '雷闪', cd: 5, nofric: true, pass: true, desc: '身化雷光贴地疾冲。一拳贯穿附带【触电麻痹】（0.38 秒电击瘫痪硬直），命中触发跨层链式电弧跳击周围敌手，起手片刻后化为雷光霸体。',
     start(f) { f.armorT = 0; f.armorHits = 0; f.vx = 0; },
     update(f, foe) {
@@ -8,7 +9,6 @@ Object.assign(SKILLS, {
         if (strike(f, foe, { box: [-20, -110, 75, -10], dmg: 40, kb: [80, 0], stun: 0.38, hs: 0.08 })) {
           f.skill2CD = 0;
           if (typeof lightningArc === 'function') lightningArc(f.x, f.y - 60, foe.x, foe.y - 60, '255,245,150', 3.4, 0.24);
-          // 跨层链式电弧（全模式一致：自动跳电至周围最多 2 名敌人）
           if (!isClient()) {
             const chainList = findTargetsInRadius(f, foe.x, foe.y - 55, 320, 240, { exclude: [foe.idx] }).slice(0, 2);
             for (const cf of chainList) {
@@ -26,7 +26,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['lm_boxer', 28] : f.skPh === 1 ? ['lm_jab', 60] : ['idle', 14],
     ai: (me, foe, d) => d > 110 && d < 360 },
-  // ---- 雷鸣 · R（右键）：金刚雷铠（stomp） ----
   stomp: { name: '金刚雷铠', cd: 5.5, breakout: true, desc: '运转金刚雷体，架起防守雷铠（持续 0.55 秒，霸体护身）。期间遭贴身攻击时消解攻击并引落天雷反击（50 伤害，附带跨层连锁闪电）；远程攻击和雾身攻击不会引雷。',
     start(f) {
       f.vx = 0; if (f.y < 0) f.vy = Math.min(f.vy, 0);

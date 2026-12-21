@@ -1,11 +1,6 @@
-// ======================= 五诀战斗体系（= / + / - / * / /） =======================
-// 本文件：五诀通用机制与 20 位侠客秘传绝式（=）及破势连携（*）调度引擎。
-//   = (sigArt)     秘传绝式：每位侠客独有的第 4 个标志性武学（冷却 6~9s，0~15 气）
-//   + (qiSurge)    燃元增幅：耗 25 气（每套连招限 1 次），2.5s 内强化下一次重击/Q/R/=
-//   - (qiYield)    卸力化劲：耗 20 气（冷却 7s），取消收招或格挡硬直向后卸力滑步
-//   * (chainBreak) 破势连携：耗 30 气（每套连招限 1 次），命中确认后破招疾进衔接连携技
-//   / (riposte)    拆招反制：0 气（冷却 5s），10 帧精准拆招架势；↓+/ 跃步避低
-// 所有随机与物理量均走确定性逻辑，保障回滚联机与录像回放 100% 一致。
+/** @module src/game/02-combat/09-actions-03-fighter/04-five-arts.js — 04 Five Arts module. */
+
+// --- Constants & State ---
 const FIVE_ARTS = {
   SURGE_COST: 25,
   SURGE_DUR: 2.5,
@@ -25,10 +20,10 @@ const FIVE_ARTS = {
   GB_MOMENTUM_YIELD_REFUND: 1.5,
 };
 
-// 秘传绝式（=）与破势连携（*）注册表，由 05-five-arts-heroes.js 填充全部 20 位侠客
 const FIVE_ARTS_SIG = {};
 const FIVE_ARTS_LINKS = {};
 
+// --- Internal Helpers ---
 function stepFiveArtsTimers(f, foe) {
   f.sigCD = Math.max(0, (f.sigCD || 0) - STEP);
   f.qiSurgeT = Math.max(0, (f.qiSurgeT || 0) - STEP);
@@ -46,7 +41,6 @@ function stepFiveArtsTimers(f, foe) {
     f.qiYieldCD = 0;
     f.riposteCD = 0;
   }
-  // 当对手恢复中立（非受击/浮空/倒地/被擒且连击清零）时，重置单套连招的 + / * 使用上限
   if (foe && foe.comboHits === 0 && !['hitstun', 'launched', 'knockdown', 'held'].includes(foe.state)) {
     f.qiSurgeUsed = 0;
     f.chainBreakUsed = 0;
@@ -79,7 +73,7 @@ function tryQiSurge(f, c) {
   f.qiSurgeUsed = 1;
   fiveArtsBurstFX(f, '255,195,95', 105, '燃元增幅!');
   if (!RESIM && SFX.chargeFull) SFX.chargeFull();
-  return false; // 允许同帧继续出招
+  return false;
 }
 
 function tryQiYield(f, foe, c) {
@@ -116,7 +110,6 @@ function tryRiposte(f, foe, c) {
   const okState = ['idle', 'walk', 'block'].includes(f.state) && f.onGround();
   if (!okState || !c.consume('riposte')) return false;
   f.riposteCD = FIVE_ARTS.RIPOSTE_CD;
-  // ↓ + / ：跃步避低（跨过下段扫腿与贴地暗器）
   if (c.held && c.held.down) {
     f.face = foe && Math.abs(foe.x - f.x) > 8 ? (foe.x >= f.x ? 1 : -1) : f.face;
     f.state = 'air';
@@ -217,7 +210,6 @@ function executeHeroSigArt(f, foe) {
     }
     return true;
   }
-  // 兜底通用秘传斩（确保在任何侠客配置下均可用）
   f.vx = f.face * 420;
   startAttack(f, f.onGround() ? 'hv' : 'a1');
   if (f.move) {

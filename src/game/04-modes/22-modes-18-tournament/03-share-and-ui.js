@@ -1,3 +1,6 @@
+/** @module src/game/04-modes/22-modes-18-tournament/03-share-and-ui.js — 03 Share And UI module. */
+
+// --- Internal Helpers ---
 function tourB64UrlEncode(str) {
   const bytes = [];
   for (let i = 0; i < str.length; i++) {
@@ -275,6 +278,7 @@ function tourRender() {
   tourSaveLocal(TOUR);
 }
 
+// --- Module Execution ---
 if ($id('tourFormatSeg')) {
   $id('tourFormatSeg').addEventListener('click', e => {
     const b = e.target.closest('button[data-tfmt]');
@@ -373,6 +377,8 @@ if ($id('tourResetBtn')) {
     });
   });
 }
+
+// --- Internal Helpers ---
 function tourSaveLocal(tour = TOUR) {
   if (!tour) return false;
   try {
@@ -444,6 +450,8 @@ async function tourLoadPublicList() {
     el.innerHTML = `<div class="tour-st-head"><b>${cvT('公开赛程大厅')}</b><span>${list.length} ${cvT('场进行中/近期赛事')}</span></div><div class="tour-pub-grid">${list.slice(0, 8).map(t => `<button type="button" class="tour-pub-item" data-pub-code="${escapeHTML(t.code)}"><b>${escapeHTML(t.title)}</b><small>${escapeHTML(t.hostName)} · ${t.size}${cvT('强')} · ${cvT(t.status === 'completed' ? '已完赛' : '进行中')}</small></button>`).join('')}</div>`;
   } catch (e) { el.innerHTML = ''; }
 }
+
+// --- Module Execution ---
 if ($id('specStageBtn')) $id('specStageBtn').addEventListener('click', () => specHudToggleStage());
 if ($id('tourShareComBtn')) {
   $id('tourShareComBtn').addEventListener('click', () => {

@@ -1,5 +1,6 @@
-// 武库经济测试第 10 段：由 tools/tests/econ-test.mjs 按文件名顺序拼起来，和前面几段共用同一个本机 Worker 和数据库。
-// 找 bug 提示：失败时先看上面最近打印的 section 标题，在本文件里搜这个标题就是那一组断言。
+/** @module tools/tests/econ/10-inventory-and-market.mjs — 10 Inventory And Market module. */
+
+// --- Module Execution ---
 section('皮肤都在箱子里：游戏里原有的皮肤和武库的新皮肤，每款正好在一个武器箱里');
 {
   const src = gameJs();
@@ -48,7 +49,11 @@ section('注册：带上来的存档不能凭空造墨锭和武库皮肤');
 }
 
 section('正常流程：新手礼、开箱（不用钥匙）、穿上、挂到玩家市场、撤下');
+
+// --- Constants & State ---
 const A = await newUser('alice');
+
+// --- Module Execution ---
 {
   const g = await econ(A.token, 'gift');
   ok(g.ok && g.res.ok && g.state.cases.c1 === 1 && g.state.term === 1, '领新手礼：初刃武器箱 1 个、货郎 1 台', g);
@@ -257,13 +262,16 @@ section('重放：同一个请求编号发两次只算一次');
   ok(bad.status === 400, '没有合格的请求编号直接拒绝', bad);
 }
 
+// --- Constants & State ---
 let RACE_K = '';
+
+// --- Module Execution ---
 section('并发双花：同一件同时挂 12 次、同一个箱子同时开 12 次、同一单同时买');
 {
   const u = await newUser('racer');
   await econ(u.token, 'gift');
   const o = await econ(u.token, 'open', { c: 'c1' });
-  RACE_K = o.res.item.k;   // 这件后面以 50 卖掉了：开出来的要是霜狼（gc_wolf，初刃武器箱的绝世），玩家市场那段的成交记录会多一笔
+  RACE_K = o.res.item.k;
   const rs = await Promise.all(Array.from({ length: 12 }, () => econ(u.token, 'list', { i: o.res.item.i, price: 50 })));
   const wins = rs.filter(r => r.res && r.res.ok);
   ok(wins.length === 1 && stateOf(u.uid).lst.length === 1 && row('SELECT COUNT(*) AS n FROM mkt WHERE seller = ?', u.uid).n === 1, `12 个并发挂单只挂上 1 单（挂上 ${wins.length}）`, rs.map(r => r.res ? r.res.err || 'ok' : r.error));
@@ -401,7 +409,6 @@ section('玩家市场：只在玩家之间买卖饰品，标价自己定；卖�
   ok(profOf(B.uid).skins.includes('qf_p1') && mrow(l2.res.l).state === 1 && mrow(l2.res.l).buyer === B.uid && mrow(l2.res.l).paid === 0, '买家能穿；那一单标成卖掉、钱还没给卖家');
   ok(stateOf(B.uid).hist[0].kind === 'buy' && stateOf(B.uid).hist[0].k === 'qf_p1' && stateOf(B.uid).hist[0].price === 300, '买家的成交记录');
 
-  // 两个买家同时抢一单（gc_wolf，2000）
   const race = await Promise.all([...Array.from({ length: 6 }, () => econ(B.token, 'buy', { l: l3.res.l })), ...Array.from({ length: 6 }, () => econ(B2.token, 'buy', { l: l3.res.l }))]);
   const rw = race.filter(r => r.res && r.res.ok);
   const spent = (4700 - inkOf(B.uid)) + (5000 - inkOf(B2.uid));
@@ -419,7 +426,6 @@ section('玩家市场：只在玩家之间买卖饰品，标价自己定；卖�
   ok(late.res.err && late.res.err.includes('撤'), '撤下的单买不了', late.res);
   ok((await econ(S.token, 'cancel', { l: l2.res.l })).res.err, '卖掉的单撤不了');
 
-  // 买和撤同时撞上：只成一个
   const [e] = grant(S.uid, [{ k: 'ly_p1' }]);
   const le = await econ(S.token, 'list', { i: e.i, price: 77 });
   const ib = inkOf(B2.uid);
@@ -429,20 +435,18 @@ section('玩家市场：只在玩家之间买卖饰品，标价自己定；卖�
   await econ(S.token, 'sync');
   ok(boughtIt ? stateOf(S.uid).hist[0].kind === 'sold' : true, '买到的那种情况，卖家照样到账');
 
-  // 挂单不设上限：以前的上限是 20，挂到 25 单也都挂得上
   const many = grant(S.uid, Array.from({ length: 25 }, () => ({ k: 'ts_p1' })));
   const have = stateOf(S.uid).lst.length, rsMany = [];
   for (let i = 0; i < 25; i++) rsMany.push(await econ(S.token, 'list', { i: many[i].i, price: 5 + i }));
   ok(rsMany.every(r => r.res.ok) && stateOf(S.uid).lst.length === have + 25, `挂单不设上限：一共挂了 ${have + 25} 单都挂得上`, rsMany.map(r => r.res.err).filter(Boolean));
 
-  // 本机存档（没有服务器）：玩家市场用不了
   const env = { now: T, rnd: Math.random, uid: 'local', ink: 100, skins: [], equip: {}, server: false };
   const s = C.blank(); s.inv.push({ i: 1, k: 'qf_p1', st: -1, n: '', t: T, src: 'case' }); s.nid = 2;
   const lr = C.run(s, 'list', { i: 1, price: 10 }, env).res, br = C.run(s, 'buy', { l: '0123456789abcdef' }, env).res;
   ok(lr.err && br.err && lr.err.includes('服务器'), '本机存档挂单、买都会提示要连服务器', [lr, br]);
 
   const m2 = await market(B.token);
-  const early = RACE_K === 'gc_wolf' ? 1 : 0;   // 并发双花那段碰巧开出霜狼、以 50 卖掉的那一笔
+  const early = RACE_K === 'gc_wolf' ? 1 : 0;
   ok(m2.items.qf_p1.slast === 300 && m2.items.gc_wolf.last === 2000 && m2.items.gc_wolf.d === 1 + early && !m2.items.gc_wolf.n, '行情里记着最近成交价和 30 天成交几笔', m2.items.gc_wolf);
   const mi = await market(B.token, 'gc_wolf');
   ok(mi.deals.length === 1 + early && mi.deals[0].price === 2000 && mi.open.length === 0, '一款的成交记录（画走势用）', mi);
@@ -469,7 +473,6 @@ section('货郎：一次报一件，最多 5 件，买下就用掉；重发、�
   const race = await Promise.all(Array.from({ length: 8 }, () => econ(u.token, 'termNext', { n: 2 })));
   ok(race.filter(r => r.res && r.res.ok).length === 1 && stateOf(u.uid).tm.n === 3, '8 个并发“换下一件”只换了一次', race.map(r => r.res && (r.res.err || 'ok')));
   const o = stateOf(u.uid).tm.o;
-  // 偶尔会报到一件 5,000 墨锭买不起的（斩数版的 ★ 绝世）：让管理员先补上差的墨锭，这一段就不看运气
   if (inkOf(u.uid) < o.price) await call('POST', '/api/admin/adjust', { uid: u.uid, ink: o.price - inkOf(u.uid), why: '测试：报价比手里的墨锭高' }, ADMIN);
   const ink0 = inkOf(u.uid);
   const buys = await Promise.all(Array.from({ length: 6 }, () => econ(u.token, 'termBuy', { n: 3 })));
@@ -532,13 +535,11 @@ section('FULL AUTO 批量直售：无 50 件上限出售库存重复 + 自动撤
   T = nextNoon();
   const S = await newUser('faSeller', { ink: 1000 }), B = await newUser('faBuyer', { ink: 5000 });
   await econ(S.token, 'sync'); await econ(B.token, 'sync');
-  // 发放 62 件同款饰品（>50 件上限）以及 3 件拟挂市场饰品
   const dupes = grant(S.uid, Array.from({ length: 62 }, () => ({ k: 'qf_p1' })));
   const mktItems = grant(S.uid, [{ k: 'ts_p1' }, { k: 'lm_p1' }, { k: 'fy_p1' }]);
   const l1 = await econ(S.token, 'list', { i: mktItems[0].i, price: 200 });
   const l2 = await econ(S.token, 'list', { i: mktItems[1].i, price: 250 });
   const l3 = await econ(S.token, 'list', { i: mktItems[2].i, price: 300 });
-  // 买家先买走 l3（state=1, paid=0），l1/l2 仍为在售（state=0）
   const bought3 = await econ(B.token, 'buy', { l: l3.res.l, price: 300 });
   ok(l1.res.ok && l2.res.ok && l3.res.ok && bought3.res.ok, '挂出 3 单且买家买走其中 1 单');
   const inkBefore = inkOf(S.uid);
@@ -553,7 +554,6 @@ section('FULL AUTO 批量直售：无 50 件上限出售库存重复 + 自动撤
     '墨锭精确到账：已成交单按成交净额结账 + 未成交挂单与 61 件重复按基准价直售，无重复发奖', { got: inkOf(S.uid) - inkBefore, want: expectedNet3 + expectedMktRef + expectedDupesRef });
   ok(stAfter.inv.length === 1 && stAfter.lst.length === 0 && mrow(l1.res.l).state === 2 && mrow(l2.res.l).state === 2 && mrow(l3.res.l).state === 1 && mrow(l3.res.l).paid === 1,
     '库存保留 1 件最优饰品，D1 mkt 表两单未售已标 state=2，已售单 paid=1', { inv: stAfter.inv.length, lst: stAfter.lst.length });
-  // 再次同步不会重复结账或丢失物品
   const inkAfter = inkOf(S.uid);
   const sync2 = await econ(S.token, 'sync');
   ok(sync2.sold.length === 0 && inkOf(S.uid) === inkAfter && stateOf(S.uid).inv.length === 1, '再次同步墨锭与库存完全稳定');

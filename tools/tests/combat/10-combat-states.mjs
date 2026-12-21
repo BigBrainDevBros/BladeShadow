@@ -1,6 +1,6 @@
-// 战斗测试第 10 组：基础招式：蓄力斩（cs1 / cs2）的进入和释放、下劈 dl、每位侠客的普攻连段、技能和大招都能放出来。
-// 由 tools/tests/combat-test.mjs 按文件名顺序载入；每项 { name, fn }，fn 是在沙盒里执行的代码字符串，返回 { pass, error }。
-// 找 bug 提示：测试失败时报的是 name，在本文件里搜这个 name 就能找到它的代码。
+/** @module tools/tests/combat/10-combat-states.mjs — 10 Combat States module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: 'Charge attack transitions from neutral',

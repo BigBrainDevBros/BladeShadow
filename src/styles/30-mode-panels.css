@@ -1,5 +1,5 @@
-/* 第 3 层：招式类型标签、天魔讨伐、侠客列传、印章图标，以及触屏设备上加大的按钮。 */
-/* 招式类型 */
+/* src/styles/30-mode-panels.css — 30 Mode Panels stylesheet. */
+
 .type-tag, .pill-type {
   display: inline-block;
   padding: 1px 6px;
@@ -91,7 +91,7 @@
 .tower-perk-card.auspicious .tp-name { color: #ffe27a; }
 .tower-choices .tp-guidance { grid-column: 1 / -1; margin: 0; color: #f4d578; font-size: 13px; text-align: center; }
 .tower-choices .tp-owned { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--dim); text-align: center; }
-/* 天魔讨伐 */
+
 .home-gboss { border-color: rgba(200,60,80,.55); background: linear-gradient(120deg, rgba(200,60,80,.16), var(--panel) 60%); }
 .home-gboss .hc-kicker { color: #ff6b7a; }
 .home-gboss .hc-hp { display: block; height: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
@@ -122,7 +122,7 @@
 .gb-last, .gb-rule { font-size: 12px; color: var(--dim); }
 .gb-me { margin: 10px 0 0; font-size: 14px; }
 @media (max-width: 720px) { .gb-cols { grid-template-columns: 1fr; } }
-/* 侠客列传 */
+
 .saga-wrap { display: grid; grid-template-columns: 220px 1fr; gap: 14px; text-align: left; }
 .saga-heroes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; }
 .saga-heroes button { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 6px; align-items: center; padding: 5px 6px; background: rgba(255,255,255,.04); border: 1px solid var(--faint); border-radius: 6px; color: var(--v-white); cursor: pointer; font: inherit; text-align: left; }
@@ -162,9 +162,6 @@
 .st-hint { margin-top: 6px; font-size: 12px; color: var(--dim); text-align: right; }
 @media (max-width: 720px) { .saga-wrap { grid-template-columns: 1fr; } .saga-heroes { grid-template-columns: repeat(3, 1fr); } }
 
-
-
-/* v5.1 印章图标：朱砂底、篆刻边框，和标题的印章一个画风 */
   .sic { display: inline-flex; align-items: center; justify-content: center; width: 1.42em; height: 1.42em; margin-right: .42em; font: 400 max(12px, 1em)/1 var(--title); font-size: max(12px, 1em); font-style: normal; color: #fbeee0; background: var(--seal); border-radius: 3px; box-shadow: inset 0 0 0 1.4px #8e2a21, inset 0 0 0 2.6px rgba(255,240,225,.42), 0 1px 3px rgba(0,0,0,.35); transform: rotate(-3deg); vertical-align: -.24em; flex: none; letter-spacing: 0; text-indent: 0; text-shadow: none; padding: 0 0 .06em; }
   .sic:nth-of-type(even) { transform: rotate(2.5deg); }
   button .sic, .ghost .sic { font-size: max(12px, 1em); }
@@ -172,10 +169,10 @@
   .lv-icon .sic { font-size: max(12px, 1.15em); margin: 0; }
   .sel .lv-icon .sic, .lv.sel .sic { box-shadow: inset 0 0 0 1.4px #8e2a21, inset 0 0 0 2.6px rgba(255,240,225,.6), 0 0 10px rgba(184,57,46,.6); }
   .ink-icon .sic { margin: 0; }
-  /* 印章里直接写 2-4 个字，取代“印章 + 文字” */
+  
   .sic.w { width: auto; min-width: 1.42em; padding: .05em .42em .1em; margin-right: 0; letter-spacing: .08em; text-indent: .08em; height: 1.6em; font-size: max(12px, 1em); transform: rotate(-1.5deg); }
   .sic.w:nth-of-type(even) { transform: rotate(1.2deg); }
-  body.lang-en .sic.w { font-family: var(--body); letter-spacing: 0; text-indent: 0; transform: none; }   /* 英文刻不进印章：换回正文字体，不再歪着 */
+  body.lang-en .sic.w { font-family: var(--body); letter-spacing: 0; text-indent: 0; transform: none; }   
   button .sic.w, .ghost .sic.w { font-size: max(12px, 1em); }
   .lv-icon .sic.w { font-size: max(12px, 1.1em); }
   .sel .sic.w, button.sel .sic.w { box-shadow: inset 0 0 0 1.4px #8e2a21, inset 0 0 0 2.6px rgba(255,240,225,.6), 0 0 10px rgba(184,57,46,.6); }
@@ -185,8 +182,7 @@
   .spause { display: inline-block; width: .8em; height: 1em; vertical-align: -.14em; background: linear-gradient(90deg, currentColor 0 30%, transparent 30% 70%, currentColor 70% 100%); border-radius: 2px; }
   .tf { font-size: 12px; color: rgba(233,196,106,.82); margin-top: 5px; line-height: 1.4; font-style: italic; }
 
-
-  /* touch devices: give the main buttons a thumb-sized hit area */
+  
   @media (pointer: coarse) {
     .go, .ghost, .seg button { min-height: 44px; }
     .go, .ghost, .seg button { display: inline-flex; align-items: center; justify-content: center; }

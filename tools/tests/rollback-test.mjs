@@ -1,22 +1,20 @@
 #!/usr/bin/env node
-// Subsystem verification harness for:
-//   --rollback : Rollback netcode determinism (capState / restState / hashState mid-combo resims)
-//   --qfx      : QingFengXing (青锋行) 3D action game bundle & module integrity
-//   --offline  : Zero-network standalone bundle (renying-offline.html) embedded assets & unlock check
-//   --schema   : Cloudflare D1 SQLite schema (cloudflare/schema.sql) validation
-//   --all      : Run all checks (default)
-//
-// 找 bug 提示：--rollback 不一致时，说明某个状态没进 capState / restState（新加的战斗字段要记得加进快照）。
+/** @module tools/tests/rollback-test.mjs — Rollback Test module. */
+
 import { readFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 import { gameSource } from '../ai/ai-code.mjs';
 
 import { fileURLToPath } from 'node:url';
+
+// --- Constants & State ---
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const args = process.argv.slice(2);
 const runAll = !args.length || args.includes('--all');
 
 let passed = 0, failed = 0;
+
+// --- Internal Helpers ---
 function assert(cond, name, detail = '') {
   if (cond) {
     console.log(`  PASS  ${name}`);
@@ -27,7 +25,7 @@ function assert(cond, name, detail = '') {
   }
 }
 
-// 1. Rollback Netcode Determinism Check
+// --- Module Execution ---
 if (runAll || args.includes('--rollback')) {
   console.log('\n[1] Rollback Netcode Determinism & State Snapshot Verification');
   const noop = () => {};
@@ -76,8 +74,6 @@ if (runAll || args.includes('--rollback')) {
 
   assert(res.match && res.rollbacks === 1, `12-frame rollback resimulation produces identical FNV-1a state hash (0x${res.hashAfter.toString(16)})`);
 
-  // 电脑往对手身上写的 lastComboHits（src/ai/，电脑决定什么时候闪要看它）：回滚时要跟着存档回去，存档里没有就得删掉，
-  // 不然一边带着被丢弃那条时间线的数，两边的电脑想出来的招就不一样了
   const ai = new vm.Script(`(() => {
     const st0 = capState();                 // 这时还没人写过 lastComboHits
     A.lastComboHits = 5; const st1 = capState();
@@ -135,7 +131,6 @@ if (runAll || args.includes('--rollback')) {
   })()`).runInContext(w);
   assert(privateAI.active && privateAI.before === privateAI.after, 'Local AI decisions do not mutate shared rollback state', JSON.stringify(privateAI));
 
-  // 山河异境：两边用同一组票和同一个种子选出同一张图；地图（M.map）进存档，坠崖、冰面上的回滚重算和第一次一模一样
   const maps = new vm.Script(`(() => {
     netRoomMode = 'maps';
     const out = {};
@@ -166,8 +161,6 @@ if (runAll || args.includes('--rollback')) {
   })()`).runInContext(w);
   assert(!maps.err && maps.picks[777] === 'cliff' && maps.picks[778] === 'ice' && ['cliff', 'ice'].includes(maps.picks[991]), 'Maps room: both sides pick the same map from the same votes and seed', JSON.stringify(maps));
   assert(maps.map === 'cliff' && maps.w0 === 1500 && maps.falls >= 1 && maps.match && maps.stays, 'Maps room: a cliff fall resimulates to the identical state hash after a 150-frame rollback', JSON.stringify(maps));
-  // 山河异境的平台、风、天雷、酒雾：房主在点将台上选好的图（map）压过票；离影和磁仙在平台上乱打（跳上跳下、留影、渡影、吸人），
-  // 风和天雷提前到几秒内来，回滚 150 帧重算出来的状态和第一次一模一样
   const plat = new vm.Script(`(() => {
     netRoomMode = 'maps';
     const LY = CHARS.findIndex(c => c.id === 'liying'), CX = CHARS.findIndex(c => c.id === 'cixian'), out = {};
@@ -202,8 +195,6 @@ if (runAll || args.includes('--rollback')) {
   })()`).runInContext(w);
   assert(!plat.err && ['bamboo', 'thunder', 'pagoda', 'wine'].every(k => plat[k] && plat[k].match && plat[k].onPlat > 0), 'Maps room: platforms, wind, lightning and mist with the clone and magnet heroes resimulate to the identical state hash', JSON.stringify(plat));
   assert(!plat.err && plat.bamboo.wind > 0, 'Maps room: the wind timer lives in the rollback state and starts on schedule', JSON.stringify(plat.bamboo || plat));
-  // 离影的雾身（f.clones）：两边都是离影，大量留影和带方向的渡影。对面的按键先猜错（一直不按），
-  // 隔 30 帧才收到真的按键再回滚重算，结果要和一开始就按对了的那条时间线一模一样（雾身的位置、编号、谁被打碎）。
   const ly = new vm.Script(`(() => {
     const L = CHARS.findIndex(c => c.id === 'liying');
     const real = f => ({
@@ -233,11 +224,9 @@ if (runAll || args.includes('--rollback')) {
   })()`).runInContext(w);
   assert(ly.a.h === ly.b.h && ly.b.rb >= 10 && ly.a.n >= 6 && ly.a.maxClones >= 1 && ly.a.swaps >= 2,
     `Li Ying mist doubles: ${ly.b.rb} mispredicted rollbacks across plants/swaps/breaks end on the same state hash as the true timeline (${ly.a.n} doubles planted, ${ly.a.swaps} swaps)`, JSON.stringify(ly));
-  // 同一个状态、字段先后不一样（回滚过的一边 resF 删掉再补回的字段排到了最后），校验码也要一样，不然会被当成不同步
   const ord = new vm.Script(`hashState({ a: 1, b: { x: 2, y: [3, { p: 1, q: 2 }] } }) === hashState({ b: { y: [3, { q: 2, p: 1 }], x: 2 }, a: 1 })`).runInContext(w);
   assert(ord === true, 'State hash does not depend on field order (a rolled-back peer and a non-rolled-back peer agree)');
 
-  // 回归检查（#47）：铁山五层山崩（avaSlammedLayers）、玄武玄甲反震及循环引用图在回滚克隆时不能栈溢出
   const rb47 = new vm.Script(`(() => {
     const XW = CHARS.findIndex(c => c.id === 'xuanwu');
     const TS = CHARS.findIndex(c => c.id === 'tieshan');
@@ -278,7 +267,6 @@ if (runAll || args.includes('--rollback')) {
   assert(rb47.xwMatch && rb47.tsArray && rb47.tsMatch && rb47.cycSafe && rb47.fighterSafe,
     'Issue #47: Xuanwu ultimate, Tie Shan avalanche layers, and circular graphs clone & resimulate without stack overflow', JSON.stringify(rb47));
 
-  // 回归检查（#33）：空间分桶判定一致性、4 队 32 人回放确定性、4 队 / 32 人联机回滚同步与零误伤隔离
   const mt33 = new vm.Script(`(() => {
     const ch32 = Array.from({ length: 32 }, (_, i) => i % CHARS.length);
     // 1) 4-team 32-player rollback synchronization (8v8v8v8 quad)
@@ -383,7 +371,6 @@ if (runAll || args.includes('--rollback')) {
   assert(mt33.meleeRecOk && mt33.replayMeleeMatch && mt33.replayMeleeCount === 32 && mt33.replayMeleeTeams === 2,
     'Issue #33: 2-team 32-player (16v16) replay records and replays deterministically with exact state hash', JSON.stringify(mt33));
 
-  // Heirloom Dual Stance (攻守双境) rollback determinism: mid-fight stance switch + counter window restore identically
   const relicRb = new vm.Script(`(() => {
     rollStart([0, 1], 8811);
     M.phase = 'fight';
@@ -406,7 +393,6 @@ if (runAll || args.includes('--rollback')) {
   assert(relicRb.stA === 2 && relicRb.stB === 2 && relicRb.match,
     'Heirloom Dual Stance switching & counter state resimulate identically across rollback', JSON.stringify(relicRb));
 
-  // Issue #56: Passive read-only spectator broadcasting during 120Hz rollback does not alter state hash or determinism
   const specRb = new vm.Script(`(() => {
     const framesSent = [];
     const mockSpec = { open: true, send(o) { framesSent.push(o); }, close() {} };
@@ -442,7 +428,6 @@ if (runAll || args.includes('--rollback')) {
   assert(specRb.identical && specRb.framesSent >= 10,
     `Issue #56: Passive 20Hz live spectator broadcast (${specRb.framesSent} frames) preserves bit-identical rollback state hash`, JSON.stringify(specRb));
 
-  // Five Arts (= / + / - / * / /) 20-hero registry, execution, AI profile, and rollback determinism
   const fiveArtsRb = new vm.Script(`(() => {
     const missingSig = [], missingLink = [], missingAi = [];
     for (const ch of CHARS) {
@@ -479,7 +464,6 @@ if (runAll || args.includes('--rollback')) {
     'Five Arts (= / + / - / * / /): all 20 heroes execute sigArt & chainBreak cleanly with bit-identical rollback state hash', JSON.stringify(fiveArtsRb));
 }
 
-// 2. QingFengXing (青锋行) 3D Action Mode Verification
 if (runAll || args.includes('--qfx')) {
   console.log('\n[2] QingFengXing (青锋行) 3D Bundle & Module Verification');
   const qfxHtmlPath = ROOT + 'assets/qingfengxing.html';
@@ -489,7 +473,6 @@ if (runAll || args.includes('--qfx')) {
   assert(!html.includes('<!--@three-->') && !html.includes('<!--@game-->'), 'All QFX template placeholders are cleanly substituted');
 }
 
-// 3. Offline Standalone Build Verification
 if (runAll || args.includes('--offline')) {
   console.log('\n[3] Standalone Offline Build (renying-offline.html) Verification');
   const offlinePath = ROOT + 'renying-offline.html';
@@ -501,7 +484,6 @@ if (runAll || args.includes('--offline')) {
   assert(!!(qfxMatch && qfxMatch[1].length > 100000), 'Embedded base64 QingFengXing 3D game payload is present');
 }
 
-// 4. Cloudflare D1 SQLite Schema Verification
 if (runAll || args.includes('--schema')) {
   console.log('\n[4] Cloudflare D1 SQLite Schema & Worker Bundle Verification');
   const { DatabaseSync } = await import('node:sqlite');

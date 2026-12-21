@@ -1,5 +1,6 @@
-// ======================= 灵坛争锋：占领灵坛 + 断崖击飞 + 无限复活 =======================
-// 本文件：灵坛争锋（King of the Hill）规则、灵坛轮转、复活计时、电脑抢坛思路、画面绘制与按钮。
+/** @module src/game/04-modes/22-modes-10-koth.js — 22 Modes 10 Koth module. */
+
+// --- Constants & State ---
 const KOTH = {
   W: 2200,
   cliff: { dmg: 0.16, push: 280, back: 40, vy: -820, invul: 0.9, ko: true },
@@ -21,6 +22,8 @@ const KOTH = {
   ],
 };
 const KOTH_MAP = { id: 'koth', name: '灵坛崖', w: KOTH.W, cliff: KOTH.cliff, plats: KOTH.plats, bg: 'cliff' };
+
+// --- Internal Helpers ---
 const kothOn = () => M.mode === 'koth' || !!(typeof netRoom === 'function' && netRoom() && netRoom().rule === 'koth');
 
 function kothRoundInit() {
@@ -65,7 +68,6 @@ function kothRespawnFighter(f) {
 function kothMatch() {
   const k = M.koth; if (!k) return;
   const fs = allFighters();
-  // 无限复活：倒地 / 落崖 / 气血归零后进入 2.5 秒复活倒计时
   for (const f of fs) {
     if (k.respawn[f.idx] > 0) {
       k.respawn[f.idx] = Math.max(0, k.respawn[f.idx] - STEP);
@@ -82,7 +84,6 @@ function kothMatch() {
       }
     }
   }
-  // 灵坛轮转
   k.zoneT -= STEP;
   if (k.zoneT <= 0) {
     k.zoneT = KOTH.rotateEvery;
@@ -94,7 +95,6 @@ function kothMatch() {
       SFX.gong();
     }
   }
-  // 占领判定
   const z = KOTH.zones[k.zoneIdx];
   const inZone = [0, 0];
   for (const f of fs) {
@@ -199,9 +199,20 @@ function startKoth(p1, p2, lv, opts = {}) {
   say(four ? '2v2 灵坛争锋' : '灵坛争锋', 1.4, 'big', '占领灵坛先达 100% 获胜');
 }
 
+// --- Constants & State ---
 const kothStartBtn = document.getElementById('kothStartBtn');
+
+// --- Module Execution ---
 if (kothStartBtn) kothStartBtn.addEventListener('click', () => bpStart('koth', { level: pickLevel }));
+
+// --- Constants & State ---
 const koth2v2Btn = document.getElementById('koth2v2Btn');
+
+// --- Module Execution ---
 if (koth2v2Btn) koth2v2Btn.addEventListener('click', () => bpStart('koth2v2', { level: pickLevel, four: true }));
+
+// --- Constants & State ---
 const kothPvpBtn = document.getElementById('kothPvpBtn');
+
+// --- Module Execution ---
 if (kothPvpBtn) kothPvpBtn.addEventListener('click', () => bpStart('koth', { level: pickLevel, pvp: true }));

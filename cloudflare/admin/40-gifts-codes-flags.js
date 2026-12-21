@@ -1,10 +1,14 @@
-/* ---------- 补偿 ---------- */
+/** @module cloudflare/admin/40-gifts-codes-flags.js — 40 Gifts Codes Flags module. */
+
+// --- Constants & State ---
 const GIFT_TPLS = [
   { label: '例行维护补偿', ink: 500, c1: 1, term: 0, tags: 0, days: 14, note: '服务器例行维护补偿' },
   { label: '紧急故障补偿', ink: 1200, c1: 2, term: 1, tags: 0, days: 14, note: '服务器异常波动补偿' },
   { label: '版本更新贺礼', ink: 1500, c7: 1, term: 1, tags: 1, days: 30, note: '新版本上线全服贺礼' },
   { label: '周末福利补给', ink: 600, c2: 1, term: 0, tags: 0, days: 7, note: '周末江湖修整福利' },
 ];
+
+// --- Internal Helpers ---
 async function vGifts() {
   const r = await api('gifts');
   S.gifts = r.gifts;
@@ -44,12 +48,14 @@ async function vGifts() {
   </div>`;
 }
 
-/* ---------- 兑换码 ---------- */
+// --- Constants & State ---
 const CODE_TPLS = [
   { label: '新手助力码', ink: 800, c1: 2, term: 1, tags: 0, uses: 500, days: 30, note: '新手江湖助力礼包' },
   { label: '群友福利码', ink: 1000, c3: 1, term: 1, tags: 1, uses: 200, days: 14, note: '官方社群专属福利' },
   { label: '赛事应援码', ink: 1500, c7: 1, term: 1, tags: 0, uses: 1000, days: 7, note: '刃影赛事应援礼包' },
 ];
+
+// --- Internal Helpers ---
 async function vCodes() {
   const r = await api('codes');
   S.codes = r.codes;
@@ -88,8 +94,6 @@ async function vCodes() {
   </div>`;
 }
 
-
-/* ---------- 功能开关 ---------- */
 async function vFlags() {
   const [r, bn] = await Promise.all([api('flags'), api('banner').catch(() => ({ banner: null }))]);
   S.flags = r.flags;

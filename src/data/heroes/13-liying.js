@@ -1,14 +1,8 @@
-// 离影：这一位侠客的全部数据。改强度、属性、招式、故事都只改这个文件（字段说明在 src/data/00-heroes.js）。
-// 他的强度在「位置」上：Q 留下雾身，R 换到雾身那里。所以身体故意做笨（只有一段跳），雾身碰到就碎，
-// 换影只能从自由状态发动、不能接在出招后面（技能表里的 free）。雾身的限制都在 clone 里。
+/** @module src/data/heroes/13-liying.js — 13 Liying module. */
+
 defHero({
   id: 'liying', skin: 'li', en: 'Li Ying',
-  // 初始强度：她的伤害几乎全靠普攻和留影一刀（渡影本来不打人，现在路过的敌人挨一刀，伤害见 clone.swapPathDmg），不调时电脑天道对打胜率只有 0~4%。
-  // 2026-10-28 用天道 AI 对 13 位侠客各打左右两边、4 组种子粗调到这里（1.45 时约 42%）；细调交给 tools/ai/trainer.mjs。
-  // ---- 强度倍率（伤害 / 冷却 / 气血），调平衡只改这一行 ----
-  // 2026-11-24 削弱：天道 AI 对其余 35 位各打 20 场，1.074 时天道 85%、困难 66%；改成 1.0 后天道约 80%、困难约 49%。
   bal: { normal: 1.0, skill: 1.0, ult: 1.0, cd: 1.0, hp: 1.0 },
-  // ---- 基础设定：名字、技能编号、被动、属性 stat、外观 look、电脑偏好 ai、普攻改动 moveMods ----
   char: { name: '离影', role: '离魂刀客', diff: 3, escCD: 8.5, skill: 'mistmark', skill2: 'mistswap', ult: 'mistarray', passive: 'mist',
     passiveName: '离魂', passiveDesc: '能把一缕魂留在原地化作雾身（最多 10 个，存在 15 秒，具高额生命且承受攻击）。雾身攻击仅造成极低伤害且不削减对手架势，但每次命中都会为该对手独立叠加「影印」；叠满 25 层时立即引爆魂噬重创该对手，并使离影获得「影落破势」瞬移时机——按 R 可直瞬至该对手正上方发动强力下劈，瞬间清零其全部架势并触发破防。渡影（R）平时可获 0.25 秒霸体并在 0.5 秒时空凝滞中瞬移至真身雾身。',
     stat: { hp: 815, walk: 1.0, speed: 0.92, dmg: 1.0, reach: 1.0, swing: 0.9, jump: 1.0, weight: 0.95, defRating: 1.0, guardMax: 95, guardStab: 1.0, guardChip: 0.10, guardRegen: 28, poise: 1.0, size: 0.95 }, hitFeel: 0.85,
@@ -17,7 +11,6 @@ defHero({
     look: { body: '#1c2a30', shade: '#0e171b', outline: '#7fd6e0', outlineA: .85, scarf: '#5cc8d6', slash: '120,215,225', blade: '#e6fbff', hair: '#122026', head: 'mist-veil', weapon: 'willowsaber' },
     profile: { weapon: '雁翎弯刀', bio: '千雾泽孤行刀客，以弧刃雁翎弯刀裁雾留魂，借雾身虚实易位破阵。' },
     ai: { range: [80, 200] }, beats: ['tieshan', 'gouchen'], weakTo: ['lingque', 'yanling'] },
-  // ---- 斩妖列传：五关的名字、四波台词、首领出场白 ----
   forest: {
     title: '离影传 · 雾泽寻踪', place: '千雾泽',
     synopsis: '千雾泽的雾一夜之间变成了妖雾，雾里走出来的全是妖物。离影提刀入雾，要找回被雾吞掉的师门。',
@@ -30,7 +23,6 @@ defHero({
     ],
     bossIntro: '离影：「三侠六技的融魂魔首？我这一缕魂，够你追到天亮。」'
   },
-  // ---- 侠客列传：五节剧情，第 2 或第 3 节有一次抉择，第 5 节按抉择分两个结局 ----
   saga: {
     title: '离影传 · 雾中人', motive: '离影的师父在千雾泽里消失了，只在渡口留下一具不会散的雾身，一直指着泽子深处。',
     nodes: [

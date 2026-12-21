@@ -1,29 +1,27 @@
 #!/usr/bin/env node
-// 反作弊“改伤害”这一条的测试（src/anticheat.js 的 acCheckHit / acTableSig / acCodeTick）：
-//   单下伤害超限只记录、不记过（以前记过，秘卷、模式一叠误封过人）：正常叠满秘卷连记录都不该有，改了身上的计数要留下记录；
-//   改了招式表、换了伤害函数照样记过。
-//   node tools/tests/anticheat-test.mjs
-//
-// 文件结构：1. 每卷秘卷的极限倍数不超过上限  2. 爬塔叠满秘卷不误记过  3. 真改伤害会被抓  4. 联机房间按房间规则放宽
-// 找 bug 提示：误封玩家先看第 1、2 段；漏抓作弊看第 3 段。被测代码在 src/anticheat.js。
+/** @module tools/tests/anticheat-test.mjs — Anticheat Test module. */
+
 import { readFileSync } from 'node:fs';
 import { makeEnv, HEROES } from '../ai/ai-arena.mjs';
 
 import { fileURLToPath } from 'node:url';
+
+// --- Constants & State ---
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 let fails = 0;
+
+// --- Internal Helpers ---
 const check = (ok, name, info = '') => { console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}${info ? ' — ' + info : ''}`); if (!ok) fails++; };
 
 async function env0(seed = 3) {
   const env = await makeEnv(); env.seed(seed);
-  // 反作弊脚本接在游戏后面跑（网页里也是这个顺序）；记过只数次数，不真的弹窗、退回大厅
   env.run(readFileSync(ROOT + 'src/anticheat.js', 'utf8').replace("'use strict';", ''));
   env.run(`RESIM = false; ACH.test = true; ACH.strikes = []; acStrike = r => { ACH.strikes.push(r); };
     ACH.reported = []; window.ERR = { report: (e, x) => { ACH.reported.push([e.message, x]); return true; } };`);
   return env;
 }
 
-// 1. 每一卷秘卷在最极端的战况下真打出来的倍数，都不超过反作弊从它代码里读出来的上限
+// --- Module Execution ---
 {
   const env = await env0();
   const r = JSON.parse(env.run(`(() => {
@@ -55,8 +53,10 @@ async function env0(seed = 3) {
   check(!r.bad.length, `反作弊读出的单卷增伤上限盖得住 ${r.n} 卷秘卷在极端战况下的真实倍数`, r.bad.join('，'));
 }
 
-// 2. 爬塔里叠满秘卷，天道电脑打几分钟：一下打出招式的上百倍也不记过；以前的规则（招式伤害 ×12）会记过
+// --- Constants & State ---
 const ALL = `SCROLLS.filter(s => !s.h && s.out).map(s => s.id)`;
+
+// --- Module Execution ---
 for (const [hero, seed] of [['qingfeng', 3], ['moyu', 9], ['liying', 5]]) {
   const env = await env0(seed);
   const r = JSON.parse(env.run(`(() => {
@@ -77,10 +77,7 @@ for (const [hero, seed] of [['qingfeng', 3], ['moyu', 9], ['liying', 5]]) {
     `${hero} 爬塔带 ${r.perks} 卷秘卷：最大一下是招式伤害的 ${r.worst} 倍，旧规则会判 ${r.oldRule} 次超限，现在不记过也不留可疑记录；数值表签名没变`, JSON.stringify(r));
 }
 
-// 3. 真改伤害的：改身上计数的留下可疑记录（不记过）；改表、换函数的记过
 {
-  // 秘卷之外凭空多出来的倍数：带着破甲等 8 卷（爬塔中段的量），把破甲层数从最多 10 层改成 10 万层。
-  // 秘卷叠得越多上限越宽，几十卷时这种改法就藏得住了：本机这层只管不误封，真正的账在服务器上
   const env = await env0(4);
   const r = JSON.parse(env.run(`(() => {
     startTower(0, true); M.towerPerks = ['sunder', 'crit_eye', 'first_blood', 'backstab', 'opener', 'crescendo', 'glass_cannon', 'executioner']; for (const f of allFighters()) f.sc = null; scRoundStart(); B.maxHp *= 1000; B.hp = B.maxHp;
@@ -91,7 +88,6 @@ for (const [hero, seed] of [['qingfeng', 3], ['moyu', 9], ['liying', 5]]) {
     '带 8 卷秘卷时把破甲层数改大：一下超出秘卷能给的上限，不记过，留一条可疑记录并上报', JSON.stringify(r).slice(0, 400));
 }
 {
-  // 没有秘卷的普通对局：醉翁的醉意改成 10 万
   const env = await env0(6);
   const r = JSON.parse(env.run(`(() => {
     const Z = CHARS.findIndex(c => c.id === 'zuixian');
@@ -131,7 +127,6 @@ for (const [hero, seed] of [['qingfeng', 3], ['moyu', 9], ['liying', 5]]) {
     '回滚不产生上报；正常回合只记录一次，新回合可以再记录一次', JSON.stringify(r));
 }
 {
-  // 改招式表：普攻伤害 ×10，三秒一次的数值表检查发现被改过（哪个模式、带不带秘卷都一样）
   const env = await env0(7);
   const r = JSON.parse(env.run(`(() => {
     startTower(0, true); M.towerPerks = ${ALL}; scRoundStart();
@@ -143,7 +138,6 @@ for (const [hero, seed] of [['qingfeng', 3], ['moyu', 9], ['liying', 5]]) {
   check(r.clean === 0 && r.strikes.length === 1 && /招式伤害数值被篡改/.test(r.strikes[0]), '叠满秘卷时数值表检查不误报；改了招式伤害立刻记过', JSON.stringify(r));
 }
 {
-  // 换掉伤害函数：下一次检查记过，并换回原来的
   const env = await env0(7);
   const r = JSON.parse(env.run(`(() => {
     startMatch('cpu', 'hard', [0, 3], true);
@@ -154,7 +148,6 @@ for (const [hero, seed] of [['qingfeng', 3], ['moyu', 9], ['liying', 5]]) {
   check(r.strikes.length === 1 && /伤害计算被篡改/.test(r.strikes[0]) && r.back, '换掉伤害函数：记过，函数换回原来的', JSON.stringify(r));
 }
 
-// 4. 联机房间（M.mode 是 'net'）按房间规则放宽：天机、神决、同袍肉鸽和本机同一档，普通房间不放宽
 {
   const env = await env0(8);
   const r = JSON.parse(env.run(`(() => {

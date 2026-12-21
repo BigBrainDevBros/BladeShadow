@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/gouchen.js — Gouchen module. */
+
 Object.assign(ULTS, {
-  // ---- 勾陈 · 大招 E：开天一锤（skynet） ----
   skynet: { name: '开天一锤', desc: '把链锤甩上天，巨锤在目标所在平台层轰然砸落（40 伤害，不可格挡并震裂碎石），震晕范围敌手 0.9 秒；随后扯链回锤把主目标拽到身前重抡挑空（80 伤害），并重置飞锤冷却！',
     begin(f) { f.sp = 'cast'; f.spN = 0; f.spPose = 'gc_wind'; f.invul = 0.3; f.hitDone = false; SFX.superOn(); },
     update(f, foe) {

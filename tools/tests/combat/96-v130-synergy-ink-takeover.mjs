@@ -1,6 +1,6 @@
-// v1.3.0 Regression Suite: 3v3 Bench Assist & Hot-Tag, 8 Cross-Hero Synergies,
-// Living Ink Battlefield (`残墨`/`墨爆`), and Interactive Replay Takeover Drills.
+/** @module tools/tests/combat/96-v130-synergy-ink-takeover.mjs — 96 V130 Synergy Ink Takeover module. */
 
+// --- Public API & Implementation ---
 export default [
   {
     name: 'v1.3.0: 3v3 Relay Bench Assist executes cleanly across all 20 heroes with rollback determinism',

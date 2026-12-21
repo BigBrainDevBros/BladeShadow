@@ -1,12 +1,15 @@
-// ---------------- 青锋行：公共底座 ----------------
-// 青锋行是一个三维的单机 / 联机小游戏，src/qfx/ 下的文件按编号拼进同一个闭包（tools/build.py 的 qfx_page），共用变量。
-// 本文件：数学小工具和带种子的随机数（mulberry / noise2 / fbm）、输入（键盘、鼠标、触屏）、合成音效 Snd。
+/** @module src/qfx/00-core.js — 00 Core module. */
+
+// --- Constants & State ---
 const T = THREE, V3 = T.Vector3, PI = Math.PI, TAU = PI * 2;
+
+// --- Internal Helpers ---
 const $ = id => document.getElementById(id);
-/* 调试开关：默认全关。只有页面加载前设了 window.__QFX_DEBUG = { ... } 才生效（测试、截图用），平常玩家碰不到：
-   quality 画质档（0–3）、noWorld 不建地图只铺地面、cam 固定镜头 { p, t, fov }、manual 不自动跑帧、noRender 不画、
-   instant 跳过过场和确认框、noTut 不进试剑。生效时把内部对象挂到 window.__QFX_DEBUG.game 上 */
+
+// --- Constants & State ---
 const DBG = window.__QFX_DEBUG && typeof window.__QFX_DEBUG === 'object' ? window.__QFX_DEBUG : null;
+
+// --- Internal Helpers ---
 const dbg = k => DBG ? DBG[k] : undefined;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sat = v => v < 0 ? 0 : v > 1 ? 1 : v;
@@ -29,10 +32,14 @@ function noise2(x, y) {
   return lerp(lerp(hash2(xi, yi), hash2(xi + 1, yi), u), lerp(hash2(xi, yi + 1), hash2(xi + 1, yi + 1), u), v);
 }
 function fbm(x, y, o = 4) { let s = 0, a = .5, f = 1; for (let i = 0; i < o; i++) { s += a * noise2(x * f, y * f); f *= 2.03; a *= .5; } return s; }
+
+// --- Constants & State ---
 const CN = '零一二三四五六七八九';
+
+// --- Internal Helpers ---
 function cnNum(n) { n = Math.floor(n); if (n <= 10) return n === 10 ? '十' : CN[n]; if (n < 20) return '十' + CN[n % 10]; if (n < 100) return CN[Math.floor(n / 10)] + '十' + (n % 10 ? CN[n % 10] : ''); return '' + n; }
 
-/* ---------------- 输入 ---------------- */
+// --- Constants & State ---
 const Input = {
   keys: {}, hits: {}, mdx: 0, mdy: 0, locked: false, drag: false, ax: 0, ay: 0, touch: false,
   down(c) { return !!this.keys[c]; },
@@ -40,19 +47,24 @@ const Input = {
   endFrame() { this.hits = {}; this.mdx = 0; this.mdy = 0; }
 };
 const GAME_KEYS = new Set(['Space', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD']);
+
+// --- Internal Helpers ---
 const typingIn = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 const pressingUi = (el, code) => (code === 'Enter' || code === 'Space') && !!el && !!el.closest && !!el.closest('button, a, [role="button"], [tabindex]:not(#c)');
-// 只有在打的时候才把游戏键拦下来；面板里（菜单、暂停、设置、商店……）键盘照常用：Tab 换焦点、方向键调滑块、空格回车按按钮
+
+// --- Module Execution ---
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey) return;
   const playing = G.state === 'playing';
-  if (!playing && e.code !== 'Escape' && (typingIn(e.target) || pressingUi(e.target, e.code))) return;   // 这一下是给面板的，不当游戏输入
+  if (!playing && e.code !== 'Escape' && (typingIn(e.target) || pressingUi(e.target, e.code))) return;
   if (playing && GAME_KEYS.has(e.code)) e.preventDefault();
   if (!e.repeat) Input.hits[e.code] = true;
   Input.keys[e.code] = true;
 });
 addEventListener('keyup', e => { Input.keys[e.code] = false; });
 addEventListener('blur', () => { Input.keys = {}; });
+
+// --- Internal Helpers ---
 function setupPointer(canvas, canLock) {
   canvas.addEventListener('mousedown', e => {
     canvas.focus();
@@ -63,7 +75,6 @@ function setupPointer(canvas, canLock) {
   addEventListener('mousemove', e => { if (Input.locked || Input.drag) { Input.mdx += e.movementX || 0; Input.mdy += e.movementY || 0; } });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('pointerlockchange', () => { Input.locked = document.pointerLockElement === canvas; if (Input.onLock) Input.onLock(Input.locked); });
-  // 触屏：右半屏拖动转视角
   let camTouch = null, lx = 0, ly = 0;
   canvas.addEventListener('touchstart', e => { Input.touch = true; const t = e.changedTouches[0]; camTouch = t.identifier; lx = t.clientX; ly = t.clientY; e.preventDefault(); }, { passive: false });
   canvas.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === camTouch) { Input.mdx += (t.clientX - lx) * 1.6; Input.mdy += (t.clientY - ly) * 1.6; lx = t.clientX; ly = t.clientY; } e.preventDefault(); }, { passive: false });
@@ -78,12 +89,11 @@ function setupTouchUI() {
   stick.addEventListener('touchend', end); stick.addEventListener('touchcancel', end);
   const tap = (el, code) => el.addEventListener('touchstart', e => { Input.hits[code] = true; e.preventDefault(); }, { passive: false });
   tap($('tAtk'), 'KeyJ'); tap($('tDodge'), 'Space'); tap($('tParry'), 'KeyF'); tap($('tLock'), 'Tab'); tap($('tPause'), 'KeyP');
-  // 旋：轻点旋风斩，按住蓄力破山
   const th = $('tHeavy'), up = () => { Input.keys.TouchK = false; };
   th.addEventListener('touchstart', e => { Input.hits.KeyK = true; Input.keys.TouchK = true; e.preventDefault(); }, { passive: false }); th.addEventListener('touchend', up); th.addEventListener('touchcancel', up);
 }
 
-/* ---------------- 声音（全部合成） ---------------- */
+// --- Constants & State ---
 const Snd = {
   ctx: null, out: null, rev: null, muted: false, nbuf: null, combat: 0, _next: 0, _step: 0, _timer: 0,
   init() {
@@ -97,7 +107,6 @@ const Snd = {
       for (let ch = 0; ch < 2; ch++) { const d = ib.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
       this.rev = c.createConvolver(); this.rev.buffer = ib; const rg = c.createGain(); rg.gain.value = .5; this.rev.connect(rg); rg.connect(this.out);
       this.nbuf = c.createBuffer(1, c.sampleRate, c.sampleRate); const nd = this.nbuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-      // 山风底噪
       const w = c.createBufferSource(); w.buffer = this.nbuf; w.loop = true; const wf = c.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 380;
       const wg = c.createGain(); wg.gain.value = .05; w.connect(wf); wf.connect(wg); wg.connect(this.out); w.start();
       const lfo = c.createOscillator(); lfo.frequency.value = .11; const lg = c.createGain(); lg.gain.value = 180; lfo.connect(lg); lg.connect(wf.frequency); lfo.start();
@@ -129,7 +138,7 @@ const Snd = {
   },
   music() {
     const c = this.ctx; if (!c || this.muted || c.state !== 'running') { if (c) this._next = Math.max(this._next, c.currentTime + .2); return; }
-    const scale = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 784]; // 羽调五声
+    const scale = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 784];
     while (this._next < c.currentTime + .3) {
       const fight = this.combat > .5, beat = fight ? .27 : .46, s = this._step++, t = this._next;
       if (s % 8 === 0) this.pluck(t, pick([110, 110, 146.83, 98]), .16, 3.2);

@@ -1,25 +1,7 @@
-// ===========================================================================
-// 管理后台的接口：/api/admin/*（网页版 /admin 和 tools/admin/econ-admin.mjs 都走这里）
-// ===========================================================================
-// handleAdmin 是一长串「if (route === 'METHOD /api/admin/xxx')」，按功能分成下面几段：
-//   1. 登录和权限：口令试错限速、取管理员身份、按角色放行（ADMIN_NEED 在 30-admin-helpers.js）
-//   2. 管理员账号：whoami / refresh / logout / admins
-//   3. 查询：饰品目录、总览统计、游玩统计、错误记录（查看 / 删除 / 导出）
-//   4. 找号和单个号的详情：find / econ
-//   5. 管理操作审计：audit（分组、列表、重置原因、归档）
-//   6. 改号：adjust、找回饰品、封号 / 解封、批量、导出、重设密码
-//   7. 补偿和兑换码：gift / code
-//   8. 经济数值、登录记录、功能开关：cfg / authlog / flags
-//   9. 玩家维护：踢设备、清历史、撤挂单、导出存档
-//  10. 数据库维护和全服活动：maint / world/act
-//  最后：管理网页本身（adminPage，打包时把 cloudflare/admin.html 嵌进来）
-//
-// 找 bug 提示：每个接口都以 route 字符串开头，直接搜 'POST /api/admin/xxx' 就能找到；
-// 改了东西的接口都会写一条流水（log 表），出问题时先在管理后台的「操作记录」里看当时的参数。
+/** @module cloudflare/worker/40-admin-routes.js — 40 Admin Routes module. */
 
-
+// --- Internal Helpers ---
 async function handleAdmin(env, request, path, now, ip) {
-  // ---------- 1. 登录和权限 ----------
   if (path === '/api/admin/login' && request.method === 'POST') return adminLogin(env, request, now, ip);
   if ((await peek(env, 'admf:' + ip, now)) >= 20) return error('管理口令试错太多次了，一小时后再试', 429);
   const me = await adminAuth(env, request, now);
@@ -32,7 +14,6 @@ async function handleAdmin(env, request, path, now, ip) {
   const why = String(body.why || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100);
   const needWhy = () => why.length >= 2 ? null : error('要写上原因（至少 2 个字），会记进流水');
   const findUser = key => key ? env.DB.prepare('SELECT id, username, created_at, deleted_at FROM users WHERE id = ? OR username = ?').bind(key, key).first() : null;
-  // 封号、解封（单个和批量共用）
   const banUser = async (u, perm, days) => {
     const rec = await sanctionOf(env, u.id);
     const until = perm ? rec.banUntil : Math.max(rec.banUntil, now + days * DAY_MS), log = rec.log.concat({ r: why.slice(0, 60), at: now, src: 'admin:' + who }).slice(-20);
@@ -76,7 +57,6 @@ async function handleAdmin(env, request, path, now, ip) {
   const need = ADMIN_NEED[route] || (post ? 'all' : 'view');
   if (!adminCan(role, need)) return error(`你的管理员角色（${ADMIN_ROLE_NAME[role]}）不能做这件事，要「${ADMIN_ROLE_NAME[need]}」`, 403, { role });
 
-  // ---------- 2. 管理员账号 ----------
   if (route === 'GET /api/admin/whoami') return json({ ok: true, who, role, now });
   if (route === 'GET /api/admin/ai-training/export') {
     const after = Math.max(0, Number(q('after')) || 0), limit = Math.max(1, Math.min(20, Number(q('limit')) || 10));
@@ -113,12 +93,11 @@ async function handleAdmin(env, request, path, now, ip) {
     if (!old) st.push(env.DB.prepare('INSERT INTO admins (name, role, password_hash, salt, password_algo, disabled, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(name, r, hash, salt, PW_ALGO, off, now, who));
     else if (pw) st.push(env.DB.prepare('UPDATE admins SET role = ?, disabled = ?, password_hash = ?, salt = ?, password_algo = ? WHERE name = ?').bind(r, off, hash, salt, PW_ALGO, name));
     else st.push(env.DB.prepare('UPDATE admins SET role = ?, disabled = ? WHERE name = ?').bind(r, off, name));
-    if (old && (pw || off)) st.push(env.DB.prepare('DELETE FROM admin_sessions WHERE name = ?').bind(name));   // 改了密码、停用了：已经登录的马上失效
+    if (old && (pw || off)) st.push(env.DB.prepare('DELETE FROM admin_sessions WHERE name = ?').bind(name));
     await env.DB.batch(st);
     await logRow(env, '*', now, 'adm_acct', 1, null, null, JSON.stringify({ by: who, why, name, role: r, from: old ? old.role : undefined, disabled: off || undefined, pw: pw ? 1 : undefined, created: old ? undefined : 1 }));
     return json({ ok: true, name, role: r, disabled: off, created: !old });
   }
-  // ---------- 3. 查询：目录、统计、错误记录 ----------
   if (route === 'GET /api/admin/catalog') {   // 管理网页用：武器箱、品质、饰品、侠客、徽记、灵宠、招式流派与经济数值
     return json({ ok: true, tiers: C.TIERS.map(t => ({ id: t, n: C.TIER[t].n, c: C.TIER[t].c })),
       cols: C.CASES.map(c => ({ id: c, name: C.COLS[c].name, prem: !!C.COLS[c].prem, themed: !!C.COLS[c].themed })),
@@ -361,7 +340,6 @@ async function handleAdmin(env, request, path, now, ip) {
       },
     });
   }
-  // ---------- 4. 找号和单个号的详情 ----------
   if (route === 'GET /api/admin/find') {   // 按昵称或账号找号；支持子串、账号ID、状态筛选、多维排序与分页
     const key = q('q').trim(), escKey = key.replace(/[\\%_]/g, m => '\\' + m), del = q('del') === '1', flt = q('filter');
     const sort = q('sort') || '', dir = q('dir') === 'asc' ? 'ASC' : 'DESC';
@@ -421,9 +399,7 @@ async function handleAdmin(env, request, path, now, ip) {
       legacySessions: (legacySess && legacySess.n) || 0,
       sanction: await sanctionOf(env, u.id), log: log.results || [], mkt: mk.results || [] });
   }
-  // ---------- 5. 管理操作审计 ----------
   const auditActions = "'admin', 'restore', 'admin_ban', 'pardon', 'admin_pw', 'gift_new', 'gift_off', 'code_new', 'code_off', 'cfg', 'flag', 'adm_login', 'adm_acct', 'acct_del', 'acct_restore', 'acct_export', 'err_export', 'err_clean', 'adm_digest', 'maint_prune', 'world_act', 'dev_drop', 'hist_clear', 'mkt_cancel', 'audit_reason_reset'";
-  // Future administrator actions are also shown when their audit detail identifies the actor.
   const auditWhere = `(l.act IN (${auditActions}) OR CASE WHEN json_valid(l.detail) THEN json_type(l.detail, '$.by') = 'text' ELSE 0 END)`;
   if (route === 'GET /api/admin/audit/groups') {
     const act = q('act'), by = q('by').toLowerCase(), before = Number(q('before')), requested = Number(q('snapshot'));
@@ -477,7 +453,7 @@ async function handleAdmin(env, request, path, now, ip) {
   }
   if (route === 'POST /api/admin/audit/compact') {   // 智能审计归档与自动摘要：将冗余的管理员日志合并为结构化摘要 (adm_digest)
     const w = needWhy(); if (w) return w;
-    const mode = String(body.mode || 'routine');   // 'routine' (合并登录/导出/巡检/调控等常规日志) 或 'all' (合并所有历史管理日志)
+    const mode = String(body.mode || 'routine');
     const rawDays = body.olderThanDays !== undefined ? body.olderThanDays : body.keepDays;
     const keepDays = rawDays !== undefined ? Math.max(0, Math.min(365, +rawDays || 0)) : 0;
     const cutoff = keepDays > 0 ? now - keepDays * DAY_MS : now + 1000;
@@ -493,7 +469,6 @@ async function handleAdmin(env, request, path, now, ip) {
       return json({ ok: true, compacted: 0, digests: 0, days: 0, msg: '可合并的日志不足 2 条，无需归档' });
     }
 
-    // 按自然日 (UTC 天) 分组检测并生成智能摘要
     const groups = new Map();
     for (const r of rawRows) {
       const dayKey = new Date(r.at).toISOString().slice(0, 10);
@@ -504,7 +479,7 @@ async function handleAdmin(env, request, path, now, ip) {
     const stmts = [];
     let totalCompacted = 0, digestCount = 0;
     for (const [dayKey, list] of groups.entries()) {
-      if (list.length < 2 && groups.size > 1) continue;   // 单条且有多天时不单独合并
+      if (list.length < 2 && groups.size > 1) continue;
       const actors = {}, acts = {};
       let netInk = 0, inkOps = 0;
       const highlights = [];
@@ -538,7 +513,6 @@ async function handleAdmin(env, request, path, now, ip) {
         summary: `${dayKey} 归档 ${list.length} 条记录（${summaryParts.join('、')}）`,
       });
       const ids = list.map(x => x.id);
-      // 分批删除归档原记录并插入摘要行
       for (let i = 0; i < ids.length; i += 50) {
         const chunk = ids.slice(i, i + 50);
         stmts.push(env.DB.prepare(`DELETE FROM econ_log WHERE id IN (${chunk.map(() => '?').join(',')})`).bind(...chunk));
@@ -551,14 +525,12 @@ async function handleAdmin(env, request, path, now, ip) {
     if (stmts.length) await env.DB.batch(stmts);
     return json({ ok: true, compacted: totalCompacted, digests: digestCount, days: digestCount });
   }
-  // ---------- 6. 改号：加减、找回、封号、批量、导出、重设密码 ----------
   if (route === 'POST /api/admin/adjust') {
     const u = await findUser(String(body.uid || '').trim());
     if (!u) return error('没有这个账号', 404);
     return needWhy() || await adminAdjust(env, u, body, who, why, now);
   }
   if (route === 'GET /api/admin/lost/scan') {
-    // Read-only, bounded pages; only items with evidence of acquisition and no recorded departure.
     const accounts = (await env.DB.prepare('SELECT u.id, u.username FROM users u JOIN econ e ON e.uid = u.id WHERE u.deleted_at = 0 AND u.id > ? ORDER BY u.id LIMIT 11').bind(q('after')).all()).results || [];
     const page = accounts.slice(0, 10), matches = [];
     for (const u of page) {
@@ -591,10 +563,6 @@ async function handleAdmin(env, request, path, now, ip) {
     await pardonUser(u, why || String(body.note || '').trim().slice(0, 100));
     return json({ ok: true, uid: u.id });
   }
-  /* 批量：op 是 delete（删除）、restore（恢复）、ban（封号，带 days 或 perm）、pardon（解封），uids 一次最多 100 个。
-   * 删除只是把 users.deleted_at 记成现在、退出这个号所有的登录：存档、武库、流水、市场记录一样不动，恢复就是改回 0，什么都不丢。
-   * 删了的号登录不了、不上排行榜、挂的单别人看不到（到期照常撤下，恢复后退回），昵称还占着（别人注册不了，恢复不会撞名）。
-   * 删除、恢复 Dev 要「全部」角色。每个号各记一条流水；做不了的（没有这个号、已经删了…）放在 skip 里说明，不影响别的。 */
   if (route === 'POST /api/admin/batch') {
     const w = needWhy(); if (w) return w;
     const op = String(body.op || '');
@@ -628,8 +596,6 @@ async function handleAdmin(env, request, path, now, ip) {
     }
     return json({ ok: true, op, done, skip });
   }
-  /* 导出 CSV：q 和找号一样（昵称开头或编号，不填就全部），del=1 只要删除了的，del=0 只要没删的；最多 5000 行。
-   * 开头带 BOM，Excel 打开中文不乱码；= + - @ 开头的格子前面加 '，Excel 不会当成公式。每次导出记一条流水 */
   if (route === 'GET /api/admin/export') {
     const key = q('q'), del = q('del'), where = ["COALESCE(u.password_algo, '') != 'ai-bot-locked'"], args = [];
     if (key) { where.push("(u.username LIKE ? ESCAPE '\\' OR u.id = ?)"); args.push(key.replace(/[\\%_]/g, m => '\\' + m) + '%', key); }
@@ -648,7 +614,6 @@ async function handleAdmin(env, request, path, now, ip) {
     const key = String(body.uid || '').trim(), pw = String(body.password || '');
     if (pw.length < 12 || pw.length > 128) return error('新密码要 12 到 128 位');
     let u = await findUser(key), created = false;
-    // Dev 的库存不受限，建号、改它的密码只给「全部」
     if (role !== 'all' && (u ? isDevUser(u) : body.create === true)) return error('建号、改 Dev 的密码要「全部」角色', 403, { role });
     const pwr = await makePassword(env, u || { username: key }, pw, now);
     if (!u) {
@@ -670,7 +635,6 @@ async function handleAdmin(env, request, path, now, ip) {
     await authLog(env, request, 'pw_admin', { uid: u.id, name: u.username, note: who });
     return json({ ok: true, uid: u.id, username: u.username, created });
   }
-  // ---------- 7. 补偿和兑换码 ----------
   if (route === 'GET /api/admin/gifts') {
     const rows = await env.DB.prepare('SELECT g.id, g.uid, u.username, g.ink, g.items_json, g.note, g.by, g.at, g.until, g.born, g.off, (SELECT COUNT(*) FROM gift_got x WHERE x.gid = g.id) AS got FROM gift g LEFT JOIN users u ON u.id = g.uid ORDER BY g.at DESC LIMIT 50').all();
     return json({ ok: true, now, gifts: (rows.results || []).map(r => ({ ...r, items: giftItems(r.items_json), items_json: undefined })) });
@@ -728,7 +692,6 @@ async function handleAdmin(env, request, path, now, ip) {
     await logRow(env, '*', now, 'code_off', 1, null, null, JSON.stringify({ by: who, why, code: c.code }));
     return json({ ok: true });
   }
-  // ---------- 8. 经济数值、登录记录、功能开关 ----------
   if (route === 'GET /api/admin/cfg') {   // 现在的经济数值、每一项的范围和说明、最近改过的 30 版
     const cur = await cfgRow(env), hist = await env.DB.prepare('SELECT id, json, by, note, at FROM cfg ORDER BY id DESC LIMIT 30').all();
     return json({ ok: true, id: cur ? cur.id : 0, cfg: cur ? cur.cfg : {}, info: C.CFG_INFO, hist: (hist.results || []).map(r => ({ id: r.id, by: r.by, note: r.note, at: r.at, cfg: parseObj(r.json) || {} })) });
@@ -736,7 +699,7 @@ async function handleAdmin(env, request, path, now, ip) {
   if (route === 'GET /api/admin/authlog') {   // 登录记录：q 是昵称或账号编号（不填就是全部最近的），act 只看某一种
     const key = q('q'), act = q('act'), u = key ? await findUser(key) : null;
     const where = [], args = [];
-    if (u) { where.push("(l.uid = ? OR (l.uid = '' AND l.name = ? COLLATE NOCASE))"); args.push(u.id, u.username); }   // 没有这个号时输的昵称也算上
+    if (u) { where.push("(l.uid = ? OR (l.uid = '' AND l.name = ? COLLATE NOCASE))"); args.push(u.id, u.username); }
     else if (key) { where.push('l.name = ? COLLATE NOCASE'); args.push(key); }
     if (AUTH_ACTS.includes(act)) { where.push('l.act = ?'); args.push(act); }
     const rows = (await env.DB.prepare(`SELECT l.id, l.at, l.uid, l.name, u.username, l.act, l.ip, l.dev, l.note FROM auth_log l LEFT JOIN users u ON u.id = l.uid ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.id DESC LIMIT 200`).bind(...args).all()).results || [];
@@ -782,7 +745,6 @@ async function handleAdmin(env, request, path, now, ip) {
     await logRow(env, '*', now, 'cfg', 1, null, null, JSON.stringify({ by: who, why, id, undo: to }));
     return json({ ok: true, id, cfg: c.cfg });
   }
-  // ---------- 9. 玩家维护 ----------
   if (route === 'POST /api/admin/player/devices/drop') {   // 强制退出玩家的指定设备或全部设备
     const w = needWhy(); if (w) return w;
     const u = await findUser(String(body.uid || '').trim());
@@ -870,7 +832,6 @@ async function handleAdmin(env, request, path, now, ip) {
       },
     });
   }
-  // ---------- 10. 数据库维护和全服活动 ----------
   if (route === 'GET /api/admin/maint') {   // 数据库各表行数统计与天魔 / 江湖长卷实时监控
     const one = (sql, ...b) => env.DB.prepare(sql).bind(...b).first();
     const tableNames = ['users', 'sessions', 'devices', 'refresh_used', 'econ', 'econ_nonce', 'econ_log', 'sanctions', 'rate', 'mkt', 'gift', 'gift_got', 'code', 'code_got', 'cfg', 'presence', 'flags', 'auth_log', 'admins', 'admin_sessions', 'errs', 'gboss', 'gboss_hit', 'gboss_try', 'saga_mark', 'chron', 'chron_done', 'chron_part', 'chron_claim', 'chron_rep', 'play_visitors', 'play_days', 'play_counts'];
@@ -955,10 +916,10 @@ async function handleAdmin(env, request, path, now, ip) {
   return error('Not found', 404);
 }
 
-// 管理网页：python3 tools/build.py 打包时把 cloudflare/admin.html 和它那段脚本的 sha256 放进来（直接跑 worker.js 时是空的）。
-// 浏览器只许跑 sha256 对得上的那一段脚本：页面里就算混进了别的脚本、onclick 这种，也跑不起来
-// ---------- 管理网页：内容和脚本哈希由 tools/build.py 打包时填进来（下面这一行的写法不能改，打包脚本按原样查找） ----------
+// --- Constants & State ---
 const ADMIN_PAGE = { html: '', sha: '' };
+
+// --- Internal Helpers ---
 function adminPage() {
   const html = ADMIN_PAGE.html || '<!doctype html><meta charset="utf-8"><title>刃影管理后台</title><p>管理网页在打包好的 cloudflare/worker.bundle.js 里，先运行 python3 tools/build.py。</p>';
   const script = ADMIN_PAGE.sha ? `'sha256-${ADMIN_PAGE.sha}'` : "'none'";

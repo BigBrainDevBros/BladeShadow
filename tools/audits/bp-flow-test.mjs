@@ -1,35 +1,39 @@
-// 点将台和样式的浏览器检查：用无头 Chrome 打开网页，跑一串断言（不截图）：
-//   远程字体加载不到时样式照常、主页切换、2v2 点将、各种本机点将、英文点将不横向溢出、
-//   排位定级、一键开箱的每日 / 每周额度，最后再打开离线版 renying-offline.html 查一遍。
-//   node tools/audits/bp-flow-test.mjs [outdir] [宽] [高]        需要先在仓库根目录起 8791 端口的本机服务器
-// 只用 Node 自带的 fetch 和 WebSocket，通过浏览器级的 CDP WebSocket 连上（这个沙盒里 /json 接口连不上）。
-//
-// 文件结构：1. 找 Chrome、读参数  2. CDP 小客户端  3. 启动 Chrome 并连上  4. 打开网页，逐条 check()
-// 找 bug 提示：失败时报 "标签: 返回值"，标签就是 check() 的第一个参数，返回值里的 stage 指出卡在哪一步。
+/** @module tools/audits/bp-flow-test.mjs — Bp Flow Test module. */
+
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdirSync, openSync, readFileSync as readF } from 'node:fs';
 
 import { existsSync } from 'node:fs';
-// ---------- 1. 找 Chrome、读参数 ----------
+
+// --- Constants & State ---
 const CHROME = process.env.RENYING_CHROME || [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
   '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
   '/usr/bin/chromium', '/usr/bin/chromium-browser',
 ].find(p => existsSync(p));
+
+// --- Module Execution ---
 if (!CHROME) { console.error('Chrome/Chromium not found - set RENYING_CHROME=/path/to/chrome'); process.exit(1); }
+
+// --- Constants & State ---
 const URL = process.env.RENYING_URL || 'http://127.0.0.1:8791/';
 const PORT = +(process.env.CDP_PORT || 9433);
 const OUT = process.argv[2] || join(tmpdir(), 'renying-bp-flow');
 const VW = +(process.argv[3] || 1440);
 const VH = +(process.argv[4] || 900);
+
+// --- Module Execution ---
 mkdirSync(OUT, { recursive: true });
+
+// --- Constants & State ---
 const LOG = `${OUT}/chrome.log`;
+
+// --- Internal Helpers ---
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// ---------- 2. CDP 小客户端：send 发命令等回包，once 等某个事件一次 ----------
 class CDP {
   constructor(ws) { this.ws = ws; this.id = 0; this.pend = new Map(); this.events = new Map();
     ws.onmessage = e => { const m = JSON.parse(e.data);
@@ -42,7 +46,7 @@ class CDP {
   once(method) { return new Promise(r => this.events.set(method, p => { this.events.delete(method); r(p); })); }
 }
 
-// ---------- 3. 启动 Chrome 并连上 ----------
+// --- Constants & State ---
 const logFd = openSync(LOG, 'w');
 const chrome = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',
@@ -51,10 +55,14 @@ const chrome = spawn(CHROME, [
   `--remote-debugging-port=${PORT}`, '--remote-allow-origins=*', '--remote-debugging-address=127.0.0.1',
   `--user-data-dir=${OUT}/chrome`, `--window-size=${VW},${VH}`, 'about:blank',
 ], { stdio: ['ignore', logFd, logFd] });
+
+// --- Module Execution ---
 process.on('exit', () => { try { chrome.kill(); } catch (e) {} });
 
-// read the browser-level ws endpoint out of the log (no HTTP dependency)
+// --- Constants & State ---
 let wsUrl = null;
+
+// --- Module Execution ---
 for (let i = 0; i < 80 && !wsUrl; i++) {
   await sleep(250);
   try { const m = readF(LOG, 'utf8').match(/DevTools listening on (ws:\/\/\S+)/); if (m) wsUrl = m[1]; } catch {}
@@ -62,29 +70,44 @@ for (let i = 0; i < 80 && !wsUrl; i++) {
 if (!wsUrl) { console.error('Chrome never reported a DevTools endpoint'); chrome.kill(); process.exit(1); }
 console.log('attached:', wsUrl.replace(/\/devtools\/browser\/.*/, '/devtools/browser/…'));
 
+// --- Constants & State ---
 const ws = new WebSocket(wsUrl);
+
+// --- Module Execution ---
 ws.onclose = e => { console.error('CDP socket closed:', e.code, e.reason); process.exit(1); };
 await new Promise((res, rej) => { ws.onopen = res; setTimeout(() => rej(new Error('ws open timeout')), 10000); });
+
+// --- Constants & State ---
 const cdp = new CDP(ws);
 
 let pageId = null;
+
+// --- Module Execution ---
 for (let i = 0; i < 40 && !pageId; i++) {
   const { targetInfos } = await cdp.send('Target.getTargets');
   pageId = targetInfos.find(t => t.type === 'page')?.targetId;
   if (!pageId) await sleep(250);
 }
+
+// --- Constants & State ---
 const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: pageId, flatten: true });
 const S = sessionId;
+
+// --- Module Execution ---
 await cdp.send('Page.enable', {}, S);
 await cdp.send('Runtime.enable', {}, S);
+
+// --- Constants & State ---
 const pageErrors = [];
+
+// --- Module Execution ---
 cdp.events.set('Runtime.exceptionThrown', p => pageErrors.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text));
 await cdp.send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1, mobile: false }, S);
 
-
 await cdp.send('Network.enable', {}, S);
 await cdp.send('Network.setBlockedURLs', { urls: ['*fonts.googleapis.com*', '*fonts.gstatic.com*'] }, S);
-// ---------- 4. 打开网页，逐条检查 ----------
+
+// --- Internal Helpers ---
 async function loadGame(url) {
   await cdp.send('Page.navigate', { url }, S);
   for (let i = 0; i < 100; i++) {
@@ -94,15 +117,20 @@ async function loadGame(url) {
   }
   throw new Error('Game did not finish loading: ' + url);
 }
+
+// --- Module Execution ---
 await loadGame(URL);
-// Let the first-run language and tutorial prompts finish their startup timers.
 await sleep(1800);
+
+// --- Internal Helpers ---
 async function check(label, expr) {
   const r = await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }, S);
   if (r.exceptionDetails) throw new Error(label + ': ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
   if (!r.result.value?.ok) throw new Error(label + ': ' + JSON.stringify(r.result.value));
   console.log('PASS ' + label);
 }
+
+// --- Module Execution ---
 try {
   await check('styles work without remote fonts', `(() => { const css = [...document.styleSheets].filter(s => !s.href && s.ownerNode?.id !== 'bootCss').sort((a, b) => b.cssRules.length - a.cssRules.length)[0]; const body = getComputedStyle(document.body); return { ok: !!css && css.cssRules.length > 100 && body.backgroundColor === 'rgb(10, 11, 28)' && body.fontFamily.length > 0 }; })()`);
   await check('home navigation completes', `(async () => { showScreen('menu'); menuGo('single'); await new Promise(r => setTimeout(r, 900)); return {ok: currentScreen === 'single'}; })()`);

@@ -1,18 +1,12 @@
-// ======================= 绘制：背景 =======================
-// 本文件：画场景和侠客。
-//   1. 背景：远山、云、竹林、地面、地图的特殊地面、灯笼（背景渐变会缓存，不是每帧重算）
-//   2. 侠客：drawFighter（身体、兵器、皮肤效果都从这里调出去）、木人、磁极标记
-//   3. 多人同屏的身份标识：自己 / 队友 / 对手的光圈、地面标记、头顶名字、出画面时的边缘箭头
-//   4. 雾身和替身的画法
-// 找 bug 提示：画面问题和逻辑无关——这里只读状态不改状态；改了这里不会影响联机同步。
+/** @module src/game/03-render/12-draw-01-stages.js — 12 Draw 01 Stages module. */
+
+// --- Internal Helpers ---
 function drawDistantPagoda(px, py, sc) {
   ctx.save();
   ctx.translate(px, py);
   ctx.scale(sc, sc);
   ctx.fillStyle = 'rgba(14, 18, 30, 0.78)';
-  // 塔刹尖顶
   ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(2, -32); ctx.lineTo(-2, -32); ctx.closePath(); ctx.fill();
-  // 三层飞檐古塔
   for (let tier = 0; tier < 3; tier++) {
     const ty = -32 + tier * 11, tw = 11 + tier * 5;
     ctx.beginPath();
@@ -24,12 +18,15 @@ function drawDistantPagoda(px, py, sc) {
     ctx.fill();
     ctx.fillRect(-tw * 0.55, ty + 7, tw * 1.1, 6);
   }
-  // 塔窗微光
   ctx.fillStyle = 'rgba(255, 200, 110, 0.55)';
   ctx.fillRect(-1.5, -18, 3, 4);
   ctx.restore();
 }
+
+// --- Constants & State ---
 let _inkCloudSprite = null;
+
+// --- Internal Helpers ---
 function getInkCloudSprite() {
   if (_inkCloudSprite || typeof document === 'undefined') return _inkCloudSprite;
   const c = document.createElement('canvas'); c.width = 128; c.height = 128;
@@ -64,10 +61,12 @@ function drawInkClouds(gy, sc) {
   }
   ctx.restore();
 }
+
+// --- Constants & State ---
 const ARENA_SPLATTERS = [];
-// 天空、宣纸晕染和两带山岚只跟画布尺寸与场景颜色有关：按 context 缓存渐变对象，每帧只换 fillStyle。
-// 山岚是纯竖直渐变，按 y=0 建一次、画的时候整体 translate 到地平线，镜头上下移动也不会失效
 const BG_GRAD = new WeakMap();
+
+// --- Internal Helpers ---
 function bgGrads(sky, mc, legend) {
   const key = W + 'x' + H + '|' + sky.join(',') + '|' + mc + '|' + (legend ? 1 : 0);
   let g = BG_GRAD.get(ctx);
@@ -89,6 +88,8 @@ function bgGrads(sky, mc, legend) {
   }
   return g;
 }
+
+// --- Constants & State ---
 const STORY_BACKDROPS = {
   chixiao: {
     sky: ['#16101d', '#312031', '#694032', '#312130'], mist: '210,126,89', orb: 'moon', orbC: '255,181,130',
@@ -135,6 +136,7 @@ const STORY_BACKDROPS = {
   }
 };
 
+// --- Internal Helpers ---
 function storyBackdrop() {
   const hero = M.mode === 'saga' ? SG.hero : M.mode === 'raid' ? M.raidStoryHero : M.stage?.C?.hero;
   return STORY_BACKDROPS[hero];
@@ -155,7 +157,10 @@ function drawStorySetting(setting, gy, sc) {
   }
 }
 
+// --- Constants & State ---
 let _bgStaticLayer = null;
+
+// --- Internal Helpers ---
 function getBgStaticLayer(sky, bg) {
   if (typeof document === 'undefined' || W <= 0 || H <= 0) return null;
   const key = W + 'x' + H + '|' + sky.join(',');
@@ -185,12 +190,9 @@ function drawBackground(sc) {
     ctx.drawImage(cachedBg, 0, 0, W, H);
   } else {
     ctx.fillStyle = bg.sky; ctx.fillRect(0, 0, W, H);
-    // 宣纸水墨暗纹晕染（四角微暗、天际微亮）
     ctx.fillStyle = bg.wash; ctx.fillRect(0, 0, W, H);
   }
-  // 雷雨天：偶尔闪一下
   if (T && T.storm) { const k = Math.floor(clock * 0.4), ph = clock * 0.4 - k; if (hash(k) < 0.45 && ph < 0.12) { ctx.fillStyle = `rgba(200,170,255,${0.22 * (1 - ph / 0.12)})`; ctx.fillRect(0, 0, W, H); } }
-  // 星星
   ctx.fillStyle = '#fff';
   for (let i = 0, ns = 90 * (T && T.stars !== undefined ? T.stars : 1); i < ns; i++) {
     const x = ((hash(i) * W * 1.4 - cam.x * 0.02 * sc) % W + W) % W, y = hash(i + 50) * H * 0.5;
@@ -198,20 +200,16 @@ function drawBackground(sc) {
     ctx.fillRect(x, y, 1.3, 1.3);
   }
   ctx.globalAlpha = 1;
-  // 月亮
   const mx = W * 0.68 - (cam.x - STAGE_W / 2) * 0.04 * sc, my = H * 0.26, mr = H * 0.11;
   drawOrb(T, mx, my, mr, clock);
   if (T && T.legend && T.rays) drawRays(T, mx, my);
-  // 远山：四层水墨皴染峰峦 + 层间云雾 + 孤峰古塔
   const gy = groundY(), mt = (T && T.mtn) || SCN_DEF.mtn, bm = (T && T.bam) || SCN_DEF.bam;
   mountains(0.04, gy - H * 0.28, H * 0.18, 'rgba(26, 34, 54, 0.55)', 0.6, sc);
   mountains(0.08, gy - H * 0.2, H * 0.16, mt[0], 1.3, sc);
-  // 远峰孤塔剪影
   const pagX = W * 0.76 - (cam.x - STAGE_W / 2) * 0.08 * sc;
   const pagU = (pagX + (cam.x - STAGE_W / 2) * 0.08 * sc) / H;
   const pagY = (gy - H * 0.2) - (H * 0.16) * (0.55 * Math.sin(pagU * 2.3 + 1.3) + 0.3 * Math.sin(pagU * 5.1 + 2.6) + 0.15 * Math.sin(pagU * 11 + 3.9));
   if (!setting) drawDistantPagoda(pagX, pagY + 4 * sc, sc * 0.95);
-  // 中层云岚流雾（渐变按 y=0 缓存，画之前整体移到地平线）
   ctx.save(); ctx.translate(0, gy);
   ctx.fillStyle = bg.mid; ctx.fillRect(0, -H * 0.32, W, H * 0.24);
   ctx.restore();
@@ -269,7 +267,6 @@ function bamboo(par, sc, gy, color, spacing, scale) {
     }
   }
 }
-// 山河异境的地面：断崖台两侧画成深谷，寒潭冰面画出冰的范围，还有酒雾、平台、风、天雷预警（画在柱子、灯笼前面）
 function drawMapGround() {
   const mp = mapNow();
   if (!mp) return;
@@ -279,14 +276,12 @@ function drawMapGround() {
       const g = ctx.createLinearGradient(0, -40, 0, 420);
       g.addColorStop(0, 'rgba(6,6,16,0.2)'); g.addColorStop(0.15, '#05050d'); g.addColorStop(1, '#020206');
       ctx.fillStyle = g; ctx.fillRect(x0, -2, 3000, 820);
-      // 崖壁：一道参差的石边
       ctx.fillStyle = '#2a2440';
       ctx.beginPath(); ctx.moveTo(ex, -2);
       for (let k = 0; k <= 8; k++) ctx.lineTo(ex - side * (10 + hash(k * 13 + (side > 0 ? 7 : 0)) * 26), k * 34);
       ctx.lineTo(ex, 300); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(190,210,255,0.45)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(ex - side * 60, 0); ctx.lineTo(ex, 0); ctx.stroke();
-      // 谷底的雾
       for (let k = 0; k < 4; k++) {
         const mx = ex + side * (120 + k * 170) + Math.sin(clock * 0.3 + k) * 30;
         const mg = ctx.createRadialGradient(mx, 120 + k * 30, 10, mx, 120 + k * 30, 180);
@@ -303,7 +298,6 @@ function drawMapGround() {
     ctx.fillStyle = g; ctx.fillRect(x0, 0, x1 - x0, 60);
     ctx.strokeStyle = 'rgba(210,240,255,0.75)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x1, 0); ctx.stroke();
-    // 冰上的反光和裂纹
     ctx.strokeStyle = 'rgba(230,248,255,0.22)'; ctx.lineWidth = 1;
     for (let k = 0; k < 9; k++) {
       const cx = x0 + (k + 0.5) * (x1 - x0) / 9, len = 16 + hash(k * 5) * 30;
@@ -314,7 +308,6 @@ function drawMapGround() {
     sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.16)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sg; ctx.fillRect(sx - 60, 0, 120, 40);
   }
-  // 醉翁墨阁的酒雾：地面上一层慢慢飘的淡雾
   if (mp.fog) {
     const x0 = mp.fog.from * STAGE_W, x1 = mp.fog.to * STAGE_W;
     for (let k = 0; k < 7; k++) {
@@ -324,14 +317,12 @@ function drawMapGround() {
       ctx.fillStyle = mg; ctx.fillRect(mx - 120, my - 120, 240, 240);
     }
   }
-  // 平台：竹台、石坛、木檐
   for (const P of mp.plats || []) {
     const left = P.x - P.w / 2, top = P.y, w = P.w, h = 12;
     if (P.k === 'battle') {
       ctx.fillStyle = '#1c2733'; ctx.fillRect(left, top, w, h);
       ctx.fillStyle = '#7091a0'; ctx.fillRect(left, top, w, 2);
     } else if (P.k === 'battle5') {
-      // 5v5 中型三层演武楼阁：朱漆鎏金梁柱与飞檐
       ctx.fillStyle = P.topCitadel ? '#341922' : '#261a28';
       ctx.fillRect(left, top, w, h + 2);
       ctx.fillStyle = P.topCitadel ? '#e9c46a' : '#b86852';
@@ -339,7 +330,6 @@ function drawMapGround() {
       ctx.fillStyle = 'rgba(233,196,106,0.28)';
       ctx.fillRect(left, top + h, w, 1.5);
       if (P.topCitadel) {
-        // 凌云阁两侧飞檐挑角与朱红立柱
         ctx.strokeStyle = 'rgba(233,196,106,0.85)'; ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.moveTo(left - 14, top - 6); ctx.quadraticCurveTo(left - 2, top + 3, left + 22, top + 3);
@@ -393,7 +383,6 @@ function drawMapGround() {
     }
   }
   const E = M.mapEnv;
-  // 竹海悬岩的风：顺着风向飞的竹叶
   if (mp.wind && E && E.wOn > 0) {
     ctx.fillStyle = 'rgba(140,245,190,0.45)';
     for (let i = 0; i < 9; i++) {
@@ -401,7 +390,6 @@ function drawMapGround() {
       ctx.beginPath(); ctx.ellipse(lx, ly, 13, 3.2, E.wDir * 0.35, 0, Math.PI * 2); ctx.fill();
     }
   }
-  // 雷泽石坛的天雷预警：落点上空闪的圈和一道虚线
   if (mp.thunder && E && E.tWarn > 0) {
     const tx = mp.thunder.x * STAGE_W, pulse = 0.6 + 0.4 * Math.sin(clock * 25);
     ctx.save();
@@ -413,8 +401,12 @@ function drawMapGround() {
     ctx.restore();
   }
 }
+
+// --- Constants & State ---
 const GROUND_GRAD = new WeakMap();
 let _lanternGlowSprite = null;
+
+// --- Internal Helpers ---
 function getLanternGlowSprite() {
   if (_lanternGlowSprite || typeof document === 'undefined') return _lanternGlowSprite;
   const c = document.createElement('canvas'); c.width = 128; c.height = 128;
@@ -428,7 +420,6 @@ function getLanternGlowSprite() {
   return c;
 }
 function drawGround() {
-  // 世界坐标里画地面、柱子、灯笼
   let g = GROUND_GRAD.get(ctx);
   if (!g) {
     g = ctx.createLinearGradient(0, 0, 0, 260);
@@ -440,21 +431,17 @@ function drawGround() {
   ctx.strokeStyle = 'rgba(200,180,255,0.07)'; ctx.lineWidth = 1;
   for (const y of [22, 58, 110]) { ctx.beginPath(); ctx.moveTo(-3000, y); ctx.lineTo(STAGE_W + 3000, y); ctx.stroke(); }
   for (let x = -600; x < STAGE_W + 600; x += 90) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + (x - cam.x) * 0.25, 22); ctx.stroke(); }
-  // 月光倒影
   const rg = ctx.createRadialGradient(cam.x + 200, 40, 10, cam.x + 200, 40, 400);
   rg.addColorStop(0, 'rgba(255,236,210,0.1)'); rg.addColorStop(1, 'rgba(255,236,210,0)');
   ctx.fillStyle = rg; ctx.fillRect(cam.x - 400, 0, 1200, 200);
   drawMapGround();
-  // 两侧朱红柱子（场地边界）；断崖台两侧是崖、皇城飞檐两侧是开阔的殿顶，没有柱子
   if (!(mapNow() || {}).cliff && !(mapNow() || {}).nobounce) for (const px of [WALL - 40, STAGE_W - WALL + 40]) {
     ctx.fillStyle = '#3a121c'; ctx.fillRect(px - 16, -900, 32, 900);
     ctx.fillStyle = 'rgba(255,120,120,0.12)'; ctx.fillRect(px - 16, -900, 6, 900);
     ctx.fillStyle = '#1e0a10'; ctx.fillRect(px - 22, -10, 44, 10);
   }
-  // 石灯笼
   const lanternXs = isMulti() ? [260, 780, STAGE_W / 2, STAGE_W - 780, STAGE_W - 260] : [260, STAGE_W / 2, STAGE_W - 260];
   for (const lx of lanternXs) lantern(lx, -2);
-  // 场地边界墨痕重击血迹与刀痕飞溅 (Arena Boundary Splatters)
   if (ARENA_SPLATTERS && ARENA_SPLATTERS.length) {
     for (let i = ARENA_SPLATTERS.length - 1; i >= 0; i--) {
       const sp = ARENA_SPLATTERS[i];
@@ -469,9 +456,7 @@ function drawGround() {
       ctx.restore();
     }
   }
-  // 泼墨山河：确定性残墨晕染（上限 12 处）
   if (typeof drawLivingInkZones === 'function') drawLivingInkZones();
-  // 地面重击裂痕 / 焦痕
   if (ARENA2V2.scars && ARENA2V2.scars.length) {
     for (let i = ARENA2V2.scars.length - 1; i >= 0; i--) {
       const sc = ARENA2V2.scars[i];
@@ -489,7 +474,6 @@ function drawGround() {
       ctx.restore();
     }
   }
-  // 2v2 / 同袍肉鸽 扩阔擂台专属交互奇阵：两侧【御风灵泉】与中央【天道剑坛】
   if (isMulti()) {
     ctx.save();
     for (const gy of ARENA2V2.geysers) {

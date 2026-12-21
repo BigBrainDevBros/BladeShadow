@@ -1,5 +1,6 @@
-// ======================= 跨侠客武学共鸣（v1.3.0） =======================
-// 仅在 2v2 与多人团战（isMulti()）中生效，1v1 严格关闭；全部使用确定性数值与空间判定（回滚安全）。
+/** @module src/game/02-combat/10-hits-04-synergies.js — 10 Hits 04 Synergies module. */
+
+// --- Constants & State ---
 const CROSS_HERO_SYNERGIES = [
   { id: 'flame_cyclone', name: '炽风烈卷', a: ['chixiao'], b: ['liuyun'], rgb: '255,145,70', bonus: 18,
     apply(att, def, mate) { def.burnT = Math.max(def.burnT || 0, 2.5); def.vy = Math.min(def.vy, -240); } },
@@ -42,6 +43,7 @@ const CROSS_HERO_SYNERGIES = [
     apply(att, def, mate) { def.rooted = true; def.stun = Math.max(def.stun || 0, 0.32); if (def.guard !== undefined) def.guard = Math.max(0, def.guard - 16); } },
 ];
 
+// --- Internal Helpers ---
 function findCrossHeroSynergy(id1, id2) {
   if (!id1 || !id2 || id1 === id2) return null;
   for (let i = 0; i < CROSS_HERO_SYNERGIES.length; i++) {

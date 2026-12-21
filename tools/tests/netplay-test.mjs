@@ -1,21 +1,13 @@
-// 两台“电脑”联机对打的无画面测试：两个沙盒各跑一份游戏，中间用带延迟的假网线连起来，
-// 双方随机乱按，最后比较两边算出来的对局是不是一模一样（回滚联机必须做到这一点）。
-// 用法：node tools/tests/netplay-test.mjs [--seed N]
-//
-// 文件结构：
-//   1. 一台假"电脑"：独立沙盒 + 假网线（makePeer），录像回放比对（replayDiff）
-//   2. 一局联机对打：两边随机按键、按延迟收发、最后比较状态（runCase）
-//   3. 单项检查：ICE 列表等
-//   4. 掉线 / 主动离开（runDrop）
-//   5. 用例表 CASES：每种模式 × 两种延迟各跑一遍
-//
-// 找 bug 提示：报"不一致"时会给出第一处不同的字段路径；先用 --seed 固定种子，再缩短 --frames 二分到出错的那一帧。
+/** @module tools/tests/netplay-test.mjs — Netplay Test module. */
+
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import vm from 'node:vm';
 import { gameSource } from '../ai/ai-code.mjs';
 
 import { fileURLToPath } from 'node:url';
+
+// --- Constants & State ---
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const argSeed = process.argv.indexOf('--seed');
 const SEED0 = argSeed > 0 ? +process.argv[argSeed + 1] : 1;
@@ -23,7 +15,7 @@ const NETJS = readFileSync(ROOT + 'src/net-p2p.js', 'utf8');
 const GAME = new vm.Script(gameSource());
 let now = 0;
 
-// ---------- 1. 假电脑和假网线 ----------
+// --- Internal Helpers ---
 function makePeer(outbox) {
   const noop = () => {};
   const grad = { addColorStop: noop };
@@ -54,10 +46,9 @@ function makePeer(outbox) {
   return w;
 }
 
-// 联机录像在一台新的“电脑”上放一遍，在记下的那几帧和原局比：位置、血量、电脑的想法都得一模一样
 function replayDiff(m, checks) {
   const w = makePeer([]);
-  w.Math.random = rng(99);   // 放录像的这台随机数和对局时都不一样
+  w.Math.random = rng(99);
   vm.runInContext(`netRoomMode = 'normal'; startReplay(${JSON.stringify(m)});`, w);
   const strip = j => { const o = JSON.parse(j); delete o.M.mode; return o; };
   let k = 0;
@@ -73,7 +64,6 @@ function replayDiff(m, checks) {
       return `第 ${f} 帧：${out.join('；')}`;
     }
   }
-  // 同袍肉鸽的录像放到打赢魔首：看录像不能发墨锭
   if (m.raid) {
     const r = JSON.parse(vm.runInContext(`(() => { const i0 = PROF.ink || 0; B.hp = 0; M.koWinner = 0; endRound(); return JSON.stringify({ raid: isRaid(), gain: (PROF.ink || 0) - i0 }); })()`, w));
     if (!r.raid || r.gain) return `同袍肉鸽录像：规则=${r.raid}，放到打赢多了 ${r.gain} 墨锭`;
@@ -81,24 +71,23 @@ function replayDiff(m, checks) {
   return '';
 }
 
-// 本测试自己的伪随机数（不用 Math.random，好复现）
 function rng(s) { return () => { s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) | 0; return ((s >>> 0) % 1e6) / 1e6; }; }
 
-// 这几种房间的联机录像要能原样放出来（以前神决和同袍肉鸽回放时不认房间规则：神决的十倍气血、魔首都没了）
+// --- Constants & State ---
 const REPLAY_OK = ['normal', 'chaos', 'mayhem', 'maps', 'pp_cc', 'pp_pp', 'raid', 'melee', 'ctf'];
+
+// --- Internal Helpers ---
 const STJSON = st => JSON.stringify(st, (k, v) => k === 'sk' ? undefined : typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
-// ---------- 2. 一局联机对打 ----------
 function runCase(mode, chars, seed, frames, lag, duo, mv, map) {
   now = 0;
-  const box = [[], []];   // box[0]：房主发出的，box[1]：加入的人发出的
+  const box = [[], []];
   const P = [makePeer(box[0]), makePeer(box[1])];
-  // 让 Math.random 在两边各自不同：真机上就是这样，靠它算对局的地方一定会对不上
   P[0].Math.random = rng(seed * 7 + 1); P[1].Math.random = rng(seed * 7 + 2);
   P.forEach((w, i) => vm.runInContext(`NET.role = '${i ? 'client' : 'host'}'; NET.open = true; netRoomMode = '${mode}';`, w));
   const dice = [rng(seed * 13 + 3), rng(seed * 13 + 4)];
   const errs = [];
   const G = P.map(w => ({ human: vm.runInContext('human', w), rollTick: vm.runInContext('rollTick', w), onNetMsg: vm.runInContext('onNetMsg', w) }));
-  for (const w of P) vm.runInContext(`rollStart(${JSON.stringify(chars)}, ${seed}, ${JSON.stringify(duo || null)}, ${JSON.stringify(mv || null)}, ${JSON.stringify(map || null)});`, w);   // mv：山河异境两边的票；map：点将台上房主选好的图
+  for (const w of P) vm.runInContext(`rollStart(${JSON.stringify(chars)}, ${seed}, ${JSON.stringify(duo || null)}, ${JSON.stringify(mv || null)}, ${JSON.stringify(map || null)});`, w);
   const wire = [[], []], checks = [];
   const PRESS = ['light', 'jump', 'dash', 'skill', 'skill2', 'special'];
   if (['melee', 'ctf'].includes(mode)) PRESS.push('orderFocus', 'orderProtect', 'orderSpread', 'beacon', 'lock');
@@ -122,11 +111,9 @@ function runCase(mode, chars, seed, frames, lag, duo, mv, map) {
       while (box[i].length) wire[i].push([t + lag, box[i].shift()]);
     }
     for (let i = 0; i < 2; i++) while (wire[i].length && wire[i][0][0] <= t) G[1 - i].onNetMsg(JSON.parse(wire[i].shift()[1]));
-    // 回放对照：每 300 帧记下房主这边一帧两边都确认过的状态
     if (t % 300 === 299) { const x = vm.runInContext(`(() => { const f = Math.min(ROLL.F, ROLL.remLast + 1) - 1, sn = ROLL.snaps[f % ROLL.N]; return sn && sn.f === f && ROLL.pend > f ? [f, sn.st] : null; })()`, P[0]); if (x) checks.push([x[0], STJSON(x[1])]); }
   }
   const rp = REPLAY_OK.includes(mode) && replayDiff(JSON.parse(vm.runInContext('recNet(); JSON.stringify({ ...REC.meta, ev: REC.ev, frames: REC.nf })', P[0])), checks);
-  // 两边停的帧可能差一两帧：比较双方都确认过的同一帧存档（和游戏里自己校验用的是同一份）
   const info = P.map(w => JSON.parse(vm.runInContext('JSON.stringify({ F: ROLL.F, last: ROLL.remLast, desyncs: ROLL.desyncs, rollbacks: ROLL.rollbacks, n: allFighters().length })', w)));
   const f = Math.min(...info.map(x => Math.min(x.F, x.last + 1))) - 1;
   const [h, c] = P.map(w => JSON.parse(vm.runInContext(`(() => { const sn = ROLL.snaps[${f} % ROLL.N]; return sn && sn.f === ${f} ? JSON.stringify(sn.st) : 'null'; })()`, w),
@@ -139,7 +126,6 @@ function runCase(mode, chars, seed, frames, lag, duo, mv, map) {
     else if (JSON.stringify(a) !== JSON.stringify(b)) diff.push(`${path}: 房主=${JSON.stringify(a)} 对方=${JSON.stringify(b)}`);
   };
   if (h && c) walk(h, c, '');
-  // 中途校验对不上也算失败：游戏会让房主发存档纠正，玩家看到的是角色突然一闪
   if (info[0].desyncs || info[1].desyncs) diff.push(`对局中校验对不上 ${info[0].desyncs}/${info[1].desyncs} 次`);
   if (rp) diff.push('回放和原局不一样：' + rp);
   if (mode === 'cuju2v2' || mode === 'koth2v2') {
@@ -150,12 +136,10 @@ function runCase(mode, chars, seed, frames, lag, duo, mv, map) {
   if (['melee', 'ctf'].includes(mode)) {
     if (info.some(peer => peer.n !== 16) || !h?.M?.battlePerks?.length) diff.push('8v8 roster or arena perks missing');
   }
-  // 天机乱斗：两边都抽到了同一条异变，而且两边都在生效（以前只有房主抽，效果只认本地模式）
   if (mode === 'chaos') {
     const on = P.map(w => vm.runInContext('JSON.stringify({ i: M.chaos ? M.chaos.i : -1, live: typeof chaosNow === "function" ? !!chaosNow() : false })', w)).map(JSON.parse);
     if (!(h && h.M.chaos && h.M.chaos.i >= 0) || !on.every(x => x.live && x.i === on[0].i)) diff.push('天机乱斗的异变没有在两边一起生效：' + JSON.stringify(on));
   }
-  // 山河异境：两边选到同一张图，而且两边的地形都在生效
   if (mode === 'maps') {
     const on = P.map(w => vm.runInContext('JSON.stringify({ map: M.map, live: !!mapNow(), w: STAGE_W })', w)).map(JSON.parse);
     if (!on[0].map || !on.every(x => x.live && x.map === on[0].map && x.w === on[0].w) || (map && on[0].map !== map)) diff.push('山河异境的地图两边不一样或没生效：' + JSON.stringify(on));
@@ -163,9 +147,10 @@ function runCase(mode, chars, seed, frames, lag, duo, mv, map) {
   return { errs, diff, F: info.map(x => x.F), desyncs: info.map(x => x.desyncs), rollbacks: info.map(x => x.rollbacks), fighters: info[0].n, frame: f, round: h && h.M ? `第${h.M.round}回合 比分${h.M.wins} ${h.M.phase}` : '' };
 }
 
-// ---------- 3. 单项检查 ----------
+// --- Constants & State ---
 let fail = 0;
-// 建房前问服务器要的 ICE 列表：有 TURN 就带上；服务器连不上就只用网页里固定的 STUN
+
+// --- Module Execution ---
 {
   const w = makePeer([]);
   const run = code => vm.runInContext(code, w);
@@ -183,7 +168,6 @@ let fail = 0;
   if (!okA || !okB) fail++;
   console.log(`${okA && okB ? '  PASS' : '  FAIL'}  ICE 列表：服务器给了 TURN 就加上（${turns.length} 条），连不上就只用固定 STUN（${b.length} 条）`);
 }
-// 同袍肉鸽 · 好友联机：房间规则要一直是 raid（以前被改回了双人共斗），点将完开的是三人打魔首
 {
   const w = makePeer([]);
   const run = code => vm.runInContext(code, w);
@@ -207,7 +191,6 @@ let fail = 0;
   if (!ok) fail++;
   console.log(`${ok ? '  PASS' : '  FAIL'}  同袍肉鸽 · 好友联机：规则 ${r.rule}，A/C/D=${r.A}/${r.C}/${r.D}，魔首 ${r.boss} 技 ${r.bossHp} 血，确认打完才发墨锭（先 ${r.paidEarly}，后 ${r.paid}）`);
 }
-// 连接状态机（不用真的网络：假的数据通道和 ICE 事件）
 {
   const w = makePeer([]);
   const run = code => vm.runInContext(code, w);
@@ -219,14 +202,11 @@ let fail = 0;
     globalThis.lefts = 0; const s0 = onSys; onSys = m => { if (m.sys === 'left') lefts++; else s0(m); };`);
   const checks = [];
   const ok = (name, v) => { checks.push([name, !!v]); };
-  // 消息大小上限
   const n0 = w.__out.length;
   ok('太大的消息不发', run(`p2pSend({ big: 'x'.repeat(70000) })`) === false && w.__out.length === n0 && run('P2P.dropped') === 1);
   ok('正常的消息照发', run(`p2pSend({ ru: 1 })`) === true && w.__out.length === n0 + 1);
-  // 还没连通就 ICE failed：马上报打不通，不用等 45 秒
   run(`P2P.conn = fakeConn(); globalThis.iceFail = 0; p2pWire(P2P.conn, P2P.sess, 'client', () => {}, () => {}, () => iceFail++); P2P.conn.peerConnection.to('failed');`);
   ok('没连通时 ICE 失败立刻报', run('iceFail') === 1 && run('P2P.conn') === null);
-  // 连通以后：ICE 断一下先等，恢复了回到 open；超过宽限还没恢复就算断线
   run(`NET.open = true; NET.leaving = false; P2P.conn = fakeConn(); globalThis.c1 = P2P.conn; p2pWire(c1, P2P.sess, 'client', () => {}, () => {}); c1.open = true; c1.emit('open');`);
   ok('连通后状态是 open', run('P2P.state') === 'open');
   run(`c1.peerConnection.to('disconnected')`);
@@ -235,7 +215,6 @@ let fail = 0;
   ok('ICE 自己恢复：回到 open', run('P2P.state') === 'open' && run('P2P.graceUntil') === 0);
   run(`c1.peerConnection.to('disconnected'); P2P.graceUntil = Date.now() - 1; p2pBeat();`);
   ok('宽限期过了还没恢复：算断线', run('lefts') === 1 && run('P2P.conn') === null && run('P2P.state') === 'closed');
-  // 心跳：5 秒没动静提示网络不稳，收到消息恢复；20 秒没动静算断线
   run(`NET.open = true; P2P.conn = fakeConn(); globalThis.c2 = P2P.conn; p2pWire(c2, P2P.sess, 'host', () => {}, () => {}); c2.open = true; c2.emit('open');
     P2P.lastRx = Date.now() - 6000; p2pBeat();`);
   ok('心跳：5 秒没动静是网络不稳', run('P2P.state') === 'unstable' && run('lefts') === 1 && run('c2.sent.some(m => m.sys === "ping")'));
@@ -243,12 +222,10 @@ let fail = 0;
   ok('心跳：又收到消息就恢复', run('P2P.state') === 'open');
   run(`P2P.lastRx = Date.now() - 21000; p2pBeat();`);
   ok('心跳：20 秒没动静算断线', run('lefts') === 2 && run('P2P.conn') === null);
-  // 主动离开：先发 left 再关；对方收到 left 记成“主动离开”
   run(`NET.open = true; P2P.conn = fakeConn(); globalThis.c3 = P2P.conn; p2pWire(c3, P2P.sess, 'host', () => {}, m => { if (m.sys) onSys(m); }); c3.open = true; c3.emit('open'); NET.peerQuit = false; c3.emit('data', { sys: 'left' });`);
   ok('收到 left：记成主动离开', run('NET.peerQuit') === true && run('lefts') === 3);
   run(`P2P.conn = fakeConn(); globalThis.c4 = P2P.conn; c4.open = true; p2pBye();`);
   ok('自己离开：先把 left 发出去', run('c4.sent.some(m => m.sys === "left")') && run('P2P.conn') === null);
-  // 房间过期：没人来的房间 30 分钟后关掉
   run(`P2P.conn = null; P2P.opened = true; p2pState('wait'); P2P.roomAt = Date.now() - 31 * 60e3; p2pBeat();`);
   ok('没人来的房间 30 分钟后关闭', run('P2P.state') === 'idle' && run('P2P.opened') === false);
   run(`p2pState('wait'); P2P.roomAt = Date.now() - 10 * 60e3; p2pBeat();`);
@@ -259,7 +236,6 @@ let fail = 0;
   for (const [n] of bad) console.log('        没通过 ' + n);
 }
 
-// 本地天机乱斗照旧：开打就抽一条异变，15 秒换一条，效果只在乱斗里生效
 {
   const w = makePeer([]);
   const r = JSON.parse(vm.runInContext(`(() => { startChaos(0, 1, 'normal', true); M.phase = 'fight'; let rolls = M.chaos.i >= 0 ? 1 : 0;
@@ -272,8 +248,7 @@ let fail = 0;
   if (!ok) console.log('        ' + JSON.stringify(r));
 }
 
-// ---------- 4. 掉线和主动离开 ----------
-// 共斗掉线后由 AI 接管；PvP 主动离开则立即判胜
+// --- Internal Helpers ---
 function runDrop(mode, chars, duo, dropper, seed) {
   now = 0;
   const box = [[], []];
@@ -308,6 +283,8 @@ function runDrop(mode, chars, duo, dropper, seed) {
   r.errs = errs; r.after = r.clock - clock0; r.frames = t;
   return r;
 }
+
+// --- Module Execution ---
 {
   const DROPS = [['pp_cc', [0, 3, 5, 9]], ['pp_pp', [2, 7, 4, 6]], ['normal', [2, 3], [[2, 5, 12], [3, 4, 7]]]];
   for (const [mode, ch, duo] of DROPS) for (const dropper of [0, 1]) {
@@ -322,7 +299,6 @@ function runDrop(mode, chars, duo, dropper, seed) {
     for (const e of r.errs) console.log('        报错 ' + e);
     if (!ok) console.log('        ' + JSON.stringify(r));
   }
-  // 1v1 PvP 对方主动离开：直接判胜并进入结算
   const w = makePeer([]);
   vm.runInContext(`NET.role = 'client'; NET.open = true; netRoomMode = 'normal'; rollStart([0, 3], 9); for (let i = 0; i < 300; i++) { ROLL.remLast = ROLL.F + 2; rollTick(1 / 60); } NET.peerQuit = true; onSys({ sys: 'left' });`, w);
   const one = JSON.parse(vm.runInContext('JSON.stringify({ mode: M.mode, roll: ROLL.on, solo: !!NET.solo, forfeit: !!NET.forfeit, phase: M.phase, wins: M.wins })', w));
@@ -331,7 +307,7 @@ function runDrop(mode, chars, duo, dropper, seed) {
   console.log(`${ok1 ? '  PASS' : '  FAIL'}  1v1 对方主动离开：直接判胜并进入结算（${JSON.stringify(one)}）`);
 }
 
-// ---------- 5. 用例表 ----------
+// --- Constants & State ---
 const argF = process.argv.indexOf('--frames');
 const FRAMES = argF > 0 ? +process.argv[argF + 1] : 3600;
 const CASES = [
@@ -350,6 +326,8 @@ const CASES = [
 ];
 const argMode = process.argv.indexOf('--mode');
 const cases = argMode > 0 ? CASES.filter(([mode]) => mode === process.argv[argMode + 1]) : CASES;
+
+// --- Module Execution ---
 if (!cases.length) throw new Error('No netplay cases selected');
 for (const [mode, ch, duo, mv, map] of cases) for (const lag of [1, 6]) {
   const r = runCase(mode, ch, SEED0 + ch[0] * 31 + lag, FRAMES, lag, duo, mv, map);

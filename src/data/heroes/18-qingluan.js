@@ -1,4 +1,5 @@
-// 青鸾：这一位侠客的全部数据（字段说明在 src/data/00-heroes.js）。
+/** @module src/data/heroes/18-qingluan.js — 18 Qingluan module. */
+
 defHero({
   id: 'qingluan', skin: 'ql', en: 'Qing Luan', archetype: 'support',
   bal: { normal: 0.94, skill: 0.95, ult: 0.94, cd: 1.0, hp: 0.95 },

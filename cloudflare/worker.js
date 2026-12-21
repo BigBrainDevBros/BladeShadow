@@ -1,59 +1,21 @@
-/**
- * 刃影 Cloudflare Worker：云端账号、存档同步、武库经济、反作弊
- *
- * 部署：wrangler.toml 的 main 是 worker.bundle.js，由 python3 tools/build.py 生成（本文件 + src/armory-core.js
- *       拼成一个文件，在 Cloudflare 网页编辑器里整段粘贴也能用）。要绑定 D1 数据库 DB，表结构在 cloudflare/migrations/，第一次请求时自动跑完。
- * 环境变量（Workers → Settings → Variables，选 Secret；不设也能跑，只是用不了管理接口）：
- *   ADMIN_SECRET      管理口令：管理网页（这个 Worker 的 /admin）和 node tools/admin/econ-admin.mjs 都用它。
- *                     可以只写一个口令，也可以写成「名字:口令」、几个人用逗号隔开（比如 even:口令1,lnt:口令2），
- *                     这样流水里记得下是谁做的。口令用 openssl rand -hex 24 这种随机生成的长串，少于 16 位的不认
- *
- * 管理后台（/api/admin/*，要管理口令）：查账号和流水、加减墨锭、发或收武器箱 / 货郎 / 改名标签 / 饰品、封号解封、
- *   全服补偿（玩家下次动武库时自动领）、在线改经济数值（价格、爆率、每天能开几个、手续费、掉落、每天认多少本机收入）。
- *   每一笔都要写原因，记进 econ_log（全服的操作记在 uid = '*' 名下）。没有“dev 账号”这种特殊昵称：开发者也是普通账号
- *
- * 天魔讨伐（/api/gboss）：全服一起打同一只天魔。血量、谁打了多少、谁斩杀的都只存在服务器上；每次出战先领一张票，
- *   打完交一次伤害（同一张票重交只算一次，伤害按出战时长封顶）。击败或天魔遁走后按伤害发奖励（走全服补偿那一套），
- *   然后换下一代。
- *
- * 江湖共斗 · 开放世界（/api/world/line/N，WebSocket）：一条分线一个 Durable Object（WorldLine，wrangler.toml 里的 WORLD 绑定），
- *   服务器模拟妖物和妖王、转发附近侠客的位置；每线 40 人，满了网页自动去下一线，总人数不设上限。不用 D1。
- *
- * 侠客列传的江湖足迹（/api/saga）：云端账号走完一节、做了抉择、看到结局各记一笔（每个号每节只算一次，重走会改成新的选择），
- *   列传页按侠客汇总成人数和比例。只存侠客、第几节、选了什么，不存别的。
- *
- * 防作弊（和钱有关的都在服务器上算，客户端只负责显示）：
- *   武库：开箱、货郎、商店、熔铸、掉落、补给、星章都在这里用服务器的随机数和时钟算。
- *         存档带版本号，同时到的两个请求只有一个能改成（另一个重读再算，防双花）；每个请求带一次性编号，网络重试
- *         不会重复执行；对局奖励要开局领票、打够时间、每天有上限。
- *   玩家市场：只有玩家之间买卖饰品（mkt 表），标价玩家自己定。买、撤同一单时，先把那一单从“在卖”改掉，
- *         同一批写入里的其他语句都要看到这一改才生效：同时买同一件只有一个人买到，买和撤撞上只成一个。
- *         卖家的钱等卖家下次动武库时结（和卖家的存档一起写，只结一次）。
- *   墨锭：服务器记账。武库里赚的花的由服务器直接算；客户端本地赚的（打赢电脑、任务、关卡星）按条上报，
- *         每条带编号只记一次；每天先认 1500，每打完一局服务器认可的对局再多认 80，最多 6000；一次报几万的记进流水给管理员查。
- *   皮肤：武库专属的 29 款只认库存里真有的；卖掉之后，旧存档也覆盖不回来。没有充值，也没有别的货币。
- *   其他：每个账号、每个 IP 限速；登录失败太多次暂时锁定；注册带上来的存档墨锭有上限；被封期间不能写存档和交易。
- */
+/** @module cloudflare/worker.js — Worker: exports PW_ITER, FLAGS, PresenceHub (+1 more). */
+
 import '../src/armory-core.js';
 import { MIGRATIONS } from './migrations.gen.js';
 import '../src/data/13-chron.js';
 
+// --- Constants & State ---
 const C = globalThis.ArmoryCore;
 
-/* ---------- 跨域（CORS）----------
- * 只有游戏网页（GitHub Pages）和本机开发（localhost、127.0.0.1）能从浏览器里调接口；要加别的网址，在 Worker 的变量 CORS_ORIGINS 里写，逗号分开。
- * 离线版（双击打开，Origin 是 null）本来就不连服务器，不放行。命令行、curl 这种不带 Origin 的照常处理（跨域只管浏览器）。
- * /api/admin/* 只给这个 Worker 自己的 /admin 网页用：从来不带跨域头，带着别的网站的 Origin 来的直接 403。 */
 const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Max-Age': '86400',
 };
 const CORS_ORIGINS = ['https://bigbraindevbros.github.io', 'https://amfi-disable.github.io'];
-// 只认显式白名单（含 CORS_ORIGINS 变量）和本机开发地址。
-// 不再按后缀放行 *.github.io / *.workers.dev / *.pages.dev：这三个后缀任何人都能免费注册，
-// 等于信任任意第三方站点（workers.dev 只需要一个 Cloudflare 账号就能拿到）。
 const DEV_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}|[a-z0-9_-]+\.local)(:\d{1,5})?$/i;
+
+// --- Internal Helpers ---
 function corsOrigin(env, origin) {
   if (!origin) return '';
   const extra = String((env && env.CORS_ORIGINS) || '').split(',').map(o => o.trim().replace(/\/+$/, '')).filter(Boolean);
@@ -79,10 +41,7 @@ async function withCors(request, env, ctx) {
   return out;
 }
 
-/* ---------- D1 写入保护与遥测统计 ----------
- * 高频读接口限速改走内存，在线心跳改走 PresenceHub Durable Object；
- * 遥测类写入（游玩统计、客户端报错、慢请求、AI 样本）受每分钟预算与 D1 配额熔断器保护，
- * 避免非核心写入耗尽免费版 D1 每日 10 万行写入额度，同时保证登录、存档和武库交易始终可用。 */
+// --- Constants & State ---
 const D1_SHIELD_COOLDOWN_MS = 5 * 60e3;
 const D1_SHIELD = {
   startedAt: Date.now(),
@@ -99,6 +58,8 @@ const D1_SHIELD = {
   circuitOpenUntil: 0,
   lastQuotaErr: '',
 };
+
+// --- Internal Helpers ---
 function d1QuotaError(err) {
   const msg = String((err && (err.message || err.cause || err)) || '');
   return /D1_ERROR|quota|limit exceeded|too many requests|exceeded.*writes|database.*overload/i.test(msg);
@@ -137,11 +98,10 @@ function d1ShieldSnapshot(env, now) {
   };
 }
 
-/* ---------- 请求编号、慢请求 ----------
- * 每个回应都带 X-Request-Id（8 位），服务器出错时错误信息里也带上，玩家报问题时说这个编号就能在「错误」页找到。
- * 超过 SLOW_MS 的请求按“方法 + 路径”合成一行记进 errs（kind = slow），记最慢一次和总耗时。
- * Workers 里 Date.now() 只在等网络、等数据库之后才往前走，量出来的正好是花在 D1 和外部请求上的时间。 */
+// --- Constants & State ---
 const SLOW_MS = 1000;
+
+// --- Internal Helpers ---
 const reqId = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('');
 function tagged(res, request, url, env, ctx, rid, t0) {
   if (res.status === 101 || res.webSocket) return res;
@@ -167,15 +127,20 @@ function json(data, status = 200) {
   });
 }
 
-// 出错时的回应都是这个样子：{ ok: false, error: 给人看的话, code: 给程序看的类别, ...extra }
+// --- Constants & State ---
 const ERR_CODE = { 400: 'bad_request', 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large',
   426: 'upgrade_required', 429: 'rate_limited', 500: 'internal', 503: 'unavailable' };
+
+// --- Internal Helpers ---
 function error(message, status = 400, extra) {
   return json({ ok: false, error: message, code: ERR_CODE[status] || (status >= 500 ? 'internal' : 'bad_request'), ...(extra || {}) }, status);
 }
 
+// --- Constants & State ---
 const ICE_STUN = ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'];
-const ICE_TTL = 6 * 3600;   // TURN 凭据的有效期（秒）：够打完一晚上，过期了网页下次建房会重新要
+const ICE_TTL = 6 * 3600;
+
+// --- Internal Helpers ---
 async function iceServers(env) {
   const out = { ok: true, iceServers: [{ urls: ICE_STUN }], turn: false };
   if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return out;
@@ -187,7 +152,6 @@ async function iceServers(env) {
     });
     if (!r.ok) { console.warn('turn creds', r.status); return out; }
     const d = await r.json();
-    // 返回格式是 { iceServers: {...} } 或 { iceServers: [{...}] }，两种都认；只要带用户名和密码的 turn(s): 地址
     const list = (Array.isArray(d.iceServers) ? d.iceServers : [d.iceServers]).filter(x => x && x.username && x.credential);
     const turn = list.map(x => ({ urls: (Array.isArray(x.urls) ? x.urls : [x.urls]).filter(u => /^turns?:/.test(u)), username: x.username, credential: x.credential })).filter(x => x.urls.length);
     if (turn.length) { out.iceServers.push(...turn); out.turn = true; out.ttl = ICE_TTL; }
@@ -195,27 +159,19 @@ async function iceServers(env) {
   return out;
 }
 
+// --- Constants & State ---
 const DAY_MS = 86400e3;
-// 客户端上报的墨锭收入（打电脑、任务、关卡星这些都在本机算）：服务器看不见本机发生了什么，只能限量。
-// 每天先认 1500；每打完一局服务器认可的对局（开局领了票、打够了时间），当天再多认 80；最多 6000。这三个数可以在线改
-// （规则核心 C.CFG_INFO 里的 ink.base / ink.match / ink.cap）。
-// 只在控制台里改数的人一天最多多拿 1500；正常玩家打得越多额度越高。超出额度的先记着（单条不超过 INK_OWE_ONE 的才记，
-// 最多记 INK_OWE_MAX），之后哪天额度有空余就补上，所以新手一天里领了好几样一次性奖励也不会丢。
 const INK_OWE_ONE = 2500, INK_OWE_MAX = 4000;
-const INK_IMPORT_CAP = 100000;   // 第一次建账：老存档里的墨锭最多认这么多
-const REG_INK_CAP = 5000;        // 注册时带上来的游客 / 本机存档，墨锭最多认这么多
-const INK_SPIKE = 50000;         // 一条上报超过这么多，记下来给管理员看（导入老账号也可能这样，所以不自动封）
+const INK_IMPORT_CAP = 100000;
+const REG_INK_CAP = 5000;
+const INK_SPIKE = 50000;
 const BODY_MAX = 300000;
 const SKIN_RE = /^[a-z0-9_]{1,24}$/;
 const BAN_MS = 24 * 3600e3;
-const CODE_USES = 100000;              // 一个兑换码最多让这么多个号领
-const RDM_MAX = 10, RDM_IP_MAX = 30;   // 一小时里输错这么多次兑换码就先锁一小时（每个号、每个 IP）
-// 游戏里写死的几个码（src/game/05-ui/19-progress-03-rewards.js 的 redeemCode 先认它们）：服务器上不建同名的，不然玩家永远领不到
+const CODE_USES = 100000;
+const RDM_MAX = 10, RDM_IP_MAX = 30;
 const CODE_LOCAL = ['LOCK', 'RELOCK', 'RENYING666', 'RENYING888', 'SWORD2026', 'MOYUGIFT', 'ZODIAC2026STAR', C.UNIVERSAL_PROMO_CODE, C.HEIRLOOM_PROMO_CODE];
-// 以前不进库存的“绑定”皮肤（关卡奖励、老账号带过来的）：这一天之前建的号，第一次动武库时一次性换成库存里的饰品，
-// 之后能卖能熔铸。之后建的号不换：网页报上来的皮肤服务器核对不了，换成能卖的饰品就等于能凭空变出墨锭
 const LEGACY_CUTOFF = Date.UTC(2026, 9, 31);
-// 全服通用解锁码与天工传世专属典藏码：由服务器核验，不重复发放
 const CODE_BUILTIN = {
   [C.UNIVERSAL_PROMO_CODE]: () => ({
     note: '全服全内容解锁礼',
@@ -235,33 +191,11 @@ const CODE_BUILTIN = {
     tags: 0,
   }),
 };
-// 作废以前领过的号：码送的饰品（src 'code'）在库存里的、挂在市场上还没卖出的，第一次动武库时收回（记在 srv.zv）
 const CODE_VOID = { ZODIAC2026STAR: it => it && it.src === 'code' && !!C.ITEM[it.k] && C.ITEM[it.k].col === 'c8' };
 
-/* ---------- 数据库迁移 ----------
- * 表结构都在 cloudflare/migrations/0001_xxx.sql 里（python3 tools/build.py 拆成 migrations.gen.js，打包进 worker.bundle.js）。
- * 每个 Worker 实例第一次收到请求时：建 schema_migrations（跑过哪些），把没跑过的按编号一个一个跑。
- * 一个迁移是一个 batch（D1 里就是一个事务）：第一句先往 schema_migrations 插这一行，两个实例同时跑，后到的插不进去、整个退回，
- * 再读一次发现别人跑完了就接着往下；中途出错也是整个退回，什么都不改，这次请求报错，下次请求再试。
- * 迁移文件出现以前的库：表都在（0001 全是 IF NOT EXISTS），以前加过的列也在，所以 ALTER TABLE … ADD COLUMN 遇到已经有的列就跳过这一句。
- * 跑过的文件不要再改（改了会在日志里提示 sum 对不上），要改表就加一个新文件。 */
 let schemaReady = null;
-// 这一列已经有了吗（读不了表结构时返回 null，由调用的地方单独试一次 ALTER）// ===========================================================================
-// 账号和会话：建表 / 迁移、密码、登录令牌、登录记录、人机验证、限速、处罚、流水、存档解析
-// ===========================================================================
-// 本文件和 cloudflare/worker/ 下其他编号文件按编号拼成 cloudflare/worker.js（共用一个作用域，函数互相直接调用）。
-//
-// 文件结构：
-//   1. 数据库迁移（migrate / ensureSchema：Worker 第一次收到请求时把没跑过的迁移按编号跑完）
-//   2. 密码：PBKDF2 加盐哈希，次数 PW_ITER；老格式的密码登录成功时顺手升级
-//   3. 会话：短效令牌 + 续期令牌、登录设备
-//   4. 登录记录、人机验证（Turnstile）、续期
-//   5. 随机数、常量时间比较、取 Bearer 令牌、认证、读请求体
-//   6. 限速（hit / peek）、处罚（警告 → 封 1 天 → 永久）
-//   7. 流水账、存档解析
-//
-// 找 bug 提示：登录问题先查管理后台的「登录记录」（authLog 写的 act 字段）；
-// 限速的键都写成 '前缀:ip' 或 '前缀:昵称'，在这里搜前缀就能找到是谁限的。
+
+// --- Internal Helpers ---
 async function hasColumn(env, table, col) {
   try {
     const rows = (await env.DB.prepare('SELECT name FROM pragma_table_info(?)').bind(table).all()).results || [];
@@ -280,7 +214,7 @@ async function migrate(env) {
     for (const sql of m.sql) {
       const add = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/i.exec(sql);
       const has = add ? await hasColumn(env, add[1], add[2]) : false;
-      if (has) continue;   // 以前的 Worker 已经加过这一列
+      if (has) continue;
       if (has === null) {   // 读不了表结构：单独加一次，已经有了 SQLite 会说 duplicate column
         try { await env.DB.prepare(sql).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
         continue;
@@ -289,7 +223,6 @@ async function migrate(env) {
     }
     try { await env.DB.batch(st); }
     catch (e) {
-      // 别的实例同时在跑、已经跑完了这一个：算成功
       if (!(await env.DB.prepare('SELECT id FROM schema_migrations WHERE id = ?').bind(m.id).first())) throw e;
     }
   }
@@ -299,27 +232,22 @@ function ensureSchema(env) {
   return schemaReady;
 }
 
-/* ---------- 密码 ----------
- * 新密码用 PBKDF2-SHA256 存，users.password_algo 记着是哪种（'pbkdf2-sha256:次数'）；以前的号是 'sha256-v1'（下面 hashPassword，只算一遍）。
- * 老号登录成功时顺手换成 PBKDF2，玩家什么都不用做。两种一直都认，所以开关 auth.pbkdf2 关掉只是新密码又用老办法存。
- * PW_ITER：免费版每个请求最多 10ms CPU。在 workerd 1.20261028 上量的（Intel Xeon，每种跑 15 次取最快）：
- *   1 万次 1.7ms，2 万次 2.9ms，3 万次 4.1ms，5 万次 6.7ms，10 万次 12.8ms；登录请求别的部分不到 1ms。
- * 取 2.5 万次（约 3ms），给慢一些的机器留出一倍多的余量。Cloudflare 不让超过 10 万次。 */
+// --- Constants & State ---
 export const PW_ITER = 25000;
 const PW_ALGO = 'pbkdf2-sha256:' + PW_ITER;
+
+// --- Internal Helpers ---
 async function pbkdf2(password, salt, iter) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: iter }, key, 256);
   return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
-// 新密码要写进库的三样：hash、salt、algo（user 用来看开关是不是只开了 Dev）
 async function makePassword(env, user, password, now) {
   const salt = randHex(16);
   if (await flagOn(env, 'auth.pbkdf2', user, now)) return { hash: await pbkdf2(password, salt, PW_ITER), salt, algo: PW_ALGO };
   return { hash: await hashPassword(password, salt), salt, algo: 'sha256-v1' };
 }
-// user 是 users 那一行（要有 password_hash、salt、password_algo）
 async function checkPassword(user, password) {
   const m = /^pbkdf2-sha256:(\d+)$/.exec(String(user.password_algo || ''));
   if (m) {
@@ -329,18 +257,18 @@ async function checkPassword(user, password) {
   return sameStr(await hashPassword(password, user.salt), user.password_hash);
 }
 
-// 账号不存在时也付一次同样的哈希成本：否则"账号不存在"和"密码错"仍能靠响应时间区分，
-// 只统一文案没有用。固定的假 user，比对必然失败，代价与真实账号一致。
+// --- Constants & State ---
 const DUMMY_LOGIN_USER = {
   password_hash: '0'.repeat(64),
   salt: '0000000000000000',
   password_algo: 'pbkdf2-sha256:' + PW_ITER,
 };
+
+// --- Internal Helpers ---
 async function burnPasswordCheck(password) {
   await checkPassword(DUMMY_LOGIN_USER, password);
 }
 
-// 老办法（sha256-v1）：加盐 SHA-256 算一遍
 async function hashPassword(password, salt) {
   const enc = new TextEncoder();
   const data = enc.encode(salt + ':' + password + ':renying_sword_salt_2026');
@@ -350,16 +278,16 @@ async function hashPassword(password, salt) {
     .join('');
 }
 
-// 登录令牌在数据库里只存它的 SHA-256（前面加 h1:），库被拖走也拿不到能用的令牌。
-// 以前存的是原文：查的时候两种都认，原文那行用到一次就改成哈希，玩家不用重新登录。
-// 原文令牌一定是 64 位十六进制；别的样子（比如把库里的 h1:… 拿来当令牌）不按原文查。
 async function sha256Hex(str) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
   return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 const tokenKey = async token => 'h1:' + await sha256Hex(token);
+
+// --- Constants & State ---
 const PLAIN_TOKEN = /^[0-9a-f]{64}$/;
-// 按令牌找登录记录（cols 是要的 users 列）；找到的还是原文、开关又开着，就顺手换成哈希
+
+// --- Internal Helpers ---
 async function sessionOf(env, token, cols, now) {
   if (!token || token.length > 128) return null;
   const key = await tokenKey(token);
@@ -368,7 +296,6 @@ async function sessionOf(env, token, cols, now) {
   if (r && r.stok !== key && await flagOn(env, 'auth.token_hash', r, now)) await env.DB.prepare('UPDATE sessions SET token = ?1 WHERE token = ?2').bind(key, token).run();
   return r;
 }
-// 新登录：写一行 sessions，返回给玩家的令牌原文。dev 是这个令牌属于哪台设备（老式的 30 天令牌没有）
 async function newSession(env, user, now, dev = '', ttl = REFRESH_TTL) {
   const token = generateToken();
   const stored = (await flagOn(env, 'auth.token_hash', user, now)) ? await tokenKey(token) : token;
@@ -376,15 +303,10 @@ async function newSession(env, user, now, dev = '', ttl = REFRESH_TTL) {
   return token;
 }
 
-/* ---------- 短效令牌 + 续期令牌（开关 auth.refresh）----------
- * 登录拿到两样：token（30 分钟就过期，每个请求都带）和 refresh（只用来换新的，30 天没用就过期）。
- * 一台设备（一个浏览器）一行 devices，refresh 只存哈希。每换一次，旧的 refresh 记进 refresh_used 就作废了。
- * 作废的 refresh 又被拿来用，说明它被人偷了（或者是两个标签页同时换）：
- *   刚换完 1 分钟内拿上一个来换，回 409，网页去 localStorage 里读别的标签页换好的那个；
- *   别的情况（或者网页说读到的还是这个，insist）就把这台设备整组退出：它的 refresh 和所有令牌都不能用了，偷的人和本人都得重新登录。
- * 网页登录时带 rt: 1 才发这一套；老网页、开关关着时还是发老式的 30 天令牌。老式令牌拿到 /api/refresh 能换成新的一套。 */
+// --- Constants & State ---
 const ACCESS_TTL = 30 * 60e3, REFRESH_TTL = 30 * 24 * 3600e3, REFRESH_RACE = 60e3;
-// 设备名：只留系统和浏览器（不存完整的 User-Agent）
+
+// --- Internal Helpers ---
 function deviceLabel(request) {
   const ua = String(request.headers.get('User-Agent') || '');
   const os = /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : '';
@@ -398,24 +320,22 @@ async function newDevice(env, user, now, request) {
   const token = await newSession(env, user, now, id, ACCESS_TTL);
   return { token, refresh, expiresIn: ACCESS_TTL / 1000, device: id };
 }
-// 登录、注册发哪种令牌：网页说它会续期（rt: 1）、开关也开着，就发短效 + 续期；不然发老式的 30 天令牌
 async function issueLogin(env, user, now, request, body) {
   if (body && body.rt === 1 && await flagOn(env, 'auth.refresh', user, now)) return newDevice(env, user, now, request);
   return { token: await newSession(env, user, now) };
 }
-// 整台设备退出：refresh 和它发过的令牌一起删
 function dropDevice(env, id) {
   return env.DB.batch([
     env.DB.prepare('DELETE FROM sessions WHERE dev = ?').bind(id),
     env.DB.prepare('DELETE FROM devices WHERE id = ?').bind(id),
   ]);
 }
-/* ---------- 登录记录 ----------
- * 注册、登录（成功、密码不对、没有这个号、被锁住）、退出、退出别的设备、续期令牌被偷用、管理员重设密码，各记一条，留 90 天。
- * IP 只存 HMAC 后的前 16 位：同一个 IP 看得出是同一个，倒推不出 IP（key 是 Worker 变量 LOG_SALT，没设就用固定的）。
- * 记不上不影响登录本身。管理后台「登录记录」按账号查。 */
+
+// --- Constants & State ---
 const AUTH_LOG_DAYS = 90;
 const AUTH_ACTS = ['register', 'login', 'login_fail', 'logout', 'device_out', 'device_all', 'refresh_reuse', 'pw_admin'];
+
+// --- Internal Helpers ---
 async function authIp(env, ip) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(String(env.LOG_SALT || 'renying-auth-log')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -429,11 +349,6 @@ async function authLog(env, request, act, o = {}) {
   } catch (e) { console.warn('auth_log', e && e.message); }
 }
 
-/* ---------- 人机验证（Cloudflare Turnstile）----------
- * Worker 里设了 TURNSTILE_SITEKEY（变量）和 TURNSTILE_SECRET（Secret）两样、开关 auth.turnstile 也开着才生效，不然整段跳过。
- * 注册每次都要过；登录在同一个昵称 15 分钟内输错 3 次、或者同一个 IP 输错 10 次以后才要。
- * 没带验证结果时回 400 和 need: 'turnstile'（不算进注册次数），网页弹出验证框，过了再带着结果重发一次。
- * 验证服务器连不上就当没通过（宁可让人等一下再试，也不放机器人进来）。 */
 async function turnstileOn(env, user, now) {
   return !!(env.TURNSTILE_SECRET && env.TURNSTILE_SITEKEY) && flagOn(env, 'auth.turnstile', user, now);
 }
@@ -475,7 +390,6 @@ async function handleRefresh(env, request, body, now) {
   }
   const used = await env.DB.prepare('SELECT dev FROM refresh_used WHERE h = ?').bind(h).first();
   if (!used) {
-    // A concurrent rotation may have updated devices before recording refresh_used.
     const pending = await env.DB.prepare('SELECT rotated_at FROM devices WHERE prev = ? AND expires_at > ?').bind(h, now).first();
     if (pending && now - pending.rotated_at < REFRESH_RACE && body.insist !== true) return error('别的标签页刚换过，读一下新的', 409, { race: true });
     return error('登录已过期，请重新登录', 401);
@@ -483,12 +397,11 @@ async function handleRefresh(env, request, body, now) {
   const cur = await env.DB.prepare('SELECT id, user_id, prev, rotated_at FROM devices WHERE id = ?').bind(used.dev).first();
   if (!cur) return error('登录已过期，请重新登录', 401);
   if (cur.prev === h && now - cur.rotated_at < REFRESH_RACE && body.insist !== true) return error('别的标签页刚换过，读一下新的', 409, { race: true });
-  await dropDevice(env, cur.id);   // 作废的 refresh 又来了：这台设备整组退出
+  await dropDevice(env, cur.id);
   await authLog(env, request, 'refresh_reuse', { uid: cur.user_id, dev: cur.id, note: body.insist === true ? '网页说本机没有更新的' : '' });
   return error('这个账号在这台设备上的登录已失效，请重新登录', 401, { reused: true });
 }
 
-// Generate crypto-secure token
 function generateToken() {
   return randHex(32);
 }
@@ -498,14 +411,12 @@ function randHex(nBytes) {
   return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-// 服务器的随机数（开箱、货郎、掉落、斩数都用它，客户端碰不到）
 function rnd() {
   const a = new Uint32Array(2);
   crypto.getRandomValues(a);
   return (a[0] * 2097152 + (a[1] >>> 11)) / 9007199254740992;
 }
 
-// 比较两个字符串，花的时间和内容无关（防止一位一位试出口令）
 function sameStr(a, b) {
   a = String(a); b = String(b);
   let d = a.length ^ b.length;
@@ -513,7 +424,6 @@ function sameStr(a, b) {
   return d === 0;
 }
 
-// Extract bearer token from Authorization header
 function getBearerToken(request) {
   const auth = request.headers.get('Authorization') || '';
   if (auth.startsWith('Bearer ')) {
@@ -522,13 +432,11 @@ function getBearerToken(request) {
   return null;
 }
 
-// Authenticate session from token
 async function authenticate(env, request) {
   const token = getBearerToken(request), now = Date.now();
   const r = await sessionOf(env, token, 'u.id AS id, u.username AS username, u.profile_json AS profile_json, u.created_at AS created_at, s.dev AS dev, (SELECT last_seen FROM devices WHERE id = s.dev) AS dseen', now);
   if (!r) return null;
   const { stok, dev, dseen, ...user } = r;
-  // 设备列表里的“最近在用”：5 分钟最多记一次，别每个请求都写库
   if (dev && now - (dseen || 0) > 5 * 60e3) await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').bind(now, dev).run();
   return { token, user, dev: dev || '' };
 }
@@ -539,7 +447,6 @@ async function readBody(request) {
   try { const v = JSON.parse(txt || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
 }
 
-/* ---------- 限速：同一个键在一段时间里最多几次 ---------- */
 async function hit(env, k, limit, windowMs, now) {
   const r = await env.DB.prepare(
     'INSERT INTO rate (k, n, reset) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN rate.reset <= ?3 THEN 1 ELSE rate.n + 1 END, reset = CASE WHEN rate.reset <= ?3 THEN ?2 ELSE rate.reset END RETURNING n'
@@ -550,9 +457,12 @@ async function peek(env, k, now) {
   const r = await env.DB.prepare('SELECT n, reset FROM rate WHERE k = ?').bind(k).first();
   return r && r.reset > now ? r.n : 0;
 }
-// 高频只读与遥测接口的内存限速（零 D1 写入；登录、注册、武库、存档仍走上面的 D1 限速）
+
+// --- Constants & State ---
 const MEM_RATE = new Map();
 const MEM_RATE_MAX = 8192;
+
+// --- Internal Helpers ---
 function hitMem(k, limit, windowMs, now) {
   D1_SHIELD.rateMemHits++;
   if (MEM_RATE.size > 4096) {
@@ -571,7 +481,6 @@ function hitMem(k, limit, windowMs, now) {
 }
 const clientIp = request => (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown').split(',')[0].trim().slice(0, 64);
 
-/* ---------- 处罚：第一次警告，第二次封 1 天，第三次永久 ---------- */
 async function sanctionOf(env, uid) {
   const r = await env.DB.prepare('SELECT strikes, ban_until, perm, log_json, at, pardon FROM sanctions WHERE uid = ?').bind(uid).first();
   let log = [];
@@ -599,14 +508,12 @@ async function strike(env, uid, reason, now, src) {
   return rec;
 }
 
-/* ---------- 流水账 ---------- */
 function logStmt(env, uid, now, act, ok, ink0, ink1, detail) {
   return env.DB.prepare('INSERT INTO econ_log (uid, at, act, ok, ink0, ink1, detail) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(uid, now, act, ok ? 1 : 0, ink0, ink1, String(detail || '').slice(0, 400));
 }
 function logRow(...a) { return logStmt(...a).run(); }
 
-/* ---------- 存档 ---------- */
 function parseProfile(txt, name) {
   let p = null;
   try { p = JSON.parse(txt); } catch (e) {}
@@ -615,23 +522,7 @@ function parseProfile(txt, name) {
 }
 function cleanSkins(a) {
   return Array.isArray(a) ? Array.from(new Set(a.filter(k => typeof k === 'string' && SKIN_RE.test(k)))).slice(0, 300) : [];
-}// ===========================================================================
-// 武库经济和存档：墨锭账本、皮肤库存、在线经济数值、功能开关、补偿和兑换码、武库动作、进度计数、存档同步、玩家市场
-// ===========================================================================
-// 规则：所有涉及墨锭和饰品的计算都在服务器上做，客户端只报"想做什么"（handleEcon 的 act）。
-// 武库的数值和规则表来自 src/armory-core.js（打包时嵌进来，变量名 C），浏览器和服务器用同一份。
-//
-// 文件结构：
-//   1. 读写经济存档：loadEcon / overlay / applyDeltas（按条记账，带版本号防并发覆盖）
-//   2. 在线经济数值（cfgNow）、功能开关（FLAGS / flagOn）
-//   3. 全服补偿、兑换码
-//   4. 武库动作（handleEcon：开箱、买卖、熔铸……）
-//   5. 进度计数（胜负场、侠客碎片：pg*）、列传进度合并
-//   6. 存档同步（handleProfilePost / profileOut）
-//   7. 玩家市场（handleMarket）
-//
-// 找 bug 提示：墨锭对不上时查 log 表的流水（ink0 → ink1）；写库失败多半是版本号冲突（guard 的 WHERE ver = ?），
-// 客户端会重试。改这里的规则前先跑 node tools/tests/econ-test.mjs。
+}
 function cleanEquip(e) {
   const o = {};
   if (e && typeof e === 'object' && !Array.isArray(e)) for (const [c, k] of Object.entries(e)) if (SKIN_RE.test(c) && typeof k === 'string' && (k === '' || SKIN_RE.test(k))) o[c] = k;
@@ -641,7 +532,6 @@ const clampInk = (x, hi = 1e9) => Math.max(0, Math.min(hi, Math.floor(+x || 0)))
 function srvBlank() { return { ap: {}, rv: {}, ed: 0, en: 0, ow: 0, gone: {} }; }
 function parseObj(txt) { try { const v = JSON.parse(txt); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch (e) { return null; } }
 
-// 这个账号的武库和墨锭账本；第一次用时按老存档建账
 async function loadEcon(env, uid, prof, now) {
   const sel = () => env.DB.prepare('SELECT state_json, srv_json, ink, ver FROM econ WHERE uid = ?').bind(uid).first();
   let row = await sel();
@@ -656,12 +546,11 @@ async function loadEcon(env, uid, prof, now) {
   return { state, stateJson: row.state_json, srv: Object.assign(srvBlank(), parseObj(row.srv_json) || {}), ink: row.ink, ver: row.ver };
 }
 
-// 能穿的皮肤：武库专属的只认库存里真有的；武库刚收走的，旧存档也加不回来
 function mergeSkins(list, st, srv, ev) {
   const via = new Set(Array.isArray(st.via) ? st.via : []), out = [];
   for (const k of cleanSkins(list)) {
     if (C.CS_KEYS.includes(k) && !via.has(k)) continue;
-    if (C.isRetired(k) && srv.rh) continue;   // 退场侠客的旧款：找回做完以后（srv.rh）不再认，换成新编号的那一款在 via 里
+    if (C.isRetired(k) && srv.rh) continue;
     const g = srv.gone[k];
     if (g && !(ev >= g[0]) && !via.has(k)) continue;
     out.push(k);
@@ -685,19 +574,19 @@ function overlay(prof, eco) {
   }
   return p;
 }
-// 给客户端的账本：服务器上的墨锭、版本号、最近记过的上报编号（客户端据此把已经记过的条目划掉）
 function ledgerOut(eco, now) {
   const acks = Object.entries(eco.srv.ap).filter(([, v]) => now - v[0] < 3 * DAY_MS).sort((a, b) => b[1][0] - a[1][0]).slice(0, 200).map(([id]) => id);
   return { ink: eco.ink, ver: eco.ver, acks };
 }
-// 今天认多少本机收入：基础额度 + 今天服务器认可的对局数 × 每局额度（三个数都可以在线改）
 function inkAllow(eco, day, cfg) {
   const dm = eco.state && eco.state.dm, n = dm && dm.d === day ? Math.max(0, Math.min(C.MATCH_DAY_CAP, Math.floor(+dm.n || 0))) : 0;
   return Math.min(C.cv(cfg, 'ink.cap'), C.cv(cfg, 'ink.base') + C.cv(cfg, 'ink.match') * n);
 }
-// 客户端本地赚的墨锭：每条只记一次，收入每天有额度，花掉的照扣。
-// srv.ap 记着每条的 [到达时间, 认了多少收入, 其中先记着多少]；srv.rv 是“撤回”点名了、但还没到的收入编号
+
+// --- Constants & State ---
 const LID = /^[0-9a-z]{8,32}$/;
+
+// --- Internal Helpers ---
 function applyDeltas(eco, deltas, now, cfg) {
   const day = C.day(now), srv = eco.srv, allow = inkAllow(eco, day, cfg);
   if (srv.ed !== day) { srv.ed = day; srv.en = 0; }
@@ -710,7 +599,7 @@ function applyDeltas(eco, deltas, now, cfg) {
       for (const rid of x.r.slice(0, 40)) {
         if (typeof rid !== 'string' || !LID.test(rid)) continue;
         const a = srv.ap[rid];
-        if (!a) { srv.rv[rid] = now; continue; }   // 还没到：到了以后收入不记
+        if (!a) { srv.rv[rid] = now; continue; }
         const g = Math.max(0, Math.floor(+a[1] || 0)), q = Math.max(0, Math.floor(+a[2] || 0));
         eco.ink = Math.max(0, eco.ink - g); srv.ow = Math.max(0, srv.ow - q); revoked += g;
         srv.ap[rid] = [a[0], 0, 0];
@@ -734,7 +623,6 @@ function applyDeltas(eco, deltas, now, cfg) {
     srv.ap[x.id] = [now, Math.max(0, d), q];
     n++;
   }
-  // 以前超出额度记下的：今天额度还有空余就补上，按先来后到记到各条名下（以后撤回这条时一起扣回）
   const pay = Math.min(srv.ow, Math.max(0, allow - srv.en));
   if (pay > 0) {
     srv.ow -= pay; srv.en += pay; eco.ink += pay; paid = pay;
@@ -753,14 +641,14 @@ function applyDeltas(eco, deltas, now, cfg) {
 function pruneGone(srv, now) {
   srv.gone = Object.fromEntries(Object.entries(srv.gone).filter(([, v]) => Array.isArray(v) && now - v[1] < 30 * DAY_MS).slice(-200));
 }
-// 一批写入里的每一条都带上“版本号还是读出来时那个”：中间被别的请求改过，这一批就什么都不写，重读再算。
-// 买、撤玩家市场上的一单时还要再带一条“那一单是被这个请求改掉的”（tx = [挂单编号, 请求标记]）；
-// 批量撤单变现（fullAuto）时 tx = { seller: uid, tag: 请求标记, n: 数量 }，核对被本请求改掉的挂单数完全一致才落库
+
+// --- Constants & State ---
 const TXC = ' AND EXISTS (SELECT 1 FROM mkt WHERE id = ? AND tx = ?)';
 const TXM = ' AND (SELECT COUNT(*) FROM mkt WHERE seller = ? AND tx = ?) = ?';
+
+// --- Internal Helpers ---
 const txSql = tx => !tx ? '' : Array.isArray(tx) ? TXC : TXM;
 const txBinds = tx => !tx ? [] : Array.isArray(tx) ? tx : [tx.seller, tx.tag, tx.n];
-// guard 只给 INSERT … SELECT、UPDATE … WHERE 后面接着用（cond 前面没有 AND）
 const guard = (env, sql, binds, uid, ver, tx) => env.DB.prepare(`${sql} EXISTS (SELECT 1 FROM econ WHERE uid = ? AND ver = ?)${txSql(tx)}`).bind(...binds, uid, ver, ...txBinds(tx));
 const ins = (env, sql, binds, uid, ver, tx) => guard(env, sql + ' WHERE', binds, uid, ver, tx);
 function userWrite(env, uid, prof, now, ver, tx) {
@@ -771,9 +659,10 @@ function econWrite(env, uid, ver, now, srv, ink, stateJson, tx) {
     .bind(stateJson, JSON.stringify(srv), ink, now, uid, ver, ...txBinds(tx));
 }
 
-/* ---------- 在线改的经济数值（管理员用 /api/admin/cfg 改，cfg 表的最后一行是现在用的） ---------- */
-// 每个 Worker 实例最多 30 秒重读一次：改完半分钟内各处都换成新的。读出来的再过一遍检查，坏了就当没改
+// --- Constants & State ---
 let CFG_CACHE = { at: 0, id: 0, cfg: {} };
+
+// --- Internal Helpers ---
 async function cfgNow(env, now) {
   if (CFG_CACHE.at && now - CFG_CACHE.at < 30e3 && now >= CFG_CACHE.at) return CFG_CACHE.cfg;
   const r = await env.DB.prepare('SELECT id, json FROM cfg ORDER BY id DESC LIMIT 1').first();
@@ -782,10 +671,7 @@ async function cfgNow(env, now) {
   return CFG_CACHE.cfg;
 }
 
-/* ---------- 功能开关 ----------
- * 大改动先做成开关，管理后台（/admin 的「功能开关」）按功能打开或关上，可以先只对 Dev 账号开，有问题一键关回去。
- * 不做按百分比放量。登记表在下面 FLAGS：[默认值, 说明, 网页要不要知道]。网页开局读 GET /api/flags，只拿得到“网页要知道”的那些。
- * 数据库里只存改过的；每个 Worker 实例最多 30 秒重读一次。 */
+// --- Constants & State ---
 export const FLAGS = {
   'auth.turnstile': ['all', '注册、输错几次后的登录要过人机验证（Worker 里没设 TURNSTILE_SITEKEY 和 TURNSTILE_SECRET 时不管开没开都跳过）', false],
   'auth.refresh': ['dev', '登录令牌 30 分钟过期，网页用续期令牌自己换新的；偷来的续期令牌一用，整台设备退出（关掉：发老式的 30 天令牌，已经发出去的照样能用）', false],
@@ -794,6 +680,8 @@ export const FLAGS = {
 };
 const FLAG_MODES = ['off', 'dev', 'all'];
 let FLAG_CACHE = { db: null, at: 0, rows: {} };
+
+// --- Internal Helpers ---
 async function flagRows(env, now) {
   const c = FLAG_CACHE;
   if (c.db === env.DB && c.at && now - c.at < 30e3 && now >= c.at) return c.rows;
@@ -804,7 +692,6 @@ async function flagRows(env, now) {
 }
 const isDevUser = user => !!user && String(user.username || '').toLowerCase() === 'dev';
 function flagMode(rows, k) { const r = rows[k]; return r && FLAG_MODES.includes(r.mode) ? r.mode : (FLAGS[k] ? FLAGS[k][0] : 'off'); }
-// 这个开关对这个人开没开（user 可以是空：游客）
 async function flagOn(env, k, user, now) {
   const m = flagMode(await flagRows(env, now), k);
   return m === 'all' || (m === 'dev' && isDevUser(user));
@@ -815,8 +702,6 @@ async function flagsFor(env, user, now) {
   return out;
 }
 
-/* ---------- 全服补偿：开发组发的墨锭、武器箱、货郎、改名标签，玩家下次动武库时自动领 ---------- */
-// 发给所有人的（uid = '*'）只给 born 之前注册的号，免得开小号来领；单发给某个号的不管注册时间。每个号每份只领一次
 async function giftsFor(env, user, now) {
   return (await env.DB.prepare("SELECT id, ink, items_json, note FROM gift WHERE (uid = ? OR uid = '*') AND off = 0 AND at <= ? AND until > ? AND born > ? AND NOT EXISTS (SELECT 1 FROM gift_got x WHERE x.gid = gift.id AND x.uid = ?) ORDER BY at LIMIT 10")
     .bind(user.id, now, now, Math.floor(+user.created_at || 0), user.id).all()).results || [];
@@ -838,8 +723,10 @@ function giftItems(txt) {   // 一份补偿里的东西：{ cases: { c1: 2 }, te
   return out;
 }
 
-/* ---------- 兑换码：管理后台建，玩家在游戏里输入，服务器核对后和补偿一样放进存档和墨锭 ---------- */
-const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // 不用 0 O 1 I L，免得玩家看错
+// --- Constants & State ---
+const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+// --- Internal Helpers ---
 const codeKey = x => { const k = String(x || '').trim().toUpperCase(); return /^[A-Z0-9]{4,20}$/.test(k) ? k : ''; };
 function randCode(n = 10) {   // 只收 248（31 的 8 倍）以下的字节，每个字符出现的机会一样
   let out = '';
@@ -847,10 +734,7 @@ function randCode(n = 10) {   // 只收 248（31 的 8 倍）以下的字节，�
   return out;
 }
 
-/* ---------- 武库：所有动作都在服务器上算 ---------- */
-// 流水里的一件饰品：「qf_p1#12 st3」（编号 12，斩数版，斩数 3；老流水只写 st）
-const itemRef = it => `${it.k}#${it.i}${+it.st >= 0 ? ' st' + (+it.st | 0) : ''}`;   // 带斩数，找回时能还原
-// 一次操作前后库存里少了哪几件、多了哪几件（库存加挂单一起算：挂上市场、撤回来都不算进出）
+const itemRef = it => `${it.k}#${it.i}${+it.st >= 0 ? ' st' + (+it.st | 0) : ''}`;
 function itemDiff(a, b) {
   const ids = x => { const m = new Map(); for (const it of Array.isArray(x && x.inv) ? x.inv : []) if (it && Number.isInteger(+it.i)) m.set(+it.i, it);
     for (const L of Array.isArray(x && x.lst) ? x.lst : []) if (L && L.it && Number.isInteger(+L.it.i)) m.set(+L.it.i, L.it); return m; };
@@ -858,7 +742,6 @@ function itemDiff(a, b) {
   const rm = [...m0.values()].filter(it => !m1.has(+it.i)).map(itemRef), ad = [...m1.values()].filter(it => !m0.has(+it.i)).map(itemRef);
   return { rm: rm.length ? rm : undefined, ad: ad.length ? ad : undefined };
 }
-// 流水的 detail 最多 2000 字：放不下的话进出清单只留前面几件，另记总数（rmN、adN），保证存下来的还是完整的 JSON
 function logDetail(d) {
   const n = k => Array.isArray(d[k]) ? d[k].length : undefined;
   let txt = JSON.stringify(d);
@@ -866,12 +749,16 @@ function logDetail(d) {
     if (txt.length <= 2000) return txt;
     const o = { ...d };
     for (const k of ['rm', 'ad']) if (Array.isArray(d[k]) && d[k].length > keep) { o[k] = d[k].slice(0, keep); o[k + 'N'] = d[k].length; }
-    if (!keep) o.a = undefined;   // 参数也太长：不记参数
+    if (!keep) o.a = undefined;
     txt = JSON.stringify(o);
   }
   return txt.length <= 2000 ? txt : JSON.stringify({ r: String(d.r).slice(0, 200), rmN: n('rm'), adN: n('ad') });
 }
-const QUIET = ['sync', 'matchStart', 'claimCode'];   // 太频繁的动作不进流水账（有成交的除外）；兑换码另记一条 code_got
+
+// --- Constants & State ---
+const QUIET = ['sync', 'matchStart', 'claimCode'];
+
+// --- Internal Helpers ---
 async function handleEcon(env, auth, body, now, ip) {
   const uid = auth.user.id;
   const act = String(body.act || ''), nonce = String(body.nonce || '');
@@ -888,7 +775,6 @@ async function handleEcon(env, auth, body, now, ip) {
     const r = await env.DB.prepare('SELECT profile_json FROM users WHERE id = ?').bind(uid).first();
     return parseProfile(r ? r.profile_json : '', auth.user.username);
   };
-  // 只存请求摘要：同一个编号重试同一个动作，参数键顺序不影响重复判定。
   const requestKey = await sha256Hex(JSON.stringify([act, args], (_, value) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
@@ -903,13 +789,11 @@ async function handleEcon(env, auth, body, now, ip) {
   };
   const receipt = await readReceipt();
   if (receipt) return receipt;
-  // 兑换码：先核对（输错的记一次，一小时里错太多就先锁住），对的话下面和补偿一起放进存档
   let code = null;
   if (act === 'claimCode') {
     if ((await peek(env, 'rdm:' + uid, now)) >= RDM_MAX || (await peek(env, 'rdmip:' + ip, now)) >= RDM_IP_MAX) return error('兑换码输错太多次了，一小时后再试', 429);
     const k = codeKey(args.code);
     if (k && CODE_BUILTIN[k]) {
-      // 每个号只领一次资源；全服通用解锁码与天工传世典藏码若已领过，则在后续有新内容更新时补齐新增项（不重发资源、不补卖掉的旧饰品）
       const alreadyGot = !!(await env.DB.prepare('SELECT 1 FROM code_got WHERE code = ? AND uid = ?').bind(k, uid).first());
       const def = CODE_BUILTIN[k]();
       if (alreadyGot && !def.promoAll && !def.heirloomPromo) return (await readReceipt()) || error('这个兑换码你已经领过了');
@@ -928,17 +812,14 @@ async function handleEcon(env, auth, body, now, ip) {
       code = { code: row.code, note: row.note, ink: clampInk(row.ink, 1e6), ...giftItems(row.items_json) };
     }
   }
-  // 自己挂了太久没卖出的单：先撤下（只改还在卖的那几单；同一刻被别人买走的照常算卖掉）。饰品在下面退回库存
   const ttl = C.cv(cfg, 'mktDays') * DAY_MS;
   await env.DB.prepare('UPDATE mkt SET state = 2, done_at = ? WHERE seller = ? AND state = 0 AND at < ?').bind(now, uid, now - ttl).run();
   for (let attempt = 0; attempt < 5; attempt++) {
     const prof = await freshProfile();
     const eco = await loadEcon(env, uid, prof, now);
-    // 读到经济版本后再查一次；更晚提交的请求会被版本条件拦下。
     const existing = await readReceipt();
     if (existing) return existing;
     const skins0 = mergeSkins(prof.skins, eco.state, eco.srv, eco.ver);
-    // 玩家市场：自己挂的单被别人买走、钱还没结的，这次一起结；买、撤的话把那一单现在的样子交给规则核心
     const paid = (await env.DB.prepare('SELECT id, k, st, price, done_at AS at FROM mkt WHERE seller = ? AND state = 1 AND paid = 0 ORDER BY done_at LIMIT 40').bind(uid).all()).results || [];
     const dupeNeed = act === 'listDupes' ? Math.max(C.LIST_BATCH, Math.min(2000, C.dupePlan(eco.state).items.length)) : 0;
     const openMarketIds = act === 'fullAuto' ? new Set(((await env.DB.prepare('SELECT id FROM mkt WHERE seller = ? AND state = 0').bind(uid).all()).results || []).map(r => r.id)) : null;
@@ -947,8 +828,6 @@ async function handleEcon(env, auth, body, now, ip) {
       const r0 = await env.DB.prepare('SELECT id, seller, k, st, item_json, price, state, at FROM mkt WHERE id = ?').bind(args.l).first();
       if (r0) mkt.row = { id: r0.id, seller: r0.seller, k: r0.k, st: r0.st, price: r0.price, state: r0.state, item: parseObj(r0.item_json), expired: r0.state === 0 && r0.at < now - ttl };
     }
-    // 存档里还挂着、市场上已经不在卖的（到期撤下、被撤下，或者那一单已经清理掉了）：这次退回库存。卖掉的不算，卖掉的走上面的结账
-    // 挂单不设上限：每次只核对最早挂的 LIST_CHECK 单（快到期的先核对），剩下的下次操作接着核对，一次请求读的行数不会跟着挂单数涨
     const lst0 = (Array.isArray(eco.state.lst) ? eco.state.lst : []).filter(L => L && C.isLid(L.l)).sort((a, b) => (+a.t || 0) - (+b.t || 0)).slice(0, C.LIST_CHECK);
     let back = [];
     if (lst0.length) {
@@ -956,7 +835,6 @@ async function handleEcon(env, auth, body, now, ip) {
       const stOf = new Map(rows.map(r => [r.id, r.state]));
       back = lst0.filter(L => !stOf.has(L.l) || stOf.get(L.l) === 2).map(L => L.l);
     }
-    // 开发组发的补偿：先放进存档和墨锭，再做这次的动作（动作没做成也照样领到）
     const gifts = await giftsFor(env, auth.user, now), got = [];
     let state0 = eco.state, ink0 = eco.ink;
     const giftSkins = [];
@@ -980,9 +858,7 @@ async function handleEcon(env, auth, body, now, ip) {
       }
     }
     const E = { now, rnd, uid, ink: ink0, skins: skins0.slice(), equip: fixEquip(cleanEquip(prof.equip), skins0), server: true, paid, back, mkt, cfg };
-    // 领奖记录第一次建：服务器存档里已有的关卡星、列传进度当成领过了（见 armory-core 的 rwClean）
     if (!(eco.state && eco.state.rw && eco.state.rw.seeded)) E.seed = { ss: prof.stageStars, sg: prof.saga };
-    // 绑定皮肤换成饰品（每个号只做一次，记在 srv.lg）：库存里没有这一款的放一件普通版，并记进 via，卖掉最后一件就穿不了，和开箱得到的一样
     let legacy = null;
     if (!eco.srv.lg && Math.floor(+auth.user.created_at || 0) < LEGACY_CUTOFF) {
       legacy = skins0.filter(k => C.isItem(k) && !eco.state.inv.some(x => x.k === k) && !(eco.state.via || []).includes(k));
@@ -991,14 +867,12 @@ async function handleEcon(env, auth, body, now, ip) {
         for (const k of legacy) { C.addItem(state0, C.mkItem(state0, k, 'legacy', rnd, { st: -1 }), E); if (!state0.via.includes(k)) state0.via.push(k); }
       }
     }
-    // 退场侠客的饰品：上一版读存档时丢掉了的，按流水原样找回（每个号只做一次，记在 srv.rh；见 30-admin-helpers.js 的 retiredRestore）
     let retired = null;
     if (!eco.srv.rh) {
       const s1 = state0 === eco.state ? C.normalize(JSON.parse(JSON.stringify(eco.state)), { now, uid }) : state0;
       retired = await retiredRestore(env, uid, s1, E, retiredGone(eco.state, prof), now);
       if (retired) state0 = s1;
     }
-    // 作废的兑换码：领过的号把码送的饰品收回。已经被别人买走的不追（买家是花墨锭买的）
     let voided = null;
     if (!eco.srv.zv) {
       for (const [k, isV] of Object.entries(CODE_VOID)) {
@@ -1017,7 +891,7 @@ async function handleEcon(env, auth, body, now, ip) {
       if (state0.inv.length < C.INV_MAX && C.isItem(k)) {
         C.addItem(state0, C.mkItem(state0, k, src, rnd, { st }), E);
       }
-    }   // 全服肉鸽发的星座皮肤：放一件进库存，能卖能熔铸
+    }
     if (code && code.heirloomPromo) {
       const hrRes = C.applyHeirloomPromo(state0, E);
       if (code.alreadyGot && !hrRes.changed) return error('这个兑换码你已经领过了');
@@ -1030,7 +904,6 @@ async function handleEcon(env, auth, body, now, ip) {
       code.synced = !!code.alreadyGot;
       if (code.alreadyGot) { code.ink = 0; code.cases = {}; code.term = 0; code.tags = 0; code.sigils = 0; }
     } else if (state0 && state0.promoAll) {
-      // 已激活全服全内容解锁的账号：后续版本新增的侠客、饰品、徽记、灵宠与招式流派自动同步补齐（不重复发放已有饰品与一次性资源）
       const needSync = Object.keys(C.ITEM).some(k => !(state0.promoKeys || []).includes(k))
         || Object.keys(C.BADGES).some(b => !state0.badgeOwned || state0.badgeOwned[b] !== 'purpgold')
         || Object.keys(C.PETS).some(p => !state0.petOwned || state0.petOwned[p] !== 'immortal')
@@ -1054,20 +927,19 @@ async function handleEcon(env, auth, body, now, ip) {
     const out = { res, sold: r.sold || [] };
     if (r.back && r.back.length) out.back = r.back.map(({ k, st }) => ({ k, st }));
     if (code) { const { items, builtin, ...c } = code; out.code = c; }
-    // 最后一道保险：算出来的数不对劲（不是整数、是负数、大得离谱）就整个作废，记下来查
-    const bad = [E.ink, st.tags, st.term, ...Object.values(st.cases), ...st.inv.map(x => x.st + 1)].find(v => !Number.isSafeInteger(v) || v < 0 || v > 1e12);   // 斩数 -1 是普通版
+    const bad = [E.ink, st.tags, st.term, ...Object.values(st.cases), ...st.inv.map(x => x.st + 1)].find(v => !Number.isSafeInteger(v) || v < 0 || v > 1e12);
     if (bad !== undefined || st.inv.length > C.INV_MAX) {
       await logRow(env, uid, now, 'invariant', 0, eco.ink, null, JSON.stringify({ act, args, bad }).slice(0, 400));
       return error('操作失败，已记录', 500);
     }
     const mo = mkt.out, settled = E.settled || [];
     if (!legacy && !retired && !code && !out.sold.length && !out.back && !mo && !(voided && voided.lst.length) && E.ink === eco.ink && stJson === eco.stateJson && !add.length && !del.length && !Object.keys(eq).length) {
-      return json({ ok: true, ...out, state: C.publicState(st), ledger: ledgerOut(eco, now), skinsAdd: [], skinsDel: [], equip: {}, cfg });   // 什么都没变：不用写
+      return json({ ok: true, ...out, state: C.publicState(st), ledger: ledgerOut(eco, now), skinsAdd: [], skinsDel: [], equip: {}, cfg });
     }
     const ver = eco.ver, srv = eco.srv;
     if (legacy) srv.lg = now;
-    if (!srv.rh) srv.rh = now;   // 走到这里说明退场饰品那一步已经做过（丢了的找回了，没丢的不用再查）
-    if (!srv.zv) srv.zv = now;   // 走到这里说明作废那一步已经做过（领过的号收回了，没领过的不用再查）
+    if (!srv.rh) srv.rh = now;
+    if (!srv.zv) srv.zv = now;
     for (const k of del) srv.gone[k] = [ver + 1, now];
     for (const k of add) delete srv.gone[k];
     pruneGone(srv, now);
@@ -1075,19 +947,16 @@ async function handleEcon(env, auth, body, now, ip) {
     if (st.promoAll) p.owned = Array.from(new Set([...(Array.isArray(prof.owned) ? prof.owned : []), ...C.HERO_IDS]));
     delete p.armory; delete p.ledger;
     const quiet = QUIET.includes(act) && !out.sold.length && !out.back;
-    // 流水里记下这一次进出库存的每一件（rm 出去的、ad 进来的，挂到市场上不算出去）：哪件饰品是哪一步没的，后台找回工具按这个查
     const moved = itemDiff(eco.state, st);
     const detail = logDetail({ a: args, r: res.err ? res.err : res.item ? itemRef(res.item) : res.gain || res.price || '', n: (act === 'openAll' || act === 'termOpenAll') && res.items ? res.items.length : undefined, cases: act === 'openAll' ? res.cases : undefined, soldMarket: act === 'fullAuto' ? res.soldMarketCount || undefined : undefined, s: out.sold.length || undefined, b: out.back ? out.back.length : undefined, ...moved });
-    // 买、撤：先把那一单从“在卖”改掉（只有它还在卖、版本号也没变才改得动），后面每一条都要看到这一改才生效
     const id = mo && (mo.buy || mo.cancel);
     const cancelMany = mo && Array.isArray(mo.cancelMany) && mo.cancelMany.length ? mo.cancelMany : null;
     const txTag = randHex(16);
     const tx = id ? [id, txTag] : cancelMany ? { seller: uid, tag: txTag, n: cancelMany.length } : null;
     const stmts = [];
-    if (mo && mo.buy) stmts.push(guard(env, 'UPDATE mkt SET state = 1, buyer = ?, done_at = ?, tx = ? WHERE id = ? AND state = 0 AND seller <> ? AND at >= ? AND', [uid, now, txTag, id, uid, now - ttl], uid, ver));   // 到期的单买不了
+    if (mo && mo.buy) stmts.push(guard(env, 'UPDATE mkt SET state = 1, buyer = ?, done_at = ?, tx = ? WHERE id = ? AND state = 0 AND seller <> ? AND at >= ? AND', [uid, now, txTag, id, uid, now - ttl], uid, ver));
     if (mo && mo.cancel) stmts.push(guard(env, 'UPDATE mkt SET state = 2, done_at = ?, tx = ? WHERE id = ? AND seller = ? AND state = 0 AND', [now, txTag, id, uid], uid, ver));
     if (cancelMany) {
-      // 每批最多 40 单（D1 单语句 100 绑定参数上限），整批全处于在售状态才标记为已撤下，避免并发成交造成重复发奖或物品丢失
       for (let ci = 0; ci < cancelMany.length; ci += 40) {
         const chunk = cancelMany.slice(ci, ci + 40);
         const ph = chunk.map(() => '?').join(', ');
@@ -1128,29 +997,25 @@ async function handleEcon(env, auth, body, now, ip) {
     try { results = await env.DB.batch(stmts); }
     catch (e) {
       const m = String(e && e.message || e);
-      if (/econ_nonce/.test(m)) continue;   // 同一个编号的请求正好同时到：重来一遍会走上面“已经做过”
-      if (/UNIQUE/.test(m) && mo && mo.list) continue;   // 挂单编号撞上了（几乎不可能）：换一个再来
-      if (/gift_got/.test(m)) continue;   // 这份补偿刚被同一个号的另一个请求领走了：重读再算
-      if (code && /code_got/.test(m)) return (await readReceipt()) || error('这个兑换码你已经领过了');   // 同一个号的另一个请求刚领走
-      if (code && /CHECK constraint/i.test(m)) return (await readReceipt()) || error('这个兑换码已经被领完了');   // 最后几份刚被别人领走
+      if (/econ_nonce/.test(m)) continue;
+      if (/UNIQUE/.test(m) && mo && mo.list) continue;
+      if (/gift_got/.test(m)) continue;
+      if (code && /code_got/.test(m)) return (await readReceipt()) || error('这个兑换码你已经领过了');
+      if (code && /CHECK constraint/i.test(m)) return (await readReceipt()) || error('这个兑换码已经被领完了');
       throw e;
     }
-    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;   // 版本冲突：别的请求先改了，重读再算
+    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;
     eco.ink = E.ink; eco.ver = ver + 1;
     return json({ ok: true, ...out, state: C.publicState(st), ledger: ledgerOut(eco, now), skinsAdd: add, skinsDel: del, equip: eq, owned: st.promoAll ? p.owned : undefined, cfg, gifts: got.length ? got.map(({ id, ...g }) => g) : undefined });
   }
   return error('服务器忙，请再试一次', 503);
 }
 
-/* ---------- 进度计数（胜场、负场、侠客碎片）：和墨锭一样按条记账 ----------
- * 两台设备各自打了几局，云端要的是两边新增的加起来，不是谁大要谁、也不是后传的覆盖先传的。
- * 所以网页把“这次比上次多了几”记成一条条带编号的增量（prog.deltas），服务器每条只加一次（编号记在 srv.pg），
- * 存档里报上来的绝对数不认。网页重试、刷新后重报、两台设备同时报，都不会重复加。
- * 没有 prog 的存档（老版本网页）：报上来的绝对数不认，计数留在服务器上那份（不然能把进度退回去重新领）。 */
+// --- Constants & State ---
 const PG_KEY = /^(netWins|netLosses|frags\.[a-z]{2,16})$/, PG_MAX = 1e6, PG_STEP = 10000, PG_KEEP = 10 * DAY_MS;
-// 联机胜负场一天最多认 PG_NET_DAY 场（胜 + 负，按北京时间算一天）。一局 3v3 车轮战要好几分钟，一天打不了这么多；
-// 以前每条增量最多能加 10000，改过请求的人一下就把胜场榜刷到 9999。超出的部分照样划掉（网页不会一直重报），只是不加。
 const PG_NET_DAY = 60;
+
+// --- Internal Helpers ---
 function clampPg(x) { return Math.max(0, Math.min(PG_MAX, Math.floor(+x || 0))); }
 function pgVals(p) {
   const v = { netWins: clampPg(p.netWins), netLosses: clampPg(p.netLosses) };
@@ -1163,7 +1028,6 @@ function pgPut(p, v) {
   for (const [k, n] of Object.entries(v)) if (k.startsWith('frags.') && n > 0) frags[k.slice(6)] = n;
   p.frags = frags;
 }
-// 把还没记过的增量加到 vals 上；返回这次请求里所有已经记过的编号（新记的和以前记过的都算，网页据此划掉）
 function pgApply(srv, vals, deltas, now) {
   const pg = srv.pg && typeof srv.pg === 'object' && !Array.isArray(srv.pg) ? srv.pg : (srv.pg = {});
   const acks = [];
@@ -1190,15 +1054,11 @@ function pgApply(srv, vals, deltas, now) {
   if (ids.length > 3000) ids.sort((a, b) => pg[a] - pg[b]).slice(0, ids.length - 3000).forEach(id => delete pg[id]);
   return acks;
 }
-// 给网页的计数：现在的数，和最近 10 天记过的编号（网页刷新后据此划掉已经记上的，不会把它们再算一遍）
 function pgOut(prof, srv, now) {
   const pg = srv.pg && typeof srv.pg === 'object' ? srv.pg : {};
   const acks = Object.keys(pg).filter(id => now - pg[id] <= PG_KEEP).sort((a, b) => pg[b] - pg[a]).slice(0, 500);
   return { vals: pgVals(prof), acks };
 }
-// 存档里不是计数的部分，两份怎么合（确定的规则，谁先到谁后到结果都一样）：
-//   侠客：两边有的都算；关卡星、青锋行最高波数：每一项取较高的（这是“最好成绩”，不是累计量）；
-//   列传：每位侠客取重走次数多的、再取走得远的，结局合在一起；排位：按 at 取新的那份；online10Unlocked：有一边解锁就算
 function mergeStored(stored, inc) {
   const out = {};
   const own = new Set([...(Array.isArray(stored.owned) ? stored.owned : []), ...(Array.isArray(inc.owned) ? inc.owned : [])].filter(h => typeof h === 'string' && /^[a-z]{2,16}$/.test(h)));
@@ -1234,7 +1094,6 @@ function mergeSagaSrv(a, b) {
   return out;
 }
 
-/* ---------- 存档同步：墨锭走账本，皮肤以武库库存为准 ---------- */
 async function handleProfilePost(env, auth, body, now) {
   const uid = auth.user.id;
   const ban = await banOf(env, uid, now);
@@ -1254,14 +1113,11 @@ async function handleProfilePost(env, auth, body, now) {
     delete p.armory; delete p.ledger; delete p.prog;
     p.name = auth.user.username;
     p.updatedAt = now;
-    // 计数走增量账；其余进度和服务器上那份按确定的规则合并，不让后到的一份把另一台设备的进度盖掉。
-    // 不带 prog 的存档（老网页，或者改过的请求）也一样合并：报上来的绝对数不认，不然清掉本机存档再传一份旧的，就能把关卡星、列传、胜场退回去重新领
     let pgAcks = [];
     const vals = pgVals(stored);
     if (prog) pgAcks = pgApply(eco.srv, vals, prog.deltas, now);
     pgPut(p, vals);
     Object.assign(p, mergeStored(stored, incoming));
-    // 老版本网页没有账本：拿它报的数和服务器上的差当作一条上报（一样有每日上限）
     const deltas = ledger ? ledger.deltas : [{ id: 'abs' + now.toString(36) + Math.floor(rnd() * 1e9).toString(36), d: clampInk(p.ink) - eco.ink }];
     const { capped, forged, paid, owed, allow, revoked } = applyDeltas(eco, deltas, now, cfg);
     p.ink = eco.ink;
@@ -1275,7 +1131,6 @@ async function handleProfilePost(env, auth, body, now) {
     const results = await env.DB.batch(stmts);
     if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;
     eco.ver = ver + 1;
-    // 旧版平铺存档和增量同步都可能改变榜单，以实际提交的字段为准。
     const rankingFields = ['rk', 'rkHist', 'netWins', 'netLosses', 'modeStats'];
     if (rankingFields.some(key => JSON.stringify(stored[key]) !== JSON.stringify(p[key]))) lbCacheClear(env);
     return json({ ok: true, updatedAt: now, ledger: ledgerOut(eco, now), capped, owed, fix: fix.skinsAdd.length || fix.skinsDel.length ? fix : undefined, prog: prog ? { vals: pgVals(p), acks: pgAcks } : undefined });
@@ -1283,9 +1138,7 @@ async function handleProfilePost(env, auth, body, now) {
   return error('服务器忙，请稍后再试', 503);
 }
 
-// 新账号的默认存档（注册时没带存档、管理后台建号）
 const newProfile = (name, now) => ({ name, ink: 100, owned: ['qingfeng'], frags: {}, pity: 0, spity: 0, skins: [], equip: {}, netWins: 0, netLosses: 0, rating: 1100, placed: 0, stageStars: {}, updatedAt: now });
-// 注册时只接收墨锭和普通饰品；竞争数据、解锁、碎片和关卡进度都必须从服务器产生
 function cleanInitial(prof, name, now) {
   const p = newProfile(name, now);
   p.ink = Math.min(clampInk(prof && prof.ink), REG_INK_CAP);
@@ -1293,19 +1146,18 @@ function cleanInitial(prof, name, now) {
   p.equip = fixEquip(cleanEquip(prof && prof.equip), p.skins);
   return p;
 }
-// 不让注册的昵称：像是官方、开发者的。云端的 Dev 账号和别人一样按规则记账，只是这个名字只能在管理后台建、
-// 重设密码（POST /api/admin/password），别人注册不了
-// guest、游客：没登录时网页里的进度、任务都记在这个名字下面，注册成真账号会和没登录的状态串在一起
+
+// --- Constants & State ---
 const RESERVED = /^(dev|dev_master|admin|administrator|root|system|gm|official|staff|guest|官方|系统|管理员|开发者|开发组|客服|刃影官方|游客)$/i;
+
+// --- Internal Helpers ---
 async function profileOut(env, user, now) {
   const prof = parseProfile(user.profile_json, user.username);
   const eco = await loadEcon(env, user.id, prof, now);
   return { profile: overlay(prof, eco), ledger: ledgerOut(eco, now), prog: pgOut(prof, eco.srv, now) };
 }
 
-/* ---------- 玩家市场：看谁在卖什么、最近成交多少（挂单、买、撤都走 /api/econ） ---------- */
-// 不给卖家是谁：只告诉看的人哪几单是他自己挂的
-const mktTtl = () => C.cv(CFG_CACHE.cfg, 'mktDays') * DAY_MS;   // 挂单挂几天（管理员在线改过就按改过的）
+const mktTtl = () => C.cv(CFG_CACHE.cfg, 'mktDays') * DAY_MS;
 async function handleMarket(env, uid, k, now) {
   await cfgNow(env, now);
   if (k) {
@@ -1314,7 +1166,6 @@ async function handleMarket(env, uid, k, now) {
     const deals = (await env.DB.prepare('SELECT st, price, done_at AS at FROM mkt WHERE k = ? AND state = 1 ORDER BY done_at DESC LIMIT 120').bind(k).all()).results || [];
     return json({ ok: true, now, k, open: open.map(r => ({ l: r.id, st: r.st, price: r.price, at: r.at, mine: !!r.mine })), deals: deals.map(r => ({ st: r.st, price: r.price, at: r.at })) });
   }
-  // 每一款：在卖几件、最低多少（普通版 n / lo，斩数版 sn / slo），最近一次成交（last / slast），30 天成交几次（d）
   const open = (await env.DB.prepare('SELECT k, st >= 0 AS s, COUNT(*) AS n, MIN(price) AS lo FROM mkt WHERE state = 0 AND at >= ? AND seller NOT IN (SELECT id FROM users WHERE deleted_at > 0) GROUP BY k, st >= 0').bind(now - mktTtl()).all()).results || [];
   const deals = (await env.DB.prepare('SELECT k, st >= 0 AS s, price FROM mkt WHERE state = 1 AND done_at > ? ORDER BY done_at DESC LIMIT 3000').bind(now - 30 * DAY_MS).all()).results || [];
   const items = {}, of = k => items[k] || (items[k] = { n: 0, lo: 0, sn: 0, slo: 0, last: 0, slast: 0, d: 0 });
@@ -1323,39 +1174,25 @@ async function handleMarket(env, uid, k, now) {
   return json({ ok: true, now, items });
 }
 
-/* ---------- 管理后台（/api/admin/*，要管理口令，见文件开头；网页版在这个 Worker 的 /admin） ---------- */
-// 口令对的话给出是谁：「名字:口令」里的名字；只写了一个口令就是 admin// ===========================================================================
-// 管理后台的公共部分：管理员身份和角色、登录、加减墨锭和东西、找回饰品、经济数值的存取
-// ===========================================================================
-// 文件结构：
-//   1. 管理员身份：ADMIN_SECRET 里的口令（可写成「名字:口令」）或管理员账号登录换来的短效令牌
-//   2. 角色和权限：adminCan（view 谁都能看；其他按角色放行）
-//   3. 改号：adminAdjust（墨锭、武器箱、货郎、改名标签、发 / 收饰品）
-//   4. 找回饰品：lostItems / adminRestore
-//   5. 经济数值：cfgRow / cfgSave
-//
-// 找 bug 提示：所有管理操作都会带上管理员名字（who）和原因（why）写进流水，审计页按这两个字段查。
-const ADMIN_MIN = 16;   // 管理口令至少 16 位：设成 123456 这种短的不认，免得被人猜中
+// --- Constants & State ---
+const ADMIN_MIN = 16;
+
+// --- Internal Helpers ---
 function adminOf(env, request) {
   const tok = getBearerToken(request) || '', raw = String(env.ADMIN_SECRET || '').trim();
   if (!raw || tok.length < ADMIN_MIN || tok.length > 256) return '';
-  let who = sameStr(tok, raw) ? 'admin' : '';   // 只写了一个口令（口令里带冒号、逗号也认）
+  let who = sameStr(tok, raw) ? 'admin' : '';
   if (raw.includes(':')) for (const part of raw.split(/[,\n]/)) {
     const i = part.indexOf(':'), name = part.slice(0, i).trim(), sec = part.slice(i + 1).trim();
     if (i > 0 && sec && sameStr(tok, sec) && !who) who = name.slice(0, 20);
   }
   return who;
 }
-/* ---------- 管理员账号和角色 ----------
- * 管理网页先登录（POST /api/admin/login）换一个 1 小时的管理令牌（as_ 开头），网页只放在内存里，刷新、过期就要重新登录。
- * 两种登录：管理员账号（名字 + 密码，存在 admins 表，密码和玩家一样用 PBKDF2），或者 ADMIN_SECRET 里的口令（角色是“全部”，
- * 用来建第一批管理员账号；命令行 tools/admin/econ-admin.mjs 也还是直接带口令）。
- * 角色：view 只能看；econ 还能改墨锭、补偿、兑换码、经济数值、找回饰品；ban 还能封号、解封、重设玩家密码；all 什么都能做（功能开关、管理员账号）。
- * 每次登录、每次改管理员账号都记进 econ_log，和别的管理操作一样在「操作记录」里看得到。 */
+
+// --- Constants & State ---
 const ADMIN_TTL = 60 * 60e3;
 const ADMIN_ROLES = ['view', 'econ', 'ban', 'all'];
 const ADMIN_ROLE_NAME = { view: '只能看', econ: '经济', ban: '封禁和账号', all: '全部' };
-// 不写在这里的：GET 是 view，POST 是 all（管理员账号列表也只给 all 看）
 const ADMIN_NEED = {
   'POST /api/admin/adjust': 'econ', 'POST /api/admin/restore': 'econ', 'POST /api/admin/gift': 'econ', 'POST /api/admin/gift/off': 'econ',
   'GET /api/admin/lost/scan': 'econ',
@@ -1367,13 +1204,13 @@ const ADMIN_NEED = {
   'GET /api/admin/ai-players': 'view', 'POST /api/admin/ai-players/update': 'econ',
   'POST /api/admin/logout': 'view', 'POST /api/admin/refresh': 'view', 'GET /api/admin/admins': 'all',
 };
+
+// --- Internal Helpers ---
 const adminCan = (role, need) => role === 'all' || need === 'view' || role === need;
-// ADMIN_SECRET 里写了名字的那些（只要名字）
 function secretNames(env) {
   const raw = String(env.ADMIN_SECRET || '');
   return raw.includes(':') ? raw.split(/[,\n]/).map(p => p.slice(0, Math.max(0, p.indexOf(':'))).trim().toLowerCase()).filter(Boolean) : [];
 }
-// 这次请求是哪个管理员：{ who, role }；管理令牌过期、被停用是 { expired: true }；都不是就 null
 async function adminAuth(env, request, now) {
   const tok = getBearerToken(request) || '';
   if (tok.startsWith('as_')) {
@@ -1418,11 +1255,12 @@ const intIn = (v, lo, hi) => {   // 是整数、在范围里就给这个数，�
   const x = typeof v === 'number' ? v : typeof v === 'string' ? +v.trim() : NaN;
   return Number.isInteger(x) && x >= lo && x <= hi ? x : null;
 };
-const ADJ_INK = 1000000, ADJ_N = 1000;   // 一次最多加减这么多墨锭、这么多个箱子 / 货郎 / 标签
+
+// --- Constants & State ---
+const ADJ_INK = 1000000, ADJ_N = 1000;
 const ADMIN_GIVE_MAX = Object.keys(C.ITEM).length;
 
-// 改一个玩家：墨锭、武器箱、货郎、改名标签加减，发饰品、收饰品，一次请求里的几样要么一起改成、要么都不改。
-// 和玩家自己的操作走同一套带版本号的写入：玩家正好在开箱也不会互相覆盖。收走的皮肤记进 gone，旧存档加不回来
+// --- Internal Helpers ---
 async function adminAdjust(env, u, body, who, why, now) {
   const dInk = intIn(body.ink, -ADJ_INK, ADJ_INK), dTerm = intIn(body.term, -ADJ_N, ADJ_N), dTags = intIn(body.tags, -ADJ_N, ADJ_N);
   const dSigils = body.sigils !== undefined ? intIn(body.sigils, -ADJ_N, ADJ_N) : 0;
@@ -1562,17 +1400,17 @@ async function adminAdjust(env, u, body, who, why, now) {
       userWrite(env, u.id, p, now, ver),
       econWrite(env, u.id, ver, now, srv, E.ink, JSON.stringify(s)),
     ]);
-    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;   // 玩家刚好也在动：重读再改
+    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;
     return json({ ok: true, uid: u.id, ink: E.ink, cases: s.cases, term: s.term, tags: s.tags, badgeSigils: s.badgeSigils, badgeOwned: s.badgeOwned, petOwned: s.petOwned, petEquip: s.petEquip, badgeEquip: s.badgeEquip, stances: s.stances, skillLoadout: s.skillLoadout, given, taken });
   }
   return error('服务器忙，请再试一次', 503);
 }
 
-// ---------- 找回饰品：按流水查“拿到过、现在库存和挂单里都没有”的饰品，管理员确认后放回去 ----------
-// 正常的去向（熔铸掉、一键卖掉重复的、在玩家市场卖掉）只列出来，不能找回（找回就是凭空多一件）；
-// 去向不明的（某一步操作里突然没了、旧流水没记去向）和管理员收走的可以找回。找回过的会标出来，不能再找回第二次
+// --- Constants & State ---
 const LOST_WHY = { trade: '熔铸掉了', sellDupes: '一键卖掉了重复的', sold: '在玩家市场卖掉了', admin: '管理员收走了' };
-const parseItemRef = t => { const m = /^([a-z]{2}_[a-z0-9]+)#(\d+)( st(\d+)?)?$/.exec(String(t)); return m && C.isItem(C.liveKey(m[1])) ? { k: C.liveKey(m[1]), i: +m[2], st: m[3] ? +(m[4] || 0) : -1, n: m[4] !== undefined, ...(C.isRetired(m[1]) ? { was: m[1] } : {}) } : null; };   // 退场侠客的旧款按接替的那一款算，was 记着原来的编号   // 老流水只记了 st，没有斩数
+
+// --- Internal Helpers ---
+const parseItemRef = t => { const m = /^([a-z]{2}_[a-z0-9]+)#(\d+)( st(\d+)?)?$/.exec(String(t)); return m && C.isItem(C.liveKey(m[1])) ? { k: C.liveKey(m[1]), i: +m[2], st: m[3] ? +(m[4] || 0) : -1, n: m[4] !== undefined, ...(C.isRetired(m[1]) ? { was: m[1] } : {}) } : null; };
 async function lostItems(env, uid, all = false) {
   const row = await env.DB.prepare('SELECT state_json FROM econ WHERE uid = ?').bind(uid).first();
   const st = parseObj(row && row.state_json) || C.blank(), here = new Set();
@@ -1588,7 +1426,7 @@ async function lostItems(env, uid, all = false) {
     after = page[page.length - 1].id;
   }
   const seen = new Map();
-  const one = (x, fresh) => { let o = seen.get(x.i); if (!o) seen.set(x.i, o = { i: x.i, k: x.k, st: x.st }); else if (fresh || x.n) { o.k = x.k; o.st = x.st; } if (x.was) o.was = x.was; return o; };   // 记了斩数的以最近一次为准；老流水没记斩数，以拿到时的为准
+  const one = (x, fresh) => { let o = seen.get(x.i); if (!o) seen.set(x.i, o = { i: x.i, k: x.k, st: x.st }); else if (fresh || x.n) { o.k = x.k; o.st = x.st; } if (x.was) o.was = x.was; return o; };
   const got = (t, r) => { const x = parseItemRef(t); if (x) { const o = one(x, true); if (!o.got) o.got = { at: r.at, act: r.act }; } };
   const gone = (t, r, why) => { const x = typeof t === 'number' ? seen.get(t) : parseItemRef(t); if (!x) return; const o = one(x); o.gone = { at: r.at, act: r.act, why }; o.restored = null; };
   for (const r of log) {
@@ -1596,10 +1434,10 @@ async function lostItems(env, uid, all = false) {
     if (r.act === 'restore') { for (const x of Array.isArray(d.items) ? d.items : []) { const o = seen.get(+x.from); if (o) o.restored = { at: r.at, to: x.to }; } for (const t of d.ad || []) got(t, r); continue; }
     if (r.act === 'admin') { for (const t of d.give || []) got(t, r); for (const t of d.take || []) gone(t, r, 'admin'); continue; }
     if (!r.ok && !d.rm && !d.ad) continue;
-    if (typeof d.r === 'string') got(d.r, r);   // 开箱、熔铸、货郎、买到的那一件
+    if (typeof d.r === 'string') got(d.r, r);
     for (const t of Array.isArray(d.ad) ? d.ad : []) got(t, r);
     for (const t of Array.isArray(d.rm) ? d.rm : []) gone(t, r);
-    if (r.act === 'trade' && r.ok && !d.rm && d.a && Array.isArray(d.a.ids)) for (const i of d.a.ids) gone(+i, r);   // 旧流水没记进出：熔铸按参数里的编号算
+    if (r.act === 'trade' && r.ok && !d.rm && d.a && Array.isArray(d.a.ids)) for (const i of d.a.ids) gone(+i, r);
   }
   const out = [];
   for (const o of seen.values()) {
@@ -1610,8 +1448,6 @@ async function lostItems(env, uid, all = false) {
   out.sort((a, b) => ((b.gone && b.gone.at) || 0) - ((a.gone && a.gone.at) || 0) || b.i - a.i);
   return all ? out : out.slice(0, 300);
 }
-// 退场侠客的饰品（C.RETIRED）：上一版读存档时把这些旧款直接丢掉了，库存里没了，流水里也没记去向。
-// retiredGone：可穿的皮肤或 via 里还记着旧款、存档里却一件都没有的，就是被丢掉了（每个号只查一次，记在 srv.rh）
 function retiredGone(st, prof) {
   const raw = st && typeof st === 'object' ? st : {}, has = new Set();
   for (const it of Array.isArray(raw.inv) ? raw.inv : []) if (it) has.add(it.k);
@@ -1619,9 +1455,6 @@ function retiredGone(st, prof) {
   const seen = [...cleanSkins(prof && prof.skins), ...(Array.isArray(raw.via) ? raw.via : [])];
   return Array.from(new Set(seen.filter(k => C.isRetired(k) && !has.has(k))));
 }
-// retiredRestore：按流水把丢掉的每一件原样找回（编号、斩数照旧，款式换成接替的那一款）；流水里一件也查不到的旧款补一件普通版。
-// 挂在市场上、存档里却没了挂单记录的（上一版把挂单记录也丢掉了），补回挂单记录，到期没卖掉时照常退回库存。
-// 没有要找回的返回 null；有的话返回这次放回来的清单，记进流水
 async function retiredRestore(env, uid, s, E, keys, now) {
   const want = new Set(keys), live = new Set(Object.values(C.RETIRED)), out = { k: keys, inv: [], lst: [], fill: [] };
   const taken = new Set([...s.inv.map(x => x.i), ...s.lst.map(L => L.it.i)]), open = new Set();
@@ -1637,7 +1470,7 @@ async function retiredRestore(env, uid, s, E, keys, now) {
   if (!want.size && !out.lst.length) return null;
   const lost = want.size ? (await lostItems(env, uid, true)).filter(x => x.why === 'unknown' && want.has(x.was) && !open.has(x.i)) : [];
   for (const x of lost) {
-    const to = taken.has(x.i) ? s.nid++ : x.i;   // 原来的编号空着就用原来的，流水里好对上
+    const to = taken.has(x.i) ? s.nid++ : x.i;
     taken.add(to); s.nid = Math.max(s.nid, to + 1);
     const it = C.addItem(s, { i: to, k: x.k, st: x.st, n: '', t: now, src: 'retire' }, E);
     if (!s.via.includes(it.k)) s.via.push(it.k);
@@ -1670,7 +1503,7 @@ async function adminRestore(env, u, body, who, why, now) {
     const E = { now, rnd, uid: u.id, ink: eco.ink, skins: skins0.slice(), equip: fixEquip(cleanEquip(prof.equip), skins0), server: true };
     const taken = new Set([...s.inv.map(x => x.i), ...s.lst.map(L => L.it.i)]), items = [];
     for (const i of ids) {
-      const x = lost.get(i), to = taken.has(i) ? s.nid++ : i;   // 原来的编号空着就用原来的，流水里好对上
+      const x = lost.get(i), to = taken.has(i) ? s.nid++ : i;
       taken.add(to); s.nid = Math.max(s.nid, to + 1);
       C.addItem(s, { i: to, k: x.k, st: x.st, n: '', t: now, src: 'restore' }, E);
       items.push({ from: i, to, k: x.k, st: x.st });
@@ -1690,7 +1523,7 @@ async function adminRestore(env, u, body, who, why, now) {
       userWrite(env, u.id, p, now, ver),
       econWrite(env, u.id, ver, now, srv, E.ink, JSON.stringify(s)),
     ]);
-    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;   // 玩家刚好也在动：重读再改
+    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;
     return json({ ok: true, uid: u.id, items });
   }
   return error('服务器忙，请再试一次', 503);
@@ -1708,28 +1541,8 @@ async function cfgSave(env, cfg, who, why, now) {   // 存成新的一版，这�
   return id;
 }
 const sameCfg = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-// ===========================================================================
-// 管理后台的接口：/api/admin/*（网页版 /admin 和 tools/admin/econ-admin.mjs 都走这里）
-// ===========================================================================
-// handleAdmin 是一长串「if (route === 'METHOD /api/admin/xxx')」，按功能分成下面几段：
-//   1. 登录和权限：口令试错限速、取管理员身份、按角色放行（ADMIN_NEED 在 30-admin-helpers.js）
-//   2. 管理员账号：whoami / refresh / logout / admins
-//   3. 查询：饰品目录、总览统计、游玩统计、错误记录（查看 / 删除 / 导出）
-//   4. 找号和单个号的详情：find / econ
-//   5. 管理操作审计：audit（分组、列表、重置原因、归档）
-//   6. 改号：adjust、找回饰品、封号 / 解封、批量、导出、重设密码
-//   7. 补偿和兑换码：gift / code
-//   8. 经济数值、登录记录、功能开关：cfg / authlog / flags
-//   9. 玩家维护：踢设备、清历史、撤挂单、导出存档
-//  10. 数据库维护和全服活动：maint / world/act
-//  最后：管理网页本身（adminPage，打包时把 cloudflare/admin.html 嵌进来）
-//
-// 找 bug 提示：每个接口都以 route 字符串开头，直接搜 'POST /api/admin/xxx' 就能找到；
-// 改了东西的接口都会写一条流水（log 表），出问题时先在管理后台的「操作记录」里看当时的参数。
-
 
 async function handleAdmin(env, request, path, now, ip) {
-  // ---------- 1. 登录和权限 ----------
   if (path === '/api/admin/login' && request.method === 'POST') return adminLogin(env, request, now, ip);
   if ((await peek(env, 'admf:' + ip, now)) >= 20) return error('管理口令试错太多次了，一小时后再试', 429);
   const me = await adminAuth(env, request, now);
@@ -1742,7 +1555,6 @@ async function handleAdmin(env, request, path, now, ip) {
   const why = String(body.why || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100);
   const needWhy = () => why.length >= 2 ? null : error('要写上原因（至少 2 个字），会记进流水');
   const findUser = key => key ? env.DB.prepare('SELECT id, username, created_at, deleted_at FROM users WHERE id = ? OR username = ?').bind(key, key).first() : null;
-  // 封号、解封（单个和批量共用）
   const banUser = async (u, perm, days) => {
     const rec = await sanctionOf(env, u.id);
     const until = perm ? rec.banUntil : Math.max(rec.banUntil, now + days * DAY_MS), log = rec.log.concat({ r: why.slice(0, 60), at: now, src: 'admin:' + who }).slice(-20);
@@ -1786,7 +1598,6 @@ async function handleAdmin(env, request, path, now, ip) {
   const need = ADMIN_NEED[route] || (post ? 'all' : 'view');
   if (!adminCan(role, need)) return error(`你的管理员角色（${ADMIN_ROLE_NAME[role]}）不能做这件事，要「${ADMIN_ROLE_NAME[need]}」`, 403, { role });
 
-  // ---------- 2. 管理员账号 ----------
   if (route === 'GET /api/admin/whoami') return json({ ok: true, who, role, now });
   if (route === 'GET /api/admin/ai-training/export') {
     const after = Math.max(0, Number(q('after')) || 0), limit = Math.max(1, Math.min(20, Number(q('limit')) || 10));
@@ -1823,12 +1634,11 @@ async function handleAdmin(env, request, path, now, ip) {
     if (!old) st.push(env.DB.prepare('INSERT INTO admins (name, role, password_hash, salt, password_algo, disabled, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(name, r, hash, salt, PW_ALGO, off, now, who));
     else if (pw) st.push(env.DB.prepare('UPDATE admins SET role = ?, disabled = ?, password_hash = ?, salt = ?, password_algo = ? WHERE name = ?').bind(r, off, hash, salt, PW_ALGO, name));
     else st.push(env.DB.prepare('UPDATE admins SET role = ?, disabled = ? WHERE name = ?').bind(r, off, name));
-    if (old && (pw || off)) st.push(env.DB.prepare('DELETE FROM admin_sessions WHERE name = ?').bind(name));   // 改了密码、停用了：已经登录的马上失效
+    if (old && (pw || off)) st.push(env.DB.prepare('DELETE FROM admin_sessions WHERE name = ?').bind(name));
     await env.DB.batch(st);
     await logRow(env, '*', now, 'adm_acct', 1, null, null, JSON.stringify({ by: who, why, name, role: r, from: old ? old.role : undefined, disabled: off || undefined, pw: pw ? 1 : undefined, created: old ? undefined : 1 }));
     return json({ ok: true, name, role: r, disabled: off, created: !old });
   }
-  // ---------- 3. 查询：目录、统计、错误记录 ----------
   if (route === 'GET /api/admin/catalog') {   // 管理网页用：武器箱、品质、饰品、侠客、徽记、灵宠、招式流派与经济数值
     return json({ ok: true, tiers: C.TIERS.map(t => ({ id: t, n: C.TIER[t].n, c: C.TIER[t].c })),
       cols: C.CASES.map(c => ({ id: c, name: C.COLS[c].name, prem: !!C.COLS[c].prem, themed: !!C.COLS[c].themed })),
@@ -2071,7 +1881,6 @@ async function handleAdmin(env, request, path, now, ip) {
       },
     });
   }
-  // ---------- 4. 找号和单个号的详情 ----------
   if (route === 'GET /api/admin/find') {   // 按昵称或账号找号；支持子串、账号ID、状态筛选、多维排序与分页
     const key = q('q').trim(), escKey = key.replace(/[\\%_]/g, m => '\\' + m), del = q('del') === '1', flt = q('filter');
     const sort = q('sort') || '', dir = q('dir') === 'asc' ? 'ASC' : 'DESC';
@@ -2131,9 +1940,7 @@ async function handleAdmin(env, request, path, now, ip) {
       legacySessions: (legacySess && legacySess.n) || 0,
       sanction: await sanctionOf(env, u.id), log: log.results || [], mkt: mk.results || [] });
   }
-  // ---------- 5. 管理操作审计 ----------
   const auditActions = "'admin', 'restore', 'admin_ban', 'pardon', 'admin_pw', 'gift_new', 'gift_off', 'code_new', 'code_off', 'cfg', 'flag', 'adm_login', 'adm_acct', 'acct_del', 'acct_restore', 'acct_export', 'err_export', 'err_clean', 'adm_digest', 'maint_prune', 'world_act', 'dev_drop', 'hist_clear', 'mkt_cancel', 'audit_reason_reset'";
-  // Future administrator actions are also shown when their audit detail identifies the actor.
   const auditWhere = `(l.act IN (${auditActions}) OR CASE WHEN json_valid(l.detail) THEN json_type(l.detail, '$.by') = 'text' ELSE 0 END)`;
   if (route === 'GET /api/admin/audit/groups') {
     const act = q('act'), by = q('by').toLowerCase(), before = Number(q('before')), requested = Number(q('snapshot'));
@@ -2187,7 +1994,7 @@ async function handleAdmin(env, request, path, now, ip) {
   }
   if (route === 'POST /api/admin/audit/compact') {   // 智能审计归档与自动摘要：将冗余的管理员日志合并为结构化摘要 (adm_digest)
     const w = needWhy(); if (w) return w;
-    const mode = String(body.mode || 'routine');   // 'routine' (合并登录/导出/巡检/调控等常规日志) 或 'all' (合并所有历史管理日志)
+    const mode = String(body.mode || 'routine');
     const rawDays = body.olderThanDays !== undefined ? body.olderThanDays : body.keepDays;
     const keepDays = rawDays !== undefined ? Math.max(0, Math.min(365, +rawDays || 0)) : 0;
     const cutoff = keepDays > 0 ? now - keepDays * DAY_MS : now + 1000;
@@ -2203,7 +2010,6 @@ async function handleAdmin(env, request, path, now, ip) {
       return json({ ok: true, compacted: 0, digests: 0, days: 0, msg: '可合并的日志不足 2 条，无需归档' });
     }
 
-    // 按自然日 (UTC 天) 分组检测并生成智能摘要
     const groups = new Map();
     for (const r of rawRows) {
       const dayKey = new Date(r.at).toISOString().slice(0, 10);
@@ -2214,7 +2020,7 @@ async function handleAdmin(env, request, path, now, ip) {
     const stmts = [];
     let totalCompacted = 0, digestCount = 0;
     for (const [dayKey, list] of groups.entries()) {
-      if (list.length < 2 && groups.size > 1) continue;   // 单条且有多天时不单独合并
+      if (list.length < 2 && groups.size > 1) continue;
       const actors = {}, acts = {};
       let netInk = 0, inkOps = 0;
       const highlights = [];
@@ -2248,7 +2054,6 @@ async function handleAdmin(env, request, path, now, ip) {
         summary: `${dayKey} 归档 ${list.length} 条记录（${summaryParts.join('、')}）`,
       });
       const ids = list.map(x => x.id);
-      // 分批删除归档原记录并插入摘要行
       for (let i = 0; i < ids.length; i += 50) {
         const chunk = ids.slice(i, i + 50);
         stmts.push(env.DB.prepare(`DELETE FROM econ_log WHERE id IN (${chunk.map(() => '?').join(',')})`).bind(...chunk));
@@ -2261,14 +2066,12 @@ async function handleAdmin(env, request, path, now, ip) {
     if (stmts.length) await env.DB.batch(stmts);
     return json({ ok: true, compacted: totalCompacted, digests: digestCount, days: digestCount });
   }
-  // ---------- 6. 改号：加减、找回、封号、批量、导出、重设密码 ----------
   if (route === 'POST /api/admin/adjust') {
     const u = await findUser(String(body.uid || '').trim());
     if (!u) return error('没有这个账号', 404);
     return needWhy() || await adminAdjust(env, u, body, who, why, now);
   }
   if (route === 'GET /api/admin/lost/scan') {
-    // Read-only, bounded pages; only items with evidence of acquisition and no recorded departure.
     const accounts = (await env.DB.prepare('SELECT u.id, u.username FROM users u JOIN econ e ON e.uid = u.id WHERE u.deleted_at = 0 AND u.id > ? ORDER BY u.id LIMIT 11').bind(q('after')).all()).results || [];
     const page = accounts.slice(0, 10), matches = [];
     for (const u of page) {
@@ -2301,10 +2104,6 @@ async function handleAdmin(env, request, path, now, ip) {
     await pardonUser(u, why || String(body.note || '').trim().slice(0, 100));
     return json({ ok: true, uid: u.id });
   }
-  /* 批量：op 是 delete（删除）、restore（恢复）、ban（封号，带 days 或 perm）、pardon（解封），uids 一次最多 100 个。
-   * 删除只是把 users.deleted_at 记成现在、退出这个号所有的登录：存档、武库、流水、市场记录一样不动，恢复就是改回 0，什么都不丢。
-   * 删了的号登录不了、不上排行榜、挂的单别人看不到（到期照常撤下，恢复后退回），昵称还占着（别人注册不了，恢复不会撞名）。
-   * 删除、恢复 Dev 要「全部」角色。每个号各记一条流水；做不了的（没有这个号、已经删了…）放在 skip 里说明，不影响别的。 */
   if (route === 'POST /api/admin/batch') {
     const w = needWhy(); if (w) return w;
     const op = String(body.op || '');
@@ -2338,8 +2137,6 @@ async function handleAdmin(env, request, path, now, ip) {
     }
     return json({ ok: true, op, done, skip });
   }
-  /* 导出 CSV：q 和找号一样（昵称开头或编号，不填就全部），del=1 只要删除了的，del=0 只要没删的；最多 5000 行。
-   * 开头带 BOM，Excel 打开中文不乱码；= + - @ 开头的格子前面加 '，Excel 不会当成公式。每次导出记一条流水 */
   if (route === 'GET /api/admin/export') {
     const key = q('q'), del = q('del'), where = ["COALESCE(u.password_algo, '') != 'ai-bot-locked'"], args = [];
     if (key) { where.push("(u.username LIKE ? ESCAPE '\\' OR u.id = ?)"); args.push(key.replace(/[\\%_]/g, m => '\\' + m) + '%', key); }
@@ -2358,7 +2155,6 @@ async function handleAdmin(env, request, path, now, ip) {
     const key = String(body.uid || '').trim(), pw = String(body.password || '');
     if (pw.length < 12 || pw.length > 128) return error('新密码要 12 到 128 位');
     let u = await findUser(key), created = false;
-    // Dev 的库存不受限，建号、改它的密码只给「全部」
     if (role !== 'all' && (u ? isDevUser(u) : body.create === true)) return error('建号、改 Dev 的密码要「全部」角色', 403, { role });
     const pwr = await makePassword(env, u || { username: key }, pw, now);
     if (!u) {
@@ -2380,7 +2176,6 @@ async function handleAdmin(env, request, path, now, ip) {
     await authLog(env, request, 'pw_admin', { uid: u.id, name: u.username, note: who });
     return json({ ok: true, uid: u.id, username: u.username, created });
   }
-  // ---------- 7. 补偿和兑换码 ----------
   if (route === 'GET /api/admin/gifts') {
     const rows = await env.DB.prepare('SELECT g.id, g.uid, u.username, g.ink, g.items_json, g.note, g.by, g.at, g.until, g.born, g.off, (SELECT COUNT(*) FROM gift_got x WHERE x.gid = g.id) AS got FROM gift g LEFT JOIN users u ON u.id = g.uid ORDER BY g.at DESC LIMIT 50').all();
     return json({ ok: true, now, gifts: (rows.results || []).map(r => ({ ...r, items: giftItems(r.items_json), items_json: undefined })) });
@@ -2438,7 +2233,6 @@ async function handleAdmin(env, request, path, now, ip) {
     await logRow(env, '*', now, 'code_off', 1, null, null, JSON.stringify({ by: who, why, code: c.code }));
     return json({ ok: true });
   }
-  // ---------- 8. 经济数值、登录记录、功能开关 ----------
   if (route === 'GET /api/admin/cfg') {   // 现在的经济数值、每一项的范围和说明、最近改过的 30 版
     const cur = await cfgRow(env), hist = await env.DB.prepare('SELECT id, json, by, note, at FROM cfg ORDER BY id DESC LIMIT 30').all();
     return json({ ok: true, id: cur ? cur.id : 0, cfg: cur ? cur.cfg : {}, info: C.CFG_INFO, hist: (hist.results || []).map(r => ({ id: r.id, by: r.by, note: r.note, at: r.at, cfg: parseObj(r.json) || {} })) });
@@ -2446,7 +2240,7 @@ async function handleAdmin(env, request, path, now, ip) {
   if (route === 'GET /api/admin/authlog') {   // 登录记录：q 是昵称或账号编号（不填就是全部最近的），act 只看某一种
     const key = q('q'), act = q('act'), u = key ? await findUser(key) : null;
     const where = [], args = [];
-    if (u) { where.push("(l.uid = ? OR (l.uid = '' AND l.name = ? COLLATE NOCASE))"); args.push(u.id, u.username); }   // 没有这个号时输的昵称也算上
+    if (u) { where.push("(l.uid = ? OR (l.uid = '' AND l.name = ? COLLATE NOCASE))"); args.push(u.id, u.username); }
     else if (key) { where.push('l.name = ? COLLATE NOCASE'); args.push(key); }
     if (AUTH_ACTS.includes(act)) { where.push('l.act = ?'); args.push(act); }
     const rows = (await env.DB.prepare(`SELECT l.id, l.at, l.uid, l.name, u.username, l.act, l.ip, l.dev, l.note FROM auth_log l LEFT JOIN users u ON u.id = l.uid ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.id DESC LIMIT 200`).bind(...args).all()).results || [];
@@ -2492,7 +2286,6 @@ async function handleAdmin(env, request, path, now, ip) {
     await logRow(env, '*', now, 'cfg', 1, null, null, JSON.stringify({ by: who, why, id, undo: to }));
     return json({ ok: true, id, cfg: c.cfg });
   }
-  // ---------- 9. 玩家维护 ----------
   if (route === 'POST /api/admin/player/devices/drop') {   // 强制退出玩家的指定设备或全部设备
     const w = needWhy(); if (w) return w;
     const u = await findUser(String(body.uid || '').trim());
@@ -2580,7 +2373,6 @@ async function handleAdmin(env, request, path, now, ip) {
       },
     });
   }
-  // ---------- 10. 数据库维护和全服活动 ----------
   if (route === 'GET /api/admin/maint') {   // 数据库各表行数统计与天魔 / 江湖长卷实时监控
     const one = (sql, ...b) => env.DB.prepare(sql).bind(...b).first();
     const tableNames = ['users', 'sessions', 'devices', 'refresh_used', 'econ', 'econ_nonce', 'econ_log', 'sanctions', 'rate', 'mkt', 'gift', 'gift_got', 'code', 'code_got', 'cfg', 'presence', 'flags', 'auth_log', 'admins', 'admin_sessions', 'errs', 'gboss', 'gboss_hit', 'gboss_try', 'saga_mark', 'chron', 'chron_done', 'chron_part', 'chron_claim', 'chron_rep', 'play_visitors', 'play_days', 'play_counts'];
@@ -2665,26 +2457,22 @@ async function handleAdmin(env, request, path, now, ip) {
   return error('Not found', 404);
 }
 
-// 管理网页：python3 tools/build.py 打包时把 cloudflare/admin.html 和它那段脚本的 sha256 放进来（直接跑 worker.js 时是空的）。
-// 浏览器只许跑 sha256 对得上的那一段脚本：页面里就算混进了别的脚本、onclick 这种，也跑不起来
-// ---------- 管理网页：内容和脚本哈希由 tools/build.py 打包时填进来（下面这一行的写法不能改，打包脚本按原样查找） ----------
+// --- Constants & State ---
 const ADMIN_PAGE = { html: '', sha: '' };
+
+// --- Internal Helpers ---
 function adminPage() {
   const html = ADMIN_PAGE.html || '<!doctype html><meta charset="utf-8"><title>刃影管理后台</title><p>管理网页在打包好的 cloudflare/worker.bundle.js 里，先运行 python3 tools/build.py。</p>';
   const script = ADMIN_PAGE.sha ? `'sha256-${ADMIN_PAGE.sha}'` : "'none'";
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy': `default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });
 }
-// ===========================================================================
-// 维护和统计：定期清理旧数据、错误记录、在线人数、匿名游玩统计
-// ===========================================================================
-// 文件结构：
-//   1. cleanup：删过期的错误、限速、会话等记录（每张表留多久写在每一行后面）
-//   2. 错误记录：网页报上来的错误先去掉个人信息（errScrub），按签名合并计数
-//   3. 在线人数：每个访客按 IP 的哈希记一次心跳
-//   4. 匿名游玩统计：不存名字、账号、IP，只记每天人数、留存、各模式开局数
+
+// --- Constants & State ---
 const CLEANUP_INTERVAL_MS = 30 * 60e3;
 let lastCleanupAt = 0;
+
+// --- Internal Helpers ---
 async function cleanup(env, now) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM errs WHERE last_at < ?').bind(now - 30 * DAY_MS),                              // 错误记录留 30 天
@@ -2706,11 +2494,10 @@ async function cleanup(env, now) {
   ]);
 }
 
-/* ---------- 错误记录 ----------
- * 网页出了没接住的错，src/errlog.js 脱敏以后报到 POST /api/err；这里再洗一遍（不信网页），同一种错合成一行计数。
- * 每个 IP 一小时最多 30 条，全服一小时最多 2000 条，多出来的直接丢（错误记录不能把数据库写爆）。管理网页「错误」页看。
- * 服务器自己没接住的错（kind = server）和慢请求（kind = slow）也记在这里。 */
+// --- Constants & State ---
 const ERR_KINDS = ['client'];
+
+// --- Internal Helpers ---
 function errScrub(s, cap) {
   return String(s == null ? '' : s)
     .replace(/(?:https?|file|blob):\/\/[^\s)'"]*?([^/\s)'"?#]*)(?:[?#][^\s)'":]*)?(?=[\s)'":]|$)/g, (m, f) => f || '(url)')
@@ -2724,7 +2511,7 @@ async function errRecord(env, kind, e, now) {
   const msg = errScrub(e.msg, 300) || '未知错误', src = errScrub(e.src, 200), stack = errScrub(e.stack, 1500);
   const meta = {};
   for (const [k, v] of Object.entries(isPlain(e.meta) ? e.meta : {}).slice(0, 12)) {
-    if (/^[a-z]{1,8}$/i.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) meta[k] = typeof v === 'string' ? (kind === 'client' ? errScrub(v, 60) : v.slice(0, 60)) : v;   // 网页报的才要洗，服务器自己记的（请求编号这种）原样留
+    if (/^[a-z]{1,8}$/i.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) meta[k] = typeof v === 'string' ? (kind === 'client' ? errScrub(v, 60) : v.slice(0, 60)) : v;
   }
   const sig = (await sha256Hex(kind + '|' + msg + '|' + src)).slice(0, 32), ms = Math.max(0, Math.round(+e.ms || 0));
   await ensureSchema(env);
@@ -2749,17 +2536,17 @@ async function errReport(env, request, ip, now) {
   return json({ ok: true, kept: true });
 }
 
-/* ---------- 在线人数 ----------
- * 大厅名单靠浏览器之间直连，连不上别人的网页（有的防火墙、网络会挡 WebRTC）就只能看到自己，所以人数以这里为准。
- * 每个标签页带一个随机 sid（存在 sessionStorage，刷新还是同一个），优先由 PresenceHub Durable Object 在内存里聚合（零 D1 写入），
- * 未绑定 PRESENCE 时自动回退到 D1 presence 表并做同状态写入合并。
- * 关网页时发 bye 立刻下线。同一个 IP 最多算 PRESENCE_PER_IP 个，防止有人刷人数（同一个校园网、家里几台机器都还够用）。 */
+// --- Constants & State ---
 const PRESENCE_WINDOW = 90e3, PRESENCE_PER_IP = 16, PRESENCE_ST = ['menu', 'queue', 'match'];
 const PRESENCE_EVERY_SEC = 45, PRESENCE_D1_COALESCE_MS = 30e3;
+
+// --- Internal Helpers ---
 async function ipTag(ip) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('renying-presence:' + ip));
   return Array.from(new Uint8Array(d).slice(0, 8)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
+
+// --- Public API & Implementation ---
 export class PresenceHub {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -2832,6 +2619,8 @@ export class PresenceHub {
     return error('Not found', 404);
   }
 }
+
+// --- Internal Helpers ---
 async function presenceCounts(env, now) {
   if (env && env.PRESENCE) {
     try {
@@ -2877,7 +2666,7 @@ async function presence(env, body, ip, now) {
   } else {
     const st = PRESENCE_ST.includes(body.st) ? body.st : 'menu';
     const mine = await env.DB.prepare('SELECT (SELECT ip FROM presence WHERE sid = ?1) AS owner, (SELECT st FROM presence WHERE sid = ?1) AS prevSt, (SELECT seen FROM presence WHERE sid = ?1) AS prevSeen, (SELECT COUNT(*) FROM presence WHERE ip = ?2 AND seen > ?3) AS n').bind(sid, tag, now - PRESENCE_WINDOW).first();
-    if (mine && mine.owner && mine.owner !== tag) return error('sid 不对');   // 别人的 sid：不让顶替
+    if (mine && mine.owner && mine.owner !== tag) return error('sid 不对');
     if (mine && mine.owner === tag && mine.prevSt === st && now - (mine.prevSeen || 0) < PRESENCE_D1_COALESCE_MS) {
       D1_SHIELD.presenceD1Coalesced++;
     } else if ((mine && mine.owner) || !mine || mine.n < PRESENCE_PER_IP) {
@@ -2899,16 +2688,13 @@ async function presence(env, body, ip, now) {
   });
 }
 
-/* ---------- 匿名游玩统计 ----------
- * 网页每次打开、走新手教学、开一局时报一下（POST /api/stats，不用登录，游客也算）。
- * 不存名字、账号、邮箱、IP：网页在本机存一个随机编号（renying-anon-id），服务器加盐再算一次哈希才存，只用来去重和算留存。
- * 设置里可以关掉；离线版不报。管理网页「游玩统计」看：每天人数和留存、模式结果与时长、侠客和地图胜负、排队区间、提前离场、断线和复盘评价。
- * 每个 IP 一小时最多 120 次、全服一小时最多 20000 次，多出来的直接丢（统计不能把数据库写爆）。 */
+// --- Constants & State ---
 const STAT_EVENTS = ['open', 'tut_start', 'tut_done', 'tut_skip', 'disconnect', 'rematch', 'review_yes', 'review_no'];
-// 和网页里 beginLocalMode / startMatch 的模式名一一对应；新加模式要在这里也加上，否则那个模式的开局会被丢掉、热度表里看不到
 const STAT_MODES = ['cpu', 'tag3', 'tower', 'chaos', 'mayhem', 'maps', '2v2', 'watch2v2', 'saga', 'stage', 'train', 'raid', 'world', 'boss', 'net', 'netrk', 'pvp', 'replay', 'qfx',
   'cuju', 'koth', 'party', 'bastion', 'melee', 'ctf', 'quad', 'gauntlet', 'tournament'];
 const STAT_MAPS = ['cliff', 'ice', 'bamboo', 'thunder', 'pagoda', 'wine'];
+
+// --- Internal Helpers ---
 const statKeyOk = k => {
   if (typeof k !== 'string' || k.length > 64) return false;
   if (STAT_EVENTS.includes(k)) return true;
@@ -2922,12 +2708,16 @@ const statKeyOk = k => {
   if (p[0] === 'map') return p.length === 3 && STAT_MAPS.includes(p[1]) && ['w', 'l', 'd'].includes(p[2]);
   return false;
 };
-const statDay = now => Math.floor((now + 8 * 3600e3) / DAY_MS);   // 北京时间的第几天：学校的一天按北京时间算
+const statDay = now => Math.floor((now + 8 * 3600e3) / DAY_MS);
 async function statVid(raw) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('renying-stats:' + raw));
   return Array.from(new Uint8Array(d).slice(0, 12)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
+
+// --- Constants & State ---
 const PLAY_DAY_SEEN = new Set();
+
+// --- Internal Helpers ---
 async function playStats(env, body, ip, now) {
   const raw = String(body.vid || '');
   if (!/^[a-z0-9]{12,40}$/.test(raw)) return error('编号不对');
@@ -2936,7 +2726,7 @@ async function playStats(env, body, ip, now) {
   const ev = (Array.isArray(body.ev) ? body.ev : []).slice(0, 30).filter(statKeyOk);
   const day = statDay(now), vid = await statVid(raw);
   const counts = {};
-  for (const k of ev) counts[k] = Math.min(10, (counts[k] || 0) + 1);   // 同一批里同一件事最多算 10 次
+  for (const k of ev) counts[k] = Math.min(10, (counts[k] || 0) + 1);
   const seenKey = day + ':' + vid;
   const alreadySeen = PLAY_DAY_SEEN.has(seenKey);
   const st = [];
@@ -2961,7 +2751,6 @@ async function playStats(env, body, ip, now) {
   }
   return json({ ok: true, kept: true });
 }
-// 管理网页用：最近 days 天每天的人数、新玩家、留存、各件事的次数
 async function playStatsReport(env, now, days) {
   const today = statDay(now), from = today - days + 1;
   const [dau, cohort, counts, total] = await Promise.all([
@@ -2980,17 +2769,17 @@ async function playStatsReport(env, now, days) {
   for (const r of dau.results || []) row(r.day).players = r.n;
   for (const r of cohort.results || []) {
     const o = row(r.day); o.fresh = r.n;
-    o.back1 = r.day + 1 <= today ? (r.r1 || 0) : null;   // 还没到第 2 天的不算（显示成空）
+    o.back1 = r.day + 1 <= today ? (r.r1 || 0) : null;
     o.back7 = r.day + 7 <= today ? (r.r7 || 0) : null;
   }
   for (const r of counts.results || []) row(r.day).ev[r.k] = r.n;
   return { ok: true, days, today: row(today).date, visitors: (total && total.n) || 0, rows: Object.values(rows).sort((a, b) => b.day - a.day), modes: STAT_MODES };
 }
 
-/* ---------- 匿名 AI 对局样本 ----------
- * 网页只上传状态、按键、奖励和游戏模式；不接收回放、昵称、账号、皮肤或客户端时间。
- * 每个 IP 每天最多 120 局、全服每天最多 20000 局，样本保留 180 天；管理员可分页导出 JSONL。 */
+// --- Constants & State ---
 const AI_TRAIN_MODES = ['cpu', 'net', '2v2', 'pvp', 'maps', 'tag3', 'chaos', 'mayhem', 'tower', 'saga', 'raid', 'stage', 'boss', 'world', 'qfx'];
+
+// --- Internal Helpers ---
 function cleanAiRows(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 480) return null;
   const clean = [];
@@ -3031,25 +2820,11 @@ async function aiTrainingExport(env, after, limit) {
   return { ok: true, count: rows.length, next: rows.length ? rows[rows.length - 1].seq : after, samples: data };
 }
 
-/* ---------- 天魔讨伐：全服一起打一只天魔 ----------
- * 打架在各自的网页里打（90 秒，天魔倒下会再站起来），打完把造成的伤害交上来，扣在全服同一只天魔的血上。
- * 出战先领票（gboss_try），交伤害时把这张票改成“交过了”、扣天魔的血、记个人伤害放在同一批写入里：同一张票重交、
- * 网络重试、刷新后补交都只算一次；两个人同时打出最后一下，只有一个扣得动（hp > 0 才扣），另一个记 0。
- * 伤害上限：一张票最多 GB_TRY_MAX，而且不超过 (出战到现在的秒数 - 3) × GB_DPS。票一小时内不交就作废。
- * 一代天魔活 GB_LIFE，到时没打死就遁走；结束后按伤害发奖励（写进 gift 表，玩家下次动武库自动领），再出下一代。 */
-// ===========================================================================
-// 全服玩法：天魔讨伐、排行榜、侠客列传的江湖足迹、全服肉鸽 · 江湖长卷、开放世界的公共小工具
-// ===========================================================================
-// 文件结构：
-//   1. 天魔讨伐（gb*）：全服一起打一只天魔，按伤害结算
-//   2. 排行榜（leaderboard）
-//   3. 江湖足迹（sagaFoot / sagaMarkPost）
-//   4. 江湖长卷（chron*）：全服共享剧情进度，存在 D1 的 chron 表
-//   5. 开放世界用到的小工具（rg* / cq* / wl*），给 70-world-simulation.js 用
-//
-// 找 bug 提示：天魔的血量和刷新周期是文件开头的 GB_* 常量；长卷的节点表来自 src/data/13-chron.js。
+// --- Constants & State ---
 const GB_TRY_MAX = 9000, GB_DPS = 110, GB_LIFE = 3 * DAY_MS, GB_TICKET = 3600e3, GB_HP0 = 30000;
 const GB_AFFIX = ['bx_enrage', 'bx_thunder', 'bx_regen', 'bx_thorns', 'bx_armor', 'bx_frost', 'bx_venom', 'bx_haste'];
+
+// --- Internal Helpers ---
 const gbLatest = env => env.DB.prepare('SELECT * FROM gboss ORDER BY gen DESC LIMIT 1').first();
 function gbNext(prev, now) {
   const gen = prev ? prev.gen + 1 : 1;
@@ -3057,12 +2832,10 @@ function gbNext(prev, now) {
   const hero = heroes[Math.floor(rnd() * heroes.length)];
   const bag = GB_AFFIX.slice(), affix = [];
   for (let n = Math.min(4, 2 + Math.floor((gen - 1) / 4)); n > 0; n--) affix.push(bag.splice(Math.floor(rnd() * bag.length), 1)[0]);
-  // 上一代打死了就更硬一点，遁走了就弱一点
   const hp = !prev ? GB_HP0 : prev.killer ? Math.min(300000, Math.round(prev.max_hp * 1.2)) : Math.max(15000, Math.round(prev.max_hp * 0.8));
   return env => env.DB.prepare('INSERT OR IGNORE INTO gboss (gen, hero, affix, max_hp, hp, started, until) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(gen, hero, affix.join(','), hp, hp, now, now + GB_LIFE);
 }
-// 结束了的那一代发奖励、出下一代。可以重复跑：奖励的编号是固定的（INSERT OR IGNORE），下一代也只插得进一次
 async function gbSettle(env, b, now) {
   const rows = (await env.DB.prepare('SELECT uid, dmg FROM gboss_hit WHERE gen = ? AND dmg > 0 ORDER BY dmg DESC').bind(b.gen).all()).results || [];
   const kill = !!b.killer, stmts = [];
@@ -3081,7 +2854,6 @@ async function gbSettle(env, b, now) {
   stmts.push(logStmt(env, '*', now, 'gboss_end', 1, null, null, JSON.stringify({ gen: b.gen, killer: b.killer || null, players: rows.length })));
   await env.DB.batch(stmts);
 }
-// 现在这一代：没有就建第一代；到时没打死的算遁走；结束了还没发奖励的补发
 async function gbNow(env, now) {
   let b = await gbLatest(env);
   if (!b) { await gbNext(null, now)(env).run(); b = await gbLatest(env); }
@@ -3146,7 +2918,6 @@ async function gbHit(env, auth, body, now) {
   const tx = randHex(8);
   const stmts = [env.DB.prepare('UPDATE gboss_try SET done = ?, tx = ? WHERE id = ? AND uid = ? AND done = 0').bind(now, tx, id, uid)];
   if (dmg > 0) {
-    // 只有刚才那一句改成了（tx 对得上），下面几句才生效；天魔已经倒了 / 遁走了 / 换代了就一句都不生效，这次记 0
     stmts.push(env.DB.prepare(`UPDATE gboss SET last = MIN(hp, ?1), last_tx = ?2, killer = CASE WHEN hp <= ?1 THEN ?3 ELSE killer END,
         ended = CASE WHEN hp <= ?1 THEN ?4 ELSE 0 END, hp = MAX(0, hp - ?1)
         WHERE gen = ?5 AND hp > 0 AND ended = 0 AND until > ?4 AND EXISTS (SELECT 1 FROM gboss_try WHERE id = ?6 AND tx = ?2)`).bind(dmg, tx, uid, now, t.gen, id));
@@ -3160,15 +2931,13 @@ async function gbHit(env, auth, body, now) {
   return await done({ capped: asked > cap, late });
 }
 
-/* ---------- 排行榜 ----------
- * 段位分、胜负场都是玩家自己的网页算好存进存档的（rk、netWins / netLosses），服务器只负责排序和挡掉被封的号，
- * 所以这里的数只用来展示，不拿去发奖励。
- * 胜场榜挡掉明显是改出来的数：胜场到了 LB_WIN_FAKE（游戏开服才一个多月，没人打得到），或者一场没输却赢了 LB_WIN_CLEAN 场以上。
- * 这些号不封、存档不动，只是不上榜；真要处理用管理网页封号。 */
+// --- Constants & State ---
 const LB_N = 100, RK_PLACE = 3, RK_MIN = 1000, RK_MAX = 25000, LB_WIN_FAKE = 1000, LB_WIN_CLEAN = 30;
 const LB_SEASONS = ['S2', 'S1'];
 const LB_CACHE_BY_DB = new WeakMap(), LB_CACHE_TTL_MS = 60e3, LB_CACHE_MAX = 32;
 const TOUR_CACHE_BY_DB = new WeakMap(), TOUR_CACHE_TTL_MS = 60e3, TOUR_TTL_MS = 14 * 86400e3;
+
+// --- Internal Helpers ---
 function lbCacheFor(env) {
   const db = env && env.DB;
   if (!db || typeof db !== 'object') return new Map();
@@ -3273,7 +3042,6 @@ async function leaderboard(env, kind, season, me, now) {
   return lbMaterialize({ ...payload, cached: false }, me);
 }
 
-/* ---------- v1.2.0 持久化公开锦标赛（60 秒内存缓存，读接口零 D1 写入） ---------- */
 async function listPublicTournaments(env, now) {
   const tCache = tourCacheFor(env);
   if (tCache.list && now - tCache.at < TOUR_CACHE_TTL_MS) {
@@ -3324,7 +3092,6 @@ async function publishPublicTournament(env, auth, body, now) {
   return json({ ok: true, id, title, size, status, updatedAt: now });
 }
 
-/* ---------- 侠客列传：江湖足迹 ---------- */
 async function sagaFoot(env, hero) {
   const [rows, recent] = await Promise.all([
     env.DB.prepare('SELECT node, pick, COUNT(*) AS n FROM saga_mark WHERE hero = ? GROUP BY node, pick').bind(hero).all(),
@@ -3346,14 +3113,11 @@ async function sagaMarkPost(env, auth, body, now) {
   return json({ ok: true });
 }
 
-/* ---------- 全服肉鸽 · 江湖长卷：全服共享的剧情进度（D1 的 chron 表，节点表在 src/data/13-chron.js） ----------
- * 分线（WorldLine）报出力：chronReport 一个 batch 就是一个事务——先插这次上报的编号（chron_rep，重发的插不进去），
- * 后面每一句都要求「这个编号是这一次插进去的」（nonce 对得上）才生效，所以同一次上报重发多少遍都只算一次。
- * 出力只算进全服当前这一节：每个号在这一节出了多少力记进 chron_part，全服完成数 got 往上加、最多加到 need。
- * 够数了 chronAdvance 推到下一节：UPDATE … WHERE node = 这一节 AND got >= need，几条线同时推只有一条推得动，进度只进一节、只会往前走。
- * 完成的节写进 chron_done（墨锭、秘卷按 13-chron.js 当时算好），玩家调 /api/world/chron/claim 自己领。 */
+// --- Constants & State ---
 const CQ_COLS = 'node, got, need, g, v';
-const cqAmt = base => `CASE g ${CQ_KEYS.map((k, i) => `WHEN '${k}' THEN ?${base + i}`).join(' ')} ELSE 0 END`;   // 按全服当前这一节的目标，取出力里对应的那个数
+
+// --- Internal Helpers ---
+const cqAmt = base => `CASE g ${CQ_KEYS.map((k, i) => `WHEN '${k}' THEN ?${base + i}`).join(' ')} ELSE 0 END`;
 async function chronRead(env) {
   await ensureSchema(env);
   return await env.DB.prepare(`SELECT ${CQ_COLS} FROM chron WHERE id = 1`).first();
@@ -3361,7 +3125,7 @@ async function chronRead(env) {
 async function chronReport(env, line, out, now) {
   await ensureSchema(env);
   const DB = env.DB, nonce = randHex(8), num = n => Math.max(0, Math.min(1e6, Math.floor(+n) || 0));
-  const mine = 'EXISTS (SELECT 1 FROM chron_rep WHERE rid = ?1 AND nonce = ?2)', amt = cqAmt(3);   // ?1 编号、?2 nonce、?3 ~ ?10 八个数
+  const mine = 'EXISTS (SELECT 1 FROM chron_rep WHERE rid = ?1 AND nonce = ?2)', amt = cqAmt(3);
   const st = [DB.prepare('INSERT OR IGNORE INTO chron_rep (rid, nonce, at) VALUES (?, ?, ?)').bind(String(out.rid).slice(0, 64), nonce, now)];
   for (const [uid, v] of Object.entries(out.by || {}).slice(0, CQ_T.MAX_UID)) {
     st.push(DB.prepare(`INSERT INTO chron_part (node, uid, amt) SELECT node, ?11, ${amt} FROM chron WHERE id = 1 AND node < ?12 AND ${amt} > 0 AND ${mine} ON CONFLICT(node, uid) DO UPDATE SET amt = amt + excluded.amt`)
@@ -3373,7 +3137,6 @@ async function chronReport(env, line, out, now) {
   const res = await DB.batch(st);
   return chronAdvance(env, (res[res.length - 1].results || [])[0], line, now);
 }
-// 这一节够数了：推到下一节，写下完成记录。别的线已经推过了就什么都不改（WHERE node = 这一节）
 async function chronAdvance(env, s, line, now) {
   const DB = env.DB;
   for (let k = 0; k < 3 && s && s.node < CQ.N && s.got >= s.need; k++) {
@@ -3387,7 +3150,6 @@ async function chronAdvance(env, s, line, now) {
   }
   return s;
 }
-// 我在长卷里拿到的个人秘卷（新的在前，不重复）、还有几节能领
 async function chronMine(env, uid) {
   const [mj, todo] = await env.DB.batch([
     env.DB.prepare("SELECT d.mj AS mj FROM chron_claim c JOIN chron_done d ON d.node = c.node WHERE c.uid = ? AND d.mj != '' ORDER BY c.node DESC LIMIT 300").bind(uid),
@@ -3400,8 +3162,6 @@ async function chronGet(env, uid) {
   const done = (await env.DB.prepare('SELECT node, at, line FROM chron_done ORDER BY node DESC LIMIT 5').all()).results || [];
   return { ok: true, n: CQ.N, s: s || null, done, mine: uid ? await chronMine(env, uid) : null };
 }
-// 领奖：出过力、已经完成、还没领过的节一次领完（最多 500 节，多的下次再领）。主键 (node, uid) 挡住重复领，几个网页同时点也只领一次；
-// 墨锭合成一份 gift（编号跟着这一次领取走，下次动武库时自动到账），秘卷记在 chron_claim 里（进关键战时带上）
 async function chronClaim(env, auth, now) {
   const uid = auth.user.id, DB = env.DB;
   const ban = await banOf(env, uid, now);
@@ -3420,12 +3180,7 @@ async function chronClaim(env, auth, now) {
   return json({ ok: true, got: rows.length, ink, mj, mine: await chronMine(env, uid) });
 }
 
-/* ---------- 江湖共斗 · 开放世界（/api/world/line/N，WebSocket） ----------
-   一条分线 = 一个 Durable Object（WorldLine）。妖物和妖王由服务器每秒模拟 10 次；每位侠客只在自己的网页里模拟，
-   服务器只收「我在哪、在做什么、打中了哪只妖物多少伤害」，伤害按距离和每秒上限封顶，改网页也刷不动。
-   妖物出招时广播一条攻击，打没打中由挨打的那个网页自己判定（跟斩妖列传里一样能格挡、能闪）。
-   每线最多 WL.CAP 人，满了网页自动去下一线，线数不设上限；每次只发视野内（左右 WL.AOI）最近的 WL.NEAR 位侠客。
-   免费额度：网页发上来的消息 20 条算一次请求，发下去的不算；没人时停掉定时器，Durable Object 自动休眠不计时。 */
+// --- Constants & State ---
 const WL = {
   CAP: 40, W: 24000, WALL: 60, TICK: 100, AOI: 2000, NEAR: 24, AGGRO: 700, IDLE: 15e3,
   HIT_MAX: 160, HIT_RANGE: 420, DPS: 320, BURST: 900,   // 单次伤害上限、离妖物多远还算打得到、每秒伤害上限和攒着的上限
@@ -3442,10 +3197,6 @@ const WL = {
   ],
   MON: { blade: { hp: 40, spd: 150, keep: 70 }, archer: { hp: 30, spd: 120, keep: 380 }, binder: { hp: 34, spd: 90, keep: 260 }, caster: { hp: 32, spd: 100, keep: 320 }, owl: { hp: 24, spd: 220, keep: 0 } },
 };
-/* 全服肉鸽：每条分线一份共享进程。一轮 RG.JIE 劫，每劫全线斩够妖物后投票选一卷秘卷，全线共享；第 RG.JIE 劫斩够后进关键战。
-   关键战：线上真人（按账号去重，游客按连接）够 RG.BOSS_MIN 人打天道 Boss（每人在自己网页里打同一只融魂魔首，血量全线共享，
-   以服务器为准）。打赢了，够资格的云端账号由服务器写进 gift 表发一件随机星座皮肤（下次动武库自动领）。
-   奖励相关的数都在 RG 里，改这里就行。 */
 const RG = {
   JIE: 5, VOTE_T: 15, PERK_MAX: 24, TOTAL_STORIES: 1080,
   NEED0: 20, NEED_PER: 5, NEED_MAX: 150, CYC_HP: 0.15, CYC_HP_MAX: 3,   // 每劫要斩几只：20 + 每人 5 只；每过一轮妖物血量 +15%
@@ -3453,12 +3204,13 @@ const RG = {
   TRIO_T: 420,                                                          // 真人不够时改打 3 位天道 AI 的车轮战，限时（秒）
   KEY_DPS: 90, KEY_HIT_MAX: 600,                                        // 关键战伤害封顶：开战秒数 × 每秒上限，一次最多交多少
   ZOD_PER_DAY: 1, MIN_AGE_H: 24, MIN_JIE: 3, MIN_SHARE: 0.25, INK: 200, // 星座皮肤：每号每天几件、注册满几小时、这一轮至少在场几劫、伤害至少平均份额的几成、附带墨锭
-  // 可以抽到的秘卷：src/game/04-modes/22-scrolls.js 里不分侠客的凡品、精品、绝品（tools/tests/world-test.mjs 会核对这些编号都还在）
   PERKS: ['ink_resonance', 'storm_wrath', 'air_burst', 'ink_blade', 'first_blood', 'executioner', 'giant_slayer', 'crescendo', 'heavy_hand', 'needle_rain', 'counter_master', 'backstab', 'sniper', 'brawler', 'momentum', 'crit_eye', 'lethal_rhythm', 'sunder', 'double_strike', 'shockwave', 'ult_amp', 'piercing_wind', 'golden_bell', 'parry_refresh', 'iron_skin', 'thorns', 'last_stand', 'guard_wall', 'retaliation', 'second_wind', 'evasion', 'stone_stance', 'aegis', 'counter_guard', 'jg_window', 'meditation', 'bulwark', 'proj_ward', 'ult_resist', 'after_armor', 'lifeline', 'recoil_guard', 'thunder_dash', 'sky_master', 'swift_feet', 'phantom_step', 'jump_guard', 'dash_strike', 'aerial_ace', 'feather_fall', 'jg_blink', 'wind_runner', 'dash_cd', 'slipstream', 'air_reset', 'ground_slam', 'escape_meter', 'sidestep', 'light_cdr', 'skill_echo', 'haste', 'ult_cdr', 'alternate', 'break_reset', 'hurt_cdr', 'full_meter_cdr', 'low_hp_haste', 'patient_power', 'jg_escape', 'combo_cdr', 'link_skill', 'opening_haste', 'cd_shield', 'flow_combo', 'meter_start', 'meter_block', 'meter_drain', 'meter_heal', 'ult_refund', 'meter_power', 'jg_meter', 'meter_shield', 'overflow', 'meter_bank', 'foe_meter_cut', 'ult_heal', 'guard_regen', 'fury', 'full_hp', 'berserker', 'far_reach', 'wall_pin', 'clutch', 'opener', 'untouched', 'juggler', 'low_leech', 'stance_switch', 'stun_bonus', 'block_punish', 'full_meter_foe', 'odd_even', 'heat', 'frost_lock', 'bleed_rend', 'venom', 'virulent', 'ignite', 'wildfire', 'shatter', 'hemorrhage', 'marked_prey', 'static', 'weaken', 'expose', 'root_strike', 'plague', 'cauterize', 'toxic_guard', 'frost_aura', 'chill_proj', 'frost_armor', 'deep_freeze', 'chain_lightning', 'thunder_mark', 'overcharge', 'storm_guard', 'charge_break', 'proj_absorb', 'listen_wind', 'skill_heal', 'guard_crush', 'after_skill_light', 'pressure', 'escape_strike', 'jg_heal'],
 };
 const RG_STORY_PREFIX = ['风起', '月落', '雪漫', '雷动', '剑啸', '残阳', '雾锁', '夜伏', '血染', '霜降', '影潜', '寒夜', '破晓', '云涌', '铁马', '金戈', '碧血', '幽冥', '赤霄', '孤鸿', '裂地', '踏碎', '断空', '伏虎', '屠龙', '定海', '惊蛰', '白露', '玄冰', '炎狱', '万象', '千重', '渡劫', '问道', '归墟', '封魔', '诛邪', '荡寇', '斩魄', '镇魂'];
 const RG_STORY_PLACES = ['竹林', '古道', '山寨', '魔窟', '荒村', '寒渊', '绝峰', '祭坛', '剑冢', '黑水', '落雁坡', '断魂桥', '望月阁', '幽冥谷', '藏剑阁', '百妖窟', '流沙城', '苍梧峰', '洗剑池', '锁妖塔', '青玉坛', '万劫谷', '天机崖', '凌霄顶', '无妄海', '九幽殿', '赤水滩', '孤竹亭', '伏魔殿', '寒晶洞', '烈火峡', '紫竹林'];
 const RG_STORY_OBJS = ['平妖乱', '破妖阵', '斩妖魁', '护灵脉', '寻古印', '渡险关', '诛凶灵', '定天道'];
+
+// --- Internal Helpers ---
 function rgStory(num) {
   num = Math.max(1, (num | 0) || 1);
   if (typeof cqNode === 'function' && typeof CQ !== 'undefined' && num <= CQ.N) {
@@ -3484,37 +3236,28 @@ function rgStory(num) {
   };
 }
 const rgNew = () => ({ cyc: 1, jie: 1, got: 0, need: RG.NEED0, perks: [], vote: null, key: null, seq: 0, story: 1, totalStories: RG.TOTAL_STORIES });
-/* 全服肉鸽 · 江湖长卷：全服共享的剧情线（节点表在 src/data/13-chron.js）。全服只有一份进度，在 D1 的 chron 表里，只会往前走：
-   每条线把攒着的出力（斩妖、各段斩妖、妖王、劫、关键战告捷）每 CQ_T.REP 秒报一次（chronReport），够这一节了就推到下一节（chronAdvance，
-   只有 node 还是这一节的那一下推得动，几条线同时够数也只进一节）。同一次上报重发只算一次（chron_rep）。
-   奖励不在分线上发：玩家调 /api/world/chron/claim 领自己出过力、完成了、还没领过的节（chron_claim 主键挡住重复领），掉线、换线以后照样补领。 */
+
+// --- Constants & State ---
 const { CHRON: CQ, chronNode: cqNode } = globalThis.RenyingChron;
 const CQ_KEYS = ['kill', 'z0', 'z1', 'z2', 'z3', 'king', 'jie', 'key'];
-const CQ_T = { REP: 20, READ: 10, MAX_UID: 60 };   // 多久报一次出力、没出力时多久看一次全服进度（秒）、一次最多报几个账号
+const CQ_T = { REP: 20, READ: 10, MAX_UID: 60 };
+
+// --- Internal Helpers ---
 const cqVec = () => CQ_KEYS.map(() => 0);
-const cqMj = i => RG.PERKS[(i * 37 + 11) % RG.PERKS.length];   // 第 i 节的秘卷（每 CQ.MJ_EVERY 节一卷）：按节数定，谁领都一样
+const cqMj = i => RG.PERKS[(i * 37 + 11) % RG.PERKS.length];
 const ZOD_KEYS = () => Object.keys(C.ITEM).filter(k => C.ITEM[k].col === 'c8');
 const wlNum = (v, lo, hi, d = 0) => { v = +v; return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 const wlStr = v => (typeof v === 'string' && /^[a-z0-9_]{0,16}$/i.test(v) ? v : '');
-const wlName = (v, id) => (String(v || '').match(/[\w\u4e00-\u9fff]/g) || []).join('').slice(0, 12) || `游侠${id}`;   // 没登录的显示成「游侠 + 编号」，好分清
-const r1 = v => Math.round(v * 10) / 10;// ===========================================================================
-// 江湖共斗 · 开放世界：一条线的模拟（WorldSim）和它的 Durable Object 外壳（WorldLine）
-// ===========================================================================
-// WorldSim 只管逻辑，不碰网络和数据库，可以在测试里直接驱动（tools/tests/world-test.mjs）：
-//   玩家进出和上报、妖物刷新 / 行动 / 攻击、妖王、伤害封顶、全服肉鸽的投票和车轮战、进度存档。
-// WorldLine 是 Cloudflare Durable Object：管 WebSocket 连接、认证、定时 tick，把 WorldSim 的事件发给附近的玩家，
-// 打完结算时写 D1。
-//
-// 找 bug 提示：服务器上的时间是 WorldSim.t（秒），只在 step(dt) 里往前走；复现时在测试里固定 rnd，手动 step。
+const wlName = (v, id) => (String(v || '').match(/[\w\u4e00-\u9fff]/g) || []).join('').slice(0, 12) || `游侠${id}`;
+const r1 = v => Math.round(v * 10) / 10;
 class WorldSim {
   constructor(rnd = Math.random) {
     this.rnd = rnd; this.t = 0; this.players = new Map(); this.mons = []; this.nid = 1; this.mid = 1;
     this.kills = 0; this.sinceBoss = 0; this.boss = null; this.spawnT = 0; this.events = [];
     this.run = rgNew(); this.rewards = []; this.dirty = false; this.line = 0;
-    this.cq = { v: cqVec(), by: {} }; this.chron = null;   // 江湖长卷：还没报上去的出力；全服进度（分线从 D1 读来的）
+    this.cq = { v: cqVec(), by: {} }; this.chron = null;
   }
   get count() { return this.players.size; }
-  // ---------- 玩家：进出、认证、上报位置和状态、打妖物 ----------
   join(meta) {
     if (this.line > 0 && this.players.size >= WL.CAP) return 0;
     const id = this.nid++;
@@ -3524,7 +3267,6 @@ class WorldSim {
       hp: 100, mh: 100, seen: this.t, budget: WL.BURST, bt: this.t, uid: '', born: 0, jies: 0, inKey: false, keyIn: 0, keyDmg: 0 });
     return id;
   }
-  // 登录令牌核对成云端账号以后：记下 uid 和注册时间（发奖励用）。同一个号开两个网页只算一个真人
   setAuth(id, uid, born) { const p = this.players.get(id); if (p) { p.uid = String(uid || ''); p.born = +born || 0; } }
   leave(id) {
     this.players.delete(id); if (this.boss && this.boss.dmg) delete this.boss.dmg[id];
@@ -3536,13 +3278,12 @@ class WorldSim {
     p.x = wlNum(s.x, 0, WL.W, p.x); p.y = wlNum(s.y, -3000, 0, 0); p.vx = wlNum(s.vx, -3000, 3000); p.f = s.f < 0 ? -1 : 1;
     p.st = wlStr(s.st) || 'idle'; p.tt = wlNum(s.tt, 0, 60); p.mv = wlStr(s.mv); p.sk = wlStr(s.sk); p.sp = wlStr(s.sp); p.ph = wlNum(s.ph, 0, 9) | 0;
     p.mh = wlNum(s.mh, 1, 9999, 100); p.hp = wlNum(s.hp, 0, p.mh, p.mh);
-    p.inKey = !!(s.kf && this.run.key);   // 在打关键战：妖物不追他
+    p.inKey = !!(s.kf && this.run.key);
     if (p.inKey) this.run.key.in[id] = 1;
     if (C.HERO_IDS.includes(s.ch) && s.ch !== p.ch) { p.ch = s.ch; p.skin = ''; this.events.push({ t: 'j', p: this.meta(p), x: p.x }); }
     p.seen = this.t;
     return true;
   }
-  // 侠客说自己打中了哪只妖物：要离得够近，伤害单次封顶，再按每秒上限扣掉攒着的额度
   hit(id, mid, d) {
     const p = this.players.get(id); d = +d;
     if (!p || !(d > 0)) return 0;
@@ -3572,12 +3313,10 @@ class WorldSim {
       if (!R.vote && !R.key && R.got < R.need) { R.got++; if (R.got >= R.need) this.jieDone(); }
     }
   }
-  // ---------- 妖物：按区域刷新、妖王、找目标、每步行动和出招 ----------
   zoneOf(x) { const i = WL.ZONES.findIndex(z => x < z.b); return i < 0 ? WL.ZONES.length - 1 : i; }
   spawn() {
     const want = Math.min(70, 10 + 3 * this.players.size);
     if (this.mons.length >= want) return;
-    // 哪一段有人就多刷在哪一段，没人的地方也留几只
     const w = WL.ZONES.map(() => 1);
     for (const p of this.players.values()) w[this.zoneOf(p.x)] += 2;
     let r = this.rnd() * w.reduce((s, v) => s + v, 0), zi = 0;
@@ -3644,7 +3383,7 @@ class WorldSim {
       }
     }
     if (m.act !== 'dive') m.x += m.vx * dt;
-    const z = WL.ZONES[m.zi];   // 妖物守着自己那一段，不会追出去
+    const z = WL.ZONES[m.zi];
     m.x = Math.max(z.a, Math.min(z.b, m.x));
   }
   bossStep(b, dt) {
@@ -3679,8 +3418,6 @@ class WorldSim {
     }
   }
   attack(m, o) { this.events.push({ t: 'a', m: m.id, x: r1(m.x), y: r1(m.y), f: m.f, dk: m.dk, ...o }); }
-  // 发给一位侠客的一帧：附近的侠客、附近的妖物、妖王（全线都看得到血条）
-  // ---------- 发给某个玩家的一帧：只带他附近的玩家和妖物 ----------
   frameFor(id) {
     const me = this.players.get(id); if (!me) return null;
     const ps = [];
@@ -3697,8 +3434,6 @@ class WorldSim {
       q: this.cqView(),
     };
   }
-  /* ---------- 全服肉鸽的共享进程 ---------- */
-  // ---------- 全服肉鸽：人数、投票选秘卷、天道车轮战（key*）、结算、进度存档 ----------
   real() { return new Set([...this.players.values()].map(p => p.uid || 'g' + p.id)).size; }
   needOf() { return Math.min(RG.NEED_MAX, RG.NEED0 + RG.NEED_PER * this.players.size); }
   rgView(id) {
@@ -3712,7 +3447,6 @@ class WorldSim {
       k: k ? { kind: k.kind, s: k.seq, h: k.heroes, hp: Math.ceil(k.hp), mh: k.mh, u: Math.max(0, Math.ceil(k.until - this.t)), my: me ? Math.round(me.keyDmg) : 0 } : null,
     };
   }
-  // 这一劫斩够了：在场的人都记一劫；还没到最后一劫就投票选秘卷，到了就开关键战
   jieDone() {
     const R = this.run;
     for (const p of this.players.values()) p.jies++;
@@ -3733,14 +3467,14 @@ class WorldSim {
     const v = this.run.vote; i = +i;
     if (!v || !this.players.has(id) || !(i >= 0 && i < v.opts.length) || (i | 0) !== i) return false;
     v.votes[id] = i;
-    if (Object.keys(v.votes).length >= this.players.size) v.until = Math.min(v.until, this.t);   // 人都投了就不用等
+    if (Object.keys(v.votes).length >= this.players.size) v.until = Math.min(v.until, this.t);
     return true;
   }
   endVote() {
     const R = this.run, v = R.vote, cnt = v.opts.map((_, i) => Object.values(v.votes).filter(x => x === i).length);
     const top = Math.max(...cnt), best = cnt.map((n, i) => n === top ? i : -1).filter(i => i >= 0);
     const pick = v.opts[best[(this.rnd() * best.length) | 0]];
-    if (R.perks.length >= RG.PERK_MAX) R.perks.shift();   // 满了：最早的那卷让位
+    if (R.perks.length >= RG.PERK_MAX) R.perks.shift();
     R.perks.push(pick);
     R.vote = null; R.jie++; R.got = 0; R.need = this.needOf();
     R.story = (R.story || 1) + 1;
@@ -3749,8 +3483,6 @@ class WorldSim {
     this.events.push({ t: 'rp', pick, perks: R.perks, j: R.jie, story: R.story, stName: nextSt.name, all: true });
     this.dirty = true;
   }
-  // 最后一劫斩完开关键战：线上真人够 RG.BOSS_MIN 位打天道 Boss（血量全线共享，赢了发星座皮肤）；
-  // 不够就各自打一场 3v3 车轮战，对面是 3 位天道 AI（不发皮肤）。两种打完秘卷都保留，进下一轮
   startKey() {
     const R = this.run, n = this.real(), boss = n >= RG.BOSS_MIN;
     const bag = C.HERO_IDS.slice(), heroes = [];
@@ -3762,21 +3494,19 @@ class WorldSim {
     this.events.push({ t: 'ks', kind: R.key.kind, all: true });
     this.dirty = true;
   }
-  // 车轮战打完了：网页报输赢。进过场的人都报了（走了的不等）就收场，有一个人赢了就算赢
   keyReport(id, seq, w) {
     const k = this.run.key;
     if (!k || k.kind !== 'trio' || k.seq !== +seq || !this.players.has(id) || id in k.rep) return false;
     k.rep[id] = w ? 1 : 0; k.in[id] = 1;
-    if (w && this.players.get(id).uid) k.uids[this.players.get(id).uid] = 1;   // 车轮战：赢下来的人算出力
+    if (w && this.players.get(id).uid) k.uids[this.players.get(id).uid] = 1;
     const left = Object.keys(k.in).filter(x => this.players.has(+x) && !(x in k.rep));
     if (!left.length) this.endKey(Object.values(k.rep).some(Boolean));
     return true;
   }
-  // 关键战里交伤害：要是这一场、开战（或进场）三秒后才算，总数不超过 (进场秒数 - 3) × 每秒上限
   keyHit(id, seq, d) {
     const k = this.run.key, p = this.players.get(id); d = +d;
     if (!k || k.kind !== 'boss' || k.seq !== +seq || !p || !(d > 0) || k.hp <= 0) return 0;
-    if (!p.keyIn || p.keyIn < k.t0) { p.keyIn = this.t; p.keyDmg = 0; }   // 中途进来的从进来那一刻算
+    if (!p.keyIn || p.keyIn < k.t0) { p.keyIn = this.t; p.keyDmg = 0; }
     const cap = Math.max(0, (this.t - p.keyIn - 3) * RG.KEY_DPS) - p.keyDmg;
     d = Math.min(d, RG.KEY_HIT_MAX, cap); if (d <= 0) return 0;
     p.keyDmg += d; k.hp -= d;
@@ -3797,14 +3527,12 @@ class WorldSim {
     } else top = Object.entries(k.rep).filter(([, w]) => w).slice(0, 5).map(([id]) => { const p = this.players.get(+id); return [p ? p.name : '已离开的侠客', 1]; });
     this.events.push({ t: 'ke', kind: k.kind, win: !!win, top, all: true });
     if (win) this.cqAdd('key', Object.keys(k.uids || {}));
-    R.key = null; R.cyc++; R.jie = 1; R.got = 0; R.need = this.needOf();   // 秘卷保留，下一轮
+    R.key = null; R.cyc++; R.jie = 1; R.got = 0; R.need = this.needOf();
     R.story = (R.story || 1) + 1;
     if (R.story > (R.totalStories || RG.TOTAL_STORIES)) R.story = 1;
     for (const p of this.players.values()) { p.jies = 0; p.keyDmg = 0; }
     this.dirty = true;
   }
-  // 谁能拿星座皮肤：云端账号、注册满 RG.MIN_AGE_H 小时、这一轮在场至少 RG.MIN_JIE 劫、伤害至少平均份额的 RG.MIN_SHARE。
-  // 每号每天只发 RG.ZOD_PER_DAY 件由写 gift 表时的编号保证（见 rgPay）
   payout(k) {
     const now = Date.now(), parts = Object.keys(k.dmg).length || 1, fair = k.mh / parts, seen = new Set();
     for (const p of this.players.values()) {
@@ -3818,61 +3546,48 @@ class WorldSim {
     const R = this.run;
     if (R.vote && this.t >= R.vote.until) this.endVote();
     const k = R.key;
-    if (k && k.kind === 'trio' && Object.keys(k.rep).length && Object.keys(k.in).every(x => x in k.rep || !this.players.has(+x))) this.endKey(Object.values(k.rep).some(Boolean));   // 没报的人走了
+    if (k && k.kind === 'trio' && Object.keys(k.rep).length && Object.keys(k.in).every(x => x in k.rep || !this.players.has(+x))) this.endKey(Object.values(k.rep).some(Boolean));
     else if (k && this.t >= k.until) this.endKey(false);
   }
-  // 存进 Durable Object 存储 / 从存储读回来（关键战不存：重启就算这一场没打完）
   saveRun() { const R = this.run; return { cyc: R.cyc, jie: R.jie, got: R.got, need: R.need, perks: R.perks.slice(), seq: R.seq, story: R.story || 1, totalStories: R.totalStories || RG.TOTAL_STORIES, at: Date.now() }; }
   loadRun(o) {
-    if (!o || typeof o !== 'object') return;   // 空了多久都接着上次的进度（以前空了 10 分钟会清零，新来的人不该把进度打回去）
+    if (!o || typeof o !== 'object') return;
     const R = this.run;
     R.cyc = wlNum(o.cyc, 1, 1e6, 1) | 0; R.jie = wlNum(o.jie, 1, RG.JIE, 1) | 0; R.got = wlNum(o.got, 0, RG.NEED_MAX, 0) | 0; R.need = wlNum(o.need, 1, RG.NEED_MAX, RG.NEED0) | 0;
     R.story = wlNum(o.story, 1, RG.TOTAL_STORIES, 1) | 0;
     R.totalStories = RG.TOTAL_STORIES;
-    if (R.got >= R.need) R.got = R.need - 1;   // 存档时正在打关键战（关键战不存）：再斩一只就重开
+    if (R.got >= R.need) R.got = R.need - 1;
     R.perks = Array.isArray(o.perks) ? o.perks.filter(id => RG.PERKS.includes(id)).slice(-RG.PERK_MAX) : []; R.seq = wlNum(o.seq, 0, 1e9, 0) | 0;
   }
-  /* ---------- 江湖长卷：这条线的出力 ---------- */
-  // 记一笔出力：全线 +1，在场出过力的每个云端账号各 +1（同一个号只算一次；游客推进度，不领奖）
-  // ---------- 江湖长卷的贡献队列：攒下来的击杀记录，由 WorldLine 定时写进 D1 ----------
   cqAdd(key, uids) {
     const i = CQ_KEYS.indexOf(key); if (i < 0) return;
     this.cq.v[i]++;
     for (const u of new Set(uids)) if (u) (this.cq.by[u] || (this.cq.by[u] = cqVec()))[i]++;
   }
   cqPending() { return this.cq.v.some(n => n > 0); }
-  // 拿走攒着的出力去上报（报失败了由 WorldLine 留着原样重报，见 cqSync）
   cqTake() { const o = this.cq; this.cq = { v: cqVec(), by: {} }; return o; }
-  // 这条线攒着的出力里，算进全服当前这一节的有多少
   cqMine(s) { const i = s ? CQ_KEYS.indexOf(s.g) : -1; return i < 0 ? 0 : this.cq.v[i] + (this.cqFly ? this.cqFly.v[i] : 0); }
-  // 加上这条线还没报上去的，够这一节了就该马上报
   cqDue() { const s = this.chron; return !!s && s.node < CQ.N && this.cqMine(s) > 0 && s.got + this.cqMine(s) >= s.need; }
-  // 新的全服进度（从 D1 读到的）：往前走了就全线播报，旧的（比手上的还早）不认
   cqSet(s) {
     if (!s || !(s.node >= 0)) return;
     const old = this.chron;
-    if (old && (s.v < old.v || (s.v === old.v && s.got < old.got))) return;   // 进度只会往前走
+    if (old && (s.v < old.v || (s.v === old.v && s.got < old.got))) return;
     this.chron = { node: s.node | 0, got: s.got | 0, need: s.need | 0, g: String(s.g || ''), v: s.v | 0 };
     if (old && s.node > old.node) this.events.push({ t: 'qa', from: old.node, i: s.node, all: true });
   }
-  // 帧里的全服进度：第几节、完成了多少（加上本线还没报上去的，不超过要的数）
   cqView() {
     const s = this.chron; if (!s) return null;
     return { i: s.node, g: Math.min(s.need, s.got + this.cqMine(s)), nd: s.need, v: s.v };
   }
-  // 这一拍的事件谁该收到：全线播报的人人都收，其余只发给附近的侠客
-  // ---------- 事件：这一步产生的广播，wants 决定某个玩家要不要收到 ----------
   takeEvents() { const e = this.events; this.events = []; return e; }
   wants(id, ev) { const me = this.players.get(id); return !!me && (ev.all || ev.x === undefined || Math.abs(ev.x - me.x) <= WL.AOI + 300); }
 }
 
-// ===========================================================================
-// WorldLine：Durable Object 外壳（WebSocket、认证、定时 tick、写 D1）
-// ===========================================================================
+// --- Public API & Implementation ---
 export class WorldLine {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.sim = new WorldSim(); this.timer = 0; this.line = 0;
-    this.cqAt = 0; this.cqReadAt = 0; this.cqBusy = null;   // 江湖长卷：上次报出力、上次读全服进度的时间（毫秒），正在跑的那一次
+    this.cqAt = 0; this.cqReadAt = 0; this.cqBusy = null;
     if (ctx.storage && ctx.blockConcurrencyWhile) ctx.blockConcurrencyWhile(async () => { try { this.sim.loadRun(await ctx.storage.get('run')); } catch (e) {} });
   }
   async fetch(request) {
@@ -3891,7 +3606,7 @@ export class WorldLine {
     let o; try { o = JSON.parse(data); } catch (e) { return; }
     if (!o || typeof o !== 'object') return;
     const a = ws.deserializeAttachment() || { line: 1, id: 0 }, sim = this.sim;
-    const now = Date.now();   // 一个连接每秒最多认 25 条，多的直接丢
+    const now = Date.now();
     if (now - (a.rt || 0) > 1000) { a.rt = now; a.rn = 0; }
     if (++a.rn > 25) { ws.serializeAttachment(a); return; }
     if (o.t === 'hi') {
@@ -3905,12 +3620,12 @@ export class WorldLine {
       this.send(ws, { t: 'w', id, line: a.line, cap: WL.CAP, w: WL.W, roster });
       sim.events.push({ t: 'j', p: sim.meta(sim.players.get(id)), all: true });
       this.ensureTimer();
-      this.cqSync(false);   // 有人进来：读一次全服进度，新来的、重连的人马上看到现在推到哪了
+      this.cqSync(false);
       return;
     }
     ws.serializeAttachment(a);
-    if (!a.id || !sim.players.has(a.id)) { this.send(ws, { t: 're' }); return; }   // 服务器重启过：请网页重新打个招呼
-    if (o.t === 's') sim.state(a.id, o);   // 位置和这一拍打出的伤害一起上报（h: [[妖物编号, 伤害], ...]），省一半消息
+    if (!a.id || !sim.players.has(a.id)) { this.send(ws, { t: 're' }); return; }
+    if (o.t === 's') sim.state(a.id, o);
     if ((o.t === 's' || o.t === 'h') && Array.isArray(o.h)) for (const h of o.h.slice(0, 12)) if (Array.isArray(h)) sim.hit(a.id, +h[0], +h[1]);
     if (o.t === 'tp') {
       const me = sim.players.get(a.id);
@@ -3927,7 +3642,6 @@ export class WorldLine {
     if (o.t === 'kd') sim.keyHit(a.id, o.s, o.d);
     if (o.t === 'kr') sim.keyReport(a.id, o.s, o.w);
   }
-  // 登录令牌 → 云端账号（和 HTTP 接口同一张 sessions 表）；被封的号不认
   async auth(id, tk) {
     try {
       const now = Date.now();
@@ -3935,8 +3649,6 @@ export class WorldLine {
       if (r && !(await banOf(this.env, r.id, now))) this.sim.setAuth(id, r.id, r.created_at);
     } catch (e) {}
   }
-  // 发星座皮肤：写进 gift 表（玩家下次动武库时自动领，走 C.addItem，和开箱拿到的一样）。
-  // 编号是「rz + 北京日期 + 第几件 + uid」，INSERT OR IGNORE：同一天重复写、并发写都只有 RG.ZOD_PER_DAY 件
   async pay(list) {
     const env = this.env; if (!env || !env.DB) return;
     const now = Date.now(), day = C.day(now), all = ZOD_KEYS();
@@ -3968,7 +3680,7 @@ export class WorldLine {
     const evs = sim.takeEvents();
     if (sim.rewards.length) { const list = sim.rewards; sim.rewards = []; this.paying = this.pay(list); }
     if (sim.dirty && this.ctx.storage) { sim.dirty = false; this.ctx.storage.put('run', sim.saveRun()).catch(() => {}); }
-    const now = Date.now();   // 江湖长卷：有出力每 CQ_T.REP 秒报一次（够这一节了马上报），没有就每 CQ_T.READ 秒看一次全服进度
+    const now = Date.now();
     if ((sim.cqPending() || this.cqRetry) && (sim.cqDue() || now - this.cqAt >= CQ_T.REP * 1000)) this.cqSync(true);
     else if (now - this.cqReadAt >= CQ_T.READ * 1000) this.cqSync(false);
     for (const ws of this.ctx.getWebSockets()) {
@@ -3984,7 +3696,6 @@ export class WorldLine {
       if (sim.cqPending() || this.cqRetry) this.cqSync(true);
     }
   }
-  // 江湖长卷：报出力（report）或者只读全服进度。同一时间只跑一次；报失败了出力放回去，下次用同一个编号重报（服务器只认一次）
   cqSync(report) {
     const env = this.env, sim = this.sim;
     if (this.cqBusy || !env || !env.DB) return this.cqBusy;
@@ -3996,26 +3707,24 @@ export class WorldLine {
         sim.cqSet(out ? await chronReport(env, this.line, out, now) : await chronRead(env));
         if (out) sim.cqFly = null;
       } catch (e) {
-        if (out) { this.cqRetry = out; sim.cqFly = out; }   // 不知道成没成：留着同一个编号下次重报
+        if (out) { this.cqRetry = out; sim.cqFly = out; }
         console.error('chron sync', e);
       } finally { this.cqBusy = null; }
-      if (!sim.players.size && sim.cqPending() && !this.cqRetry) this.cqSync(true);   // 人走光的时候正好在报：剩下的也报掉（失败了就不再追，免得空转）
+      if (!sim.players.size && sim.cqPending() && !this.cqRetry) this.cqSync(true);
     })();
     return this.cqBusy;
   }
 }
+
+// --- Module Execution ---
 globalThis.RenyingWorldSim = { WorldSim, WL, RG, rgStory };
 
+// --- Public API & Implementation ---
 export default {
   fetch: withCors,
-};// ===========================================================================
-// 请求入口：按路径分发到各个处理函数
-// ===========================================================================
-// route() 里按顺序判断路径：健康检查和管理网页 → ICE → 注册 / 登录 → 存档 → 武库 / 市场 → 反作弊 →
-// 管理接口 → 错误上报 → 在线人数 / 游玩统计 → 天魔 → 列传 → 长卷 → 功能开关 → 排行榜 → 退出 / 设备 / 续期。
-// 每个分支前面的注释写了要不要登录和限速规则。
-//
-// 找 bug 提示：接口报 500 时，回包里有请求编号（rid），去管理后台的错误记录里按编号搜。
+};
+
+// --- Internal Helpers ---
 async function route(request, env, ctx, rid = reqId()) {
     if (!env.DB) {
       return error('D1 Database binding "DB" is missing in Worker configuration.', 500);
@@ -4026,7 +3735,6 @@ async function route(request, env, ctx, rid = reqId()) {
     const now = Date.now();
 
     try {
-      // 江湖共斗 · 开放世界：交给这一线的 Durable Object（不碰 D1）。没部署 WORLD 绑定时回 503，网页会提示服务器还没更新
       const wm = path.match(/^\/api\/world\/line\/(\d{1,4})$/);
       if (wm) {
         if (!env.WORLD) return error('开放世界还没部署', 503);
@@ -4035,7 +3743,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return env.WORLD.get(env.WORLD.idFromName('line-' + n)).fetch(request);
       }
 
-      // 1. Health & ping check
       if (path === '/' || path === '/health' || path === '/api/health') {
         return json({ ok: true, name: 'RenYing Cloud API', time: now, econ: C.VER });
       }
@@ -4055,14 +3762,11 @@ async function route(request, env, ctx, rid = reqId()) {
       }
       const ip = clientIp(request);
 
-      // 联机打洞用的 ICE 列表：平时只有 STUN；Even 在 Cloudflare 开了 TURN 并设好 TURN_KEY_ID / TURN_KEY_API_TOKEN 两个 Secret 后，
-      // 每次给一份几小时就过期的 TURN 凭据（直连打不通时走中转）。拿 TURN 失败也照样回 STUN，网页不会因此连不上
       if (path === '/api/ice' && request.method === 'GET') {
         if (!hitMem('ice:' + ip, 60, 3600e3, now)) return error('请求太频繁了，过一会儿再试', 429);
         return json(await iceServers(env));
       }
 
-      // 2. Register
       if (path === '/api/register' && request.method === 'POST') {
         const body = await readBody(request);
         if (!body) return error('请求太大', 413);
@@ -4089,7 +3793,6 @@ async function route(request, env, ctx, rid = reqId()) {
           return error('这个昵称不能用，换一个吧');
         }
 
-        // Check if user already exists
         const existing = await env.DB.prepare(
           'SELECT id FROM users WHERE username = ?'
         ).bind(username).first();
@@ -4101,7 +3804,6 @@ async function route(request, env, ctx, rid = reqId()) {
         const userId = 'u_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
         const pwr = await makePassword(env, { username }, password, now);
 
-        // Default or initial guest profile
         const initialProf = cleanInitial((body.profile && typeof body.profile === 'object' && !Array.isArray(body.profile)) ? body.profile : {}, username, now);
         initialProf.name = username;
         initialProf.updatedAt = now;
@@ -4111,7 +3813,6 @@ async function route(request, env, ctx, rid = reqId()) {
             'INSERT INTO users (id, username, password_hash, salt, profile_json, created_at, updated_at, password_algo, password_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
           ).bind(userId, username, pwr.hash, pwr.salt, JSON.stringify(initialProf), now, now, pwr.algo, now).run();
         } catch (e) {
-          // 两个人同时注册同一个昵称：上面的查询都没查到，后到的那个在这里撞上唯一约束
           if (/UNIQUE/i.test(String(e && e.message))) return error('该昵称已被注册，请直接点击“登录”');
           throw e;
         }
@@ -4131,7 +3832,6 @@ async function route(request, env, ctx, rid = reqId()) {
         });
       }
 
-      // 3. Login（同一个昵称 15 分钟内输错 8 次、同一个 IP 输错 40 次，就先锁 15 分钟）
       if (path === '/api/login' && request.method === 'POST') {
         const body = await readBody(request);
         if (!body) return error('请求太大', 413);
@@ -4147,7 +3847,6 @@ async function route(request, env, ctx, rid = reqId()) {
           return error('密码输错太多次了，请 15 分钟后再试', 429);
         }
         const fail = async () => { await hit(env, nameKey, 1e9, 15 * 60e3, now); await hit(env, ipKey, 1e9, 15 * 60e3, now); };
-        // 输错过几次：先过人机验证再说
         if (((await peek(env, nameKey, now)) >= 3 || (await peek(env, ipKey, now)) >= 10) && await turnstileOn(env, null, now)) {
           if (!body.turnstile) return needTurnstile('输错好几次了，先完成人机验证');
           if (!(await turnstileOk(env, body.turnstile, ip))) return needTurnstile('人机验证没通过，再试一次');
@@ -4158,8 +3857,6 @@ async function route(request, env, ctx, rid = reqId()) {
         ).bind(username).first();
 
         if (!user) {
-          // 与密码错误走同一条路：同样的哈希成本、同样的失败计数、同样的 401 文案。
-          // 分成 404「未找到账号」/ 401「密码不对」时，光凭状态码就能把昵称列表筛成真实账号。
           await burnPasswordCheck(password);
           await fail();
           await authLog(env, request, 'login_fail', { name: username, note: 'noacct' });
@@ -4176,7 +3873,6 @@ async function route(request, env, ctx, rid = reqId()) {
           return error('这个账号已经删除了，要恢复请联系开发组', 403, { deleted: true });
         }
         await env.DB.prepare('DELETE FROM rate WHERE k = ?').bind(nameKey).run();
-        // 老办法存的密码（或者次数比现在少）：趁着知道原文换成现在的。WHERE 带上旧 hash：这期间管理员刚重设过就不覆盖
         if (user.password_algo !== PW_ALGO && await flagOn(env, 'auth.pbkdf2', user, now)) {
           const pwr = await makePassword(env, user, password, now);
           await env.DB.prepare('UPDATE users SET password_hash = ?, salt = ?, password_algo = ?, password_updated_at = ? WHERE id = ? AND password_hash = ?')
@@ -4198,7 +3894,6 @@ async function route(request, env, ctx, rid = reqId()) {
         });
       }
 
-      // 4. Get Profile
       if (path === '/api/profile' && request.method === 'GET') {
         const auth = await authenticate(env, request);
         if (!auth) {
@@ -4215,7 +3910,6 @@ async function route(request, env, ctx, rid = reqId()) {
         });
       }
 
-      // 5. Update Profile (Sync)
       if (path === '/api/profile' && request.method === 'POST') {
         const auth = await authenticate(env, request);
         if (!auth) {
@@ -4226,7 +3920,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return await handleProfilePost(env, auth, body, now);
       }
 
-      // 6. 武库：开箱、买卖、熔铸……
       if (path === '/api/econ' && request.method === 'POST') {
         const auth = await authenticate(env, request);
         if (!auth) return error('未登录或登录已过期，请重新登录', 401);
@@ -4235,7 +3928,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return await handleEcon(env, auth, body, now, ip);
       }
 
-      // 7. 玩家市场：看在卖的、最近成交（挂单、买、撤走上面的 /api/econ）
       if (path === '/api/market' && request.method === 'GET') {
         const auth = await authenticate(env, request);
         if (!auth) return error('未登录或登录已过期，请重新登录', 401);
@@ -4243,7 +3935,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return await handleMarket(env, auth.user.id, String(url.searchParams.get('k') || '').slice(0, 24), now);
       }
 
-      // 8. 反作弊记录：客户端查自己的处罚；客户端抓到作弊时上报（只能往上加，10 分钟最多记一次）
       if (path === '/api/ac') {
         const auth = await authenticate(env, request);
         if (!auth) return error('未登录或登录已过期，请重新登录', 401);
@@ -4258,17 +3949,14 @@ async function route(request, env, ctx, rid = reqId()) {
 
       if (path.startsWith('/api/admin/')) return await handleAdmin(env, request, path, now, ip);
 
-      // 网页报上来的错误（不用登录）
       if (path === '/api/err' && request.method === 'POST') return await errReport(env, request, ip, now);
 
-      // 10. 在线人数（不用登录，游客也算）
       if (path === '/api/presence' && request.method === 'POST') {
         const body = await readBody(request);
         if (!body) return error('请求太大', 413);
         return await presence(env, body, ip, now);
       }
 
-      // 10b. 匿名游玩统计（不用登录，游客也算；不存名字、账号、IP）
       if (path === '/api/stats' && request.method === 'POST') {
         const body = await readBody(request);
         if (!body) return error('请求太大', 413);
@@ -4280,7 +3968,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return await aiTrainingIngest(env, body, ip, now);
       }
 
-      // 11. 天魔讨伐：看天魔不用登录；出战、交伤害要云端账号
       if (path === '/api/gboss' && request.method === 'GET') {
         if (!hitMem('gbg:' + ip, 120, 60e3, now)) return error('刷新太快了，歇一会儿再试', 429);
         const auth = await authenticate(env, request);
@@ -4295,7 +3982,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return await gbHit(env, auth, body, now);
       }
 
-      // 12. 侠客列传的江湖足迹：看不用登录，记要云端账号
       if (path === '/api/saga' && request.method === 'GET') {
         if (!hitMem('sgg:' + ip, 120, 60e3, now)) return error('刷新太快了，歇一会儿再试', 429);
         const hero = String(url.searchParams.get('hero') || '');
@@ -4310,7 +3996,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return await sagaMarkPost(env, auth, body, now);
       }
 
-      // 13. 全服肉鸽 · 江湖长卷：看全服进度不用登录（带登录凭证时附上自己的秘卷和能领几节）；领奖要云端账号
       if (path === '/api/world/chron' && request.method === 'GET') {
         if (!hitMem('cqg:' + ip, 60, 60e3, now)) return error('刷新太快了，歇一会儿再试', 429);
         const auth = await authenticate(env, request);
@@ -4322,7 +4007,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return await chronClaim(env, auth, now);
       }
 
-      // 14. 功能开关（不用登录；带登录凭证时 Dev 账号能看到“只开 Dev”的）
       if (path === '/api/flags' && request.method === 'GET') {
         if (!hitMem('flg:' + ip, 60, 60e3, now)) return error('刷新太快了，歇一会儿再试', 429);
         const auth = await authenticate(env, request);
@@ -4330,7 +4014,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return json({ ok: true, flags: await flagsFor(env, user, now), turnstile: (await turnstileOn(env, user, now)) ? String(env.TURNSTILE_SITEKEY) : '' });
       }
 
-      // 13. 排行榜（不用登录，60 秒内存缓存）：支持段位/赛季归档、战绩、3v3、2v2、天魔讨伐。被封的号不上榜
       if (path === '/api/leaderboard' && request.method === 'GET') {
         if (!hitMem('lbg:' + ip, 30, 60e3, now)) return error('刷新太快了，歇一会儿再试', 429);
         const auth = await authenticate(env, request);
@@ -4339,7 +4022,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return json(await leaderboard(env, kind, String(url.searchParams.get('s') || ''), auth && auth.user.id, now));
       }
 
-      // 14. 持久化公开锦标赛（GET 公开读走 60 秒内存缓存；POST 登录发布受 hitMem + D1_SHIELD 保护）
       if (path === '/api/tournaments') {
         if (request.method === 'GET') {
           if (!hitMem('tourg:' + ip, 30, 60e3, now)) return error('刷新太快了，歇一会儿再试', 429);
@@ -4354,7 +4036,6 @@ async function route(request, env, ctx, rid = reqId()) {
         }
       }
 
-      // 9. Logout
       if (path === '/api/logout' && request.method === 'POST') {
         const token = getBearerToken(request);
         if (token) {   // 这台设备整组退出（它的 refresh 也作废）；老式令牌只删这一个
@@ -4366,7 +4047,6 @@ async function route(request, env, ctx, rid = reqId()) {
         return json({ ok: true });
       }
 
-      // 登录过的设备：GET 列出来；POST 退出一台（id）、以前的老式登录（id: 'legacy'）或者全部（all: true，连这台一起）
       if (path === '/api/devices') {
         const auth = await authenticate(env, request);
         if (!auth) return error('未登录或登录已过期，请重新登录', 401);
@@ -4401,7 +4081,6 @@ async function route(request, env, ctx, rid = reqId()) {
         }
       }
 
-      // 用续期令牌换一套新的（见 handleRefresh）
       if (path === '/api/refresh' && request.method === 'POST') {
         if (!(await hit(env, 'rfs:' + ip, 60, 60e3, now))) return error('请求太频繁，稍后再试', 429);
         const body = await readBody(request);

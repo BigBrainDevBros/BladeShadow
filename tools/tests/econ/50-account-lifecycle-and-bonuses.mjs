@@ -1,5 +1,6 @@
-// 武库经济测试第 50 段：由 tools/tests/econ-test.mjs 按文件名顺序拼起来，和前面几段共用同一个本机 Worker 和数据库。
-// 找 bug 提示：失败时先看上面最近打印的 section 标题，在本文件里搜这个标题就是那一组断言。
+/** @module tools/tests/econ/50-account-lifecycle-and-bonuses.mjs — 50 Account Lifecycle And Bonuses module. */
+
+// --- Module Execution ---
 section('管理员账号和角色：先登录换 1 小时的管理令牌；四种角色按接口放行；停用、改密码马上踢下线；都记进操作记录');
 {
   const login = (body, ip = '5.6.0.1') => call('POST', '/api/admin/login', body, undefined, ip);
@@ -188,7 +189,7 @@ section('删除账号（软删除）：登录不了、不上榜、挂单看不�
 
 section('数据库迁移：cloudflare/migrations/ 按编号跑，记在 schema_migrations；空库、以前的库都能升到一样的结构；同时跑不重复；出错整个退回');
 {
-  const fresh = async () => (await import(new URL(FILE, ROOT).href + '?m=' + Math.random())).default;   // 新的模块 = 新的 Worker 实例
+  const fresh = async () => (await import(new URL(FILE, ROOT).href + '?m=' + Math.random())).default;
   const { MIGRATIONS } = await import(new URL('cloudflare/migrations.gen.js', ROOT));
   const hit1 = (w, env, ip = '6.6.6.' + Math.floor(Math.random() * 250)) => w.fetch(new Request('https://w.test/api/flags', { headers: { 'CF-Connecting-IP': ip } }), env, { waitUntil() {} });
   const cols = (db, t) => db.prepare(`SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info('${t}')`).all().map(r => [r.name, r.type, r.nn, r.d, r.pk].join('|')).sort();
@@ -208,9 +209,8 @@ section('数据库迁移：cloudflare/migrations/ 按编号跑，记在 schema_m
     ok(!checks.length, label + '：武库存档、市场、处罚三张表带着 CHECK 约束', checks);
   };
 
-  // 1. 空库
   const e1 = { DB: makeD1(), ADMIN_SECRET: ADMIN };
-  e1.DB.raw.exec('PRAGMA foreign_keys = ON');   // D1 默认开着外键
+  e1.DB.raw.exec('PRAGMA foreign_keys = ON');
   const r1 = await hit1(await fresh(), e1);
   const ap1 = applied(e1.DB.raw);
   ok(r1.status === 200 && ap1.length === MIGRATIONS.length && ap1.every((m, i) => m.id === i + 1 && m.name === MIGRATIONS[i].name && m.sum === MIGRATIONS[i].sum), '空库：第一次请求把迁移按编号全跑了，记在 schema_migrations', ap1.map(m => m.name));
@@ -224,11 +224,10 @@ section('数据库迁移：cloudflare/migrations/ 按编号跑，记在 schema_m
   const r1b = await hit1(await fresh(), e1);
   ok(r1b.status === 200 && applied(e1.DB.raw).length === MIGRATIONS.length, '再来一个 Worker 实例：没有要跑的，不重跑');
 
-  // 2. 迁移文件出现以前的库：以前的 Worker 启动时建的表（0001）和后来加的列（0002 ~ 0004），没有 schema_migrations；里面有数据
   const e2 = { DB: makeD1(), ADMIN_SECRET: ADMIN }, d2 = e2.DB.raw;
   d2.exec('PRAGMA foreign_keys = ON');
   for (const m of MIGRATIONS.slice(0, 4)) for (const sql of m.sql) { try { d2.exec(sql); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } }
-  const pr = await (await fresh()).fetch(new Request('https://w.test/api/health'), e2, { waitUntil() {} });   // 健康检查不碰数据库
+  const pr = await (await fresh()).fetch(new Request('https://w.test/api/health'), e2, { waitUntil() {} });
   ok(pr.status === 200 && !tables(d2).includes('schema_migrations'), '准备：一个老库（没有 schema_migrations）');
   d2.exec(`INSERT INTO users (id, username, password_hash, salt, profile_json, created_at, updated_at) VALUES ('u_old1', 'oldtimer', 'h', 's', '{"name":"oldtimer"}', 1, 2);
     INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES ('${'a'.repeat(64)}', 'u_old1', ${T}, ${T + 86400e3});
@@ -237,7 +236,7 @@ section('数据库迁移：cloudflare/migrations/ 按编号跑，记在 schema_m
     INSERT INTO sanctions (uid, strikes, ban_until, perm, log_json, at, pardon) VALUES ('u_old1', 2, 99, 0, '[{"r":"x"}]', 8, 0);
     INSERT INTO econ_log (uid, at, act, ok, detail) VALUES ('u_old1', ${T}, 'sync', 1, '{}');`);
   const before2 = { econ: d2.prepare("SELECT * FROM econ WHERE uid = 'u_old1'").get(), mkt: d2.prepare("SELECT * FROM mkt WHERE id IN ('mk1', 'mk2') ORDER BY id").all(), sanc: d2.prepare('SELECT * FROM sanctions').all(), log: d2.prepare('SELECT * FROM econ_log').all(), users: d2.prepare('SELECT * FROM users').all() };
-  const rnd = Math.random; Math.random = () => 0.5;   // 2% 的请求会顺手清理过期的流水和挂单，这里的老数据时间戳很早，别让它被清掉
+  const rnd = Math.random; Math.random = () => 0.5;
   const r2 = await hit1(await fresh(), e2, '6.6.6.2').finally(() => { Math.random = rnd; });
   ok(r2.status === 200 && applied(d2).length === MIGRATIONS.length, '老库：第一次请求把迁移全跑完（以前加过的列跳过，不报错）', applied(d2).map(m => m.name));
   sameAsRef(d2, '老库');
@@ -249,7 +248,6 @@ section('数据库迁移：cloudflare/migrations/ 按编号跑，记在 schema_m
   const pf = await (await fresh()).fetch(new Request('https://w.test/api/profile', { headers: { Authorization: 'Bearer ' + 'a'.repeat(64), 'CF-Connecting-IP': '6.6.7.1' } }), e2, { waitUntil() {} });
   ok(pf.status === 200 && (await pf.json()).uid === 'u_old1', '升级以后老号的登录照样能用');
 
-  // 3. 更早的库：users 没有密码那两列，errs 没有耗时，sessions 没有设备
   const e3 = { DB: makeD1(), ADMIN_SECRET: ADMIN }, d3 = e3.DB.raw;
   d3.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE, password_hash TEXT NOT NULL, salt TEXT NOT NULL, profile_json TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
     CREATE TABLE sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE);
@@ -260,7 +258,6 @@ section('数据库迁移：cloudflare/migrations/ 按编号跑，记在 schema_m
   sameAsRef(d3, '更早的库');
   ok(d3.prepare('SELECT password_algo, deleted_at FROM users').get().password_algo === 'sha256-v1', '老号的密码存法记成 sha256-v1（下次登录换成 PBKDF2）');
 
-  // 3b. 读不了表结构（万一 D1 不让用 pragma_table_info）：ALTER 单独试，已经有的列照样跳过
   const e3b = { DB: makeD1(), ADMIN_SECRET: ADMIN }, d3b = e3b.DB.raw, prep = e3b.DB.prepare;
   e3b.DB.prepare = sql => { if (/pragma_table_info/.test(sql)) throw new Error('not authorized'); return prep(sql); };
   for (const m of MIGRATIONS.slice(0, 4)) for (const sql of m.sql) { try { d3b.exec(sql); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } }
@@ -268,17 +265,15 @@ section('数据库迁移：cloudflare/migrations/ 按编号跑，记在 schema_m
   ok(r3b.status === 200 && applied(d3b).length === MIGRATIONS.length, '读不了表结构也能升级（ALTER 单独试，重复的列跳过）');
   sameAsRef(d3b, '读不了表结构');
 
-  // 4. 两个 Worker 实例同时碰到空库：每个迁移只跑一次，两个请求都成功
   const e4 = { DB: makeD1(), ADMIN_SECRET: ADMIN };
   const [wa, wb, wc] = [await fresh(), await fresh(), await fresh()];
   const rs = await Promise.all([hit1(wa, e4), hit1(wb, e4), hit1(wc, e4)]);
   ok(rs.every(r => r.status === 200) && applied(e4.DB.raw).length === MIGRATIONS.length, '三个实例同时跑：都成功，每个迁移只记一次', rs.map(r => r.status));
   sameAsRef(e4.DB.raw, '同时跑');
 
-  // 5. 中途出错：整个迁移退回，什么都不改；修好以后下一次请求接着跑
   const e5 = { DB: makeD1(), ADMIN_SECRET: ADMIN }, d5 = e5.DB.raw;
   for (const m of MIGRATIONS.slice(0, 5)) for (const sql of m.sql) { try { d5.exec(sql); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } }
-  d5.exec("INSERT INTO econ (uid, state_json, srv_json, ink, ver, updated_at) VALUES ('u5', '{}', '{}', 9, 0, 0); CREATE TABLE mkt_new (x INTEGER)");   // 占住 0006 要用的表名
+  d5.exec("INSERT INTO econ (uid, state_json, srv_json, ink, ver, updated_at) VALUES ('u5', '{}', '{}', 9, 0, 0); CREATE TABLE mkt_new (x INTEGER)");
   const w5 = await fresh(), warn0 = console.error, warn1 = console.warn;
   console.error = () => {}; console.warn = () => {};
   const r5 = await hit1(w5, e5);
@@ -289,7 +284,6 @@ section('数据库迁移：cloudflare/migrations/ 按编号跑，记在 schema_m
   const r5b = await hit1(w5, e5);
   ok(r5b.status === 200 && applied(d5).length === MIGRATIONS.length && /CHECK/.test(tsql(d5, 'econ')), '修好以后同一个实例下一次请求接着跑完');
 
-  // 6. 跑过的文件又改了：不重跑，日志里提示
   e1.DB.raw.exec("UPDATE schema_migrations SET sum = 'changed' WHERE id = 1");
   const warns = [], ow = console.warn;
   console.warn = (...a) => warns.push(a.join(' '));
@@ -302,8 +296,6 @@ section('一次性、按天按周的奖励：领没领过记在服务器上，�
 {
   T = nextNoon();
   const u = await newUser('farmer', { ink: 100, stageStars: { '1.2': 3 }, saga: { qingfeng: { r: 0, s: 5, f: 'a', c: 0, e: ['a'], t: 1 }, tieshan: { r: 0, s: 2, f: '', c: 0, e: [], t: 1 } } });
-  // Registration no longer imports untrusted progress; seed this fixture through the
-  // server-side profile row so the reward-accounting assertions remain meaningful.
   const farmerProfile = profOf(u.uid);
   farmerProfile.stageStars = { '1.2': 3 };
   farmerProfile.saga = { qingfeng: { r: 0, s: 5, f: 'a', c: 0, e: ['a'], t: 1 }, tieshan: { r: 0, s: 2, f: '', c: 0, e: [], t: 1 } };
@@ -337,7 +329,6 @@ section('一次性、按天按周的奖励：领没领过记在服务器上，�
   ok(sg[4].res.gain === 150 && sg[5].res.gain === 0 && sg[6].res.gain === 0, '第二个结局再给 150；编出来的第三个、拿过的都不给', sg.slice(4).map(x => x.res));
   const sd = [await econ(u.token, 'saga', { h: 'qingfeng', n: 3 }), await econ(u.token, 'saga', { h: 'tieshan', n: 2 }), await econ(u.token, 'saga', { h: 'tieshan', n: 3 })];
   ok(sd[0].res.gain === 0 && sd[1].res.gain === 0 && sd[2].res.gain === 40, '注册时存档里已有的列传进度当成领过了（走完的那部全不给；走到第 2 节的从第 3 节给）', sd.map(x => x.res));
-  // 清掉本机进度再传一份旧存档（不带 prog）：关卡星、列传、胜场都退不回去
   const before = profOf(u.uid);
   await call('POST', '/api/profile', { profile: { ...before, stageStars: {}, saga: {}, netWins: 0 }, ledger: { deltas: [], ev: 0 } }, u.token);
   const after = profOf(u.uid);
@@ -345,7 +336,6 @@ section('一次性、按天按周的奖励：领没领过记在服务器上，�
   const pr = await call('POST', '/api/profile', { profile: { ...after, netWins: 999 } }, u.token);
   ok(pr.ok && profOf(u.uid).netWins === (before.netWins || 0), '不带 prog 报的胜场绝对数不认', profOf(u.uid).netWins);
   ok(await inkOf(u.token) === ink0 + 30 + 30 + C.RW.tut + 90 + 40 + 190 + 150 + 40, '前后加起来的墨锭一分不多', await inkOf(u.token));
-  // 规则核心：活动任务、系统补偿只在活动期间，每个号一次
   const env = now => ({ now, rnd: C.rng(1), uid: 'ev', ink: 0, skins: [], equip: {}, server: true });
   const inEv = C.EVENT.start + 86400e3, after2 = C.EVENT.end + 1;
   let s = C.blank();

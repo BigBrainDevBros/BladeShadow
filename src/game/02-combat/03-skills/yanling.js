@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/yanling.js — Yanling module. */
+
 Object.assign(SKILLS, {
-  // ---- 燕翎 · Q：俯冲（dive） ----
   dive: { name: '俯冲', cd: 4.5, air: true, desc: '猎鹰收翼斜下俯冲，落地激起羽风气浪。命中施加【鹰击钉地】（0.40 秒压制硬直）；自空中出手可借力回升并刷新技能。',
     start(f) { f.diveAir = !f.onGround(); if (f.onGround()) { f.vy = -700; f.vx = f.face * 200; f.plat = -1; f.y -= 1; } else f.skPh = 1; },
     update(f, foe) {
@@ -19,7 +20,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['jump', 20] : f.skPh === 1 ? ['yl_dive', 50] : ['getup', 16],
     ai: (me, foe, d) => d > 110 && d < 360 },
-  // ---- 燕翎 · R（右键）：翎羽（darts） ----
   darts: { name: '翎羽', cd: 2.5, air: true, desc: '振翅激射五道极速贯穿破甲箭羽，扇形覆盖上下战场层。专精于全场穿刺牵制、跨层压制与破招打断。',
     start() {},
     update(f) {

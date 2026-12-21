@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/feiying.js — Feiying module. */
+
 Object.assign(SKILLS, {
-  // ---- 绯影 · Q：影遁（blink） ----
   blink: { name: '影遁', cd: 11, pass: true, desc: '结印 0.3 秒后入影（结印时站着不动），影子 0.15 秒跨层掠到对手背后施展十字绞杀（只伤血，不让对手僵直）。此后 1.5 秒内，下一击威力暴涨 50%。',
     start() {},
     update(f, foe) {
@@ -34,7 +35,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['fy_seal', 36] : f.skPh === 2 ? ['dash', 60] : ['fy_xslash', 40],
     ai: (me, foe, d) => d > 120 },
-  // ---- 绯影 · R（右键）：飞镖（kunai） ----
   kunai: { name: '飞镖', cd: 5, air: true, desc: '侧身一甩，五枚黑铁手里剑呈广角扇形贯穿激射（覆盖上下平台层）。以极速密雨截断对手起手，穿透轻型投掷物。',
     start() {},
     update(f) {

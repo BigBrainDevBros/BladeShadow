@@ -1,29 +1,29 @@
-// ======================= 首页切换与习武大厅 =======================
-// 本文件：首页各个页面之间的切换动画（menuGo）、电脑难度说明、习武大厅的分页（singleSec），以及暂时下架的模式（SHELVED_MODES）。
-// 有自己顶栏（标题 + 返回）的页面不显示右上角账号栏，免得返回按钮和登录/退出叠在一起
+/** @module src/game/05-ui/17-home-02-mode-hall.js — 17 Home 02 Mode Hall module. */
+
+// --- Constants & State ---
 const MENU_SCREENS = ['menu', 'single', 'netp', 'help', 'settings', 'acc', 'lb', 'welfare', 'gboss'];
-// 首页动效：一次按压只走一条时间线 —— 镜头推进、首页散场、新页面入场都在这里排好
-const MENU_DOLLY = 520;                 // 推进镜头的时长，和 CSS 里 .scr 的交接收尾对齐
-let menuLock = false;                   // 按下之后锁住悬停和连点，回到首页才解锁
-let menuEntered = false;                // 首页入场动画是否已经播过
+const MENU_DOLLY = 520;
+let menuLock = false;
+let menuEntered = false;
 let menuTransition = 0, menuTransitionCompleting = false;
-let currentScreen = 'menu';             // showScreen 当前显示的是哪一页（null = 在对局里）
+let currentScreen = 'menu';
+
+// --- Internal Helpers ---
 const prefersReduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-// 主界面按钮：悬停时镜头平移到对应场景，点击后推进镜头再打开页面
 function menuGo(name) {
-  if (menuLock) return;                 // 已经出发了：忽略连点和二次点击
+  if (menuLock) return;
   menuLock = true;
   const transition = ++menuTransition;
   initAudio();
   const spot = MENU_SPOT[name];
   const root = $id('menu');
   if (spot !== undefined) { menuCam.tx = spot * 1.05; menuCam.tz = 1.9; }
-  root.classList.remove('hl-single', 'hl-netp');   // 出发了就收掉悬停态，别让两张卡一个亮一个暗地退场
-  delete root.dataset.enter;                       // 入场还没播完就点了：直接切到退场
+  root.classList.remove('hl-single', 'hl-netp');
+  delete root.dataset.enter;
   root.dataset.phase = spot !== undefined ? 'out' : 'out-fast';
   document.body.classList.add('menu-handoff');
   let target = null;
-  try { target = openScreen(name, false); }   // 先把页面建好，等镜头推到位再上屏
+  try { target = openScreen(name, false); }
   catch (err) {                               // 建页出错也要把首页放回来，别让它停在全透明的状态
     console.error('刃影：打开页面出错', err);
     menuLock = false;
@@ -40,7 +40,6 @@ function menuGo(name) {
   setTimeout(() => {
     if (transition !== menuTransition) return;
     delete root.dataset.phase;
-    // A modal can start a draft before the home transition finishes. Never replace that newer screen.
     if (currentScreen !== 'menu') { menuLock = false; document.body.classList.remove('menu-handoff'); return; }
     menuTransitionCompleting = true;
     try { showScreen(target); } finally { menuTransitionCompleting = false; }
@@ -48,7 +47,6 @@ function menuGo(name) {
     setTimeout(() => { if (menuTransition === completed) document.body.classList.remove('menu-handoff'); }, 320);
   }, prefersReduced() ? 0 : (spot !== undefined ? MENU_DOLLY : 220));
 }
-// AI_PROFILES（每档难度的标签、介绍、关键词）从 src/data/20-levels.js 来，见 src/game/01-engine/01-core.js
 function updateAIBrief() {
   const lv = pickLevel || 'normal';
   const p = AI_PROFILES[lv] || AI_PROFILES.normal;
@@ -68,9 +66,11 @@ function updateAIBrief() {
   }
 }
 
-// 模式大厅（#single）：所有玩法分类摆放，sec 为空时打开上次那一格，否则打开指定那一格的面板
+// --- Constants & State ---
 let currentSingleTab = 'cpu', teamMutator = 'normal';
 const XIWU_PRESET_KEY = 'renying-xiwu-presets', XIWU_PRESET_MODES = ['cpu', 'tag3', 'chaos', 'mayhem', 'maps'];
+
+// --- Internal Helpers ---
 function xiwuPresetList() {
   try {
     const p = JSON.parse(localStorage.getItem(XIWU_PRESET_KEY) || '[]');
@@ -106,6 +106,8 @@ function xiwuPresetLoad(id) {
   xiwuPresetRender(p.id);
   toast('已载入常用方案');
 }
+
+// --- Module Execution ---
 $id('xiwuPresetSave').addEventListener('click', xiwuPresetSave);
 $id('xiwuPresetSelect').addEventListener('change', e => { xiwuPresetLoad(e.target.value); });
 $id('xiwuPresetDelete').addEventListener('click', () => {
@@ -115,19 +117,26 @@ $id('xiwuPresetDelete').addEventListener('click', () => {
   xiwuPresetRender(); toast('常用方案已删除');
 });
 xiwuPresetRender();
-// 暂时收起来的模式：只藏入口，代码和存档都不动。以后想放出来，把名字从这张表里删掉就行。
-// 守关在离线版里是主要内容（离线版没有联机），所以离线版照旧留着。天机乱斗、通天神决已经是对战里的「战场异变」选项，山河异境的图在联机里投票选。
+
+// --- Constants & State ---
 const SHELVED_MODES = OFFLINE_BUILD ? ['tower'] : ['stage', 'tower'];
+
+// --- Internal Helpers ---
 const modeShelved = m => SHELVED_MODES.includes(m);
+
+// --- Constants & State ---
 const XIWU_LARGE_MODES = ['melee', 'ctf', 'quad', 'gauntlet'];
 const XIWU_TRAIN_MODES = ['train', 'train-trials', 'train-lesson', 'train-free', 'train-watch'];
+
+// --- Module Execution ---
 for (const m of SHELVED_MODES) {
   const b = document.querySelector(`#singleTabs button[data-tab="${m}"]`);
   if (b) { b.style.display = 'none'; b.setAttribute('aria-hidden', 'true'); b.tabIndex = -1; }
 }
 
+// --- Internal Helpers ---
 function singleSec(sec) {
-  if (sec && modeShelved(sec)) sec = 'saga';   // 收起来的模式（从旧链接、图鉴、结算页回来）：改去侠客列传
+  if (sec && modeShelved(sec)) sec = 'saga';
   let active = sec || currentSingleTab || 'cpu';
   if (active === 'train') active = 'train-' + (typeof trainSubTab === 'string' && ['trials', 'lesson', 'free', 'watch'].includes(trainSubTab) ? trainSubTab : 'trials');
   currentSingleTab = active;
@@ -217,6 +226,7 @@ function singleSec(sec) {
   else if (active === 'cpu') updateAIBrief();
 }
 
+// --- Constants & State ---
 const XIWU_MODE_INFO = {
   cpu: { title: '对战电脑 · 玩法说明', body: '标准三局两胜（BO3）1v1 对决。先在上方选好电脑境界与战场规则（常规标准已融合动态天机异变），点击「进入选人 · 开战」即可开打；也可观战 AI 对决或开启新手教学。' },
   tag3: { title: '3v3 车轮战 · 玩法说明', body: '双方各选三名侠客并排定先锋、中坚、大将顺序。每局胜者保留残血小幅调息迎战下一位对手，先把对方三将全数击破的一方获胜。' },
@@ -239,6 +249,8 @@ const XIWU_MODE_INFO = {
   tower: { title: '问剑密卷 · 玩法说明', body: '无尽爬塔肉鸽试炼：每层获胜后三选一武林秘卷叠加词条，守关 AI 境界随层数递进。' },
 };
 let xiwuInfoKey = '';
+
+// --- Internal Helpers ---
 function showXiwuModeInfo(key) {
   const card = $id('xiwuInfoCard'), t = $id('xiwuInfoTitle'), b = $id('xiwuInfoBody');
   const info = XIWU_MODE_INFO[key];
@@ -249,6 +261,8 @@ function showXiwuModeInfo(key) {
   b.textContent = info.body;
   card.hidden = false;
 }
+
+// --- Module Execution ---
 if ($id('xiwuInfoClose')) $id('xiwuInfoClose').addEventListener('click', () => { $id('xiwuInfoCard').hidden = true; xiwuInfoKey = ''; });
 for (const btn of document.querySelectorAll('.mode-info-btn[data-mode-info]')) {
   const trigger = e => {
@@ -259,12 +273,16 @@ for (const btn of document.querySelectorAll('.mode-info-btn[data-mode-info]')) {
   btn.addEventListener('click', trigger);
   btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') trigger(e); });
 }
+
+// --- Constants & State ---
 const XIWU_TACTIC_HINTS = {
   auto: '根据阵容、地形与战局实时切换最优战术与分工',
   spear: '全队同步集火残血与受控目标，爆发强推',
   wall: '围绕统帅构筑防线，高格挡反击并优先破连护卫',
   raid: '高速分散包抄落单与后排目标，灵活拉扯脱战',
 };
+
+// --- Internal Helpers ---
 function syncXiwuTacticUI() {
   const cur = typeof getDefaultTeamTactic === 'function' ? getDefaultTeamTactic() : 'auto';
   const wrap = $id('xiwuTacticPills');
@@ -278,6 +296,8 @@ function syncXiwuTacticUI() {
   const hint = $id('xiwuTacticHint');
   if (hint) hint.textContent = cvT(XIWU_TACTIC_HINTS[cur] || XIWU_TACTIC_HINTS.auto);
 }
+
+// --- Module Execution ---
 if ($id('xiwuTacticPills')) {
   $id('xiwuTacticPills').addEventListener('click', e => {
     const b = e.target.closest('button[data-dtac]'); if (!b) return;

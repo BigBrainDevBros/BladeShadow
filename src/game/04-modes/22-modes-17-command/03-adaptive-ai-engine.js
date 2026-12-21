@@ -1,4 +1,6 @@
-// ----- 每一帧：观察对面、智能自适应推演、电脑统帅决策、刷新目标统计 -----
+/** @module src/game/04-modes/22-modes-17-command/03-adaptive-ai-engine.js — 03 Adaptive Ai Engine module. */
+
+// --- Internal Helpers ---
 function cmdTick() {
   const C = M.cmd;
   if (C && M.phase === 'intro') {   // 开战前就能下令：按键在这里处理（fight 阶段由 tryTacticalKeys 处理）
@@ -26,7 +28,6 @@ function cmdTick() {
     if (teamCmdOpen() && typeof renderTeamCmdPanel === 'function') renderTeamCmdPanel();
   }
 }
-// 观察每一队能被对面看到的东西：队伍中心、分散程度、有多少人在打同一个人
 function cmdObserve() {
   const C = M.cmd;
   for (let t = 0; t < C.team.length; t++) {
@@ -41,7 +42,6 @@ function cmdObserve() {
     o.cx = cx; o.spread = Math.sqrt(v / alive.length); o.focus = alive.length > 1 ? best / alive.length : 0;
   }
 }
-// 统计一支队伍的阵容构成（20侠客画像）
 function cmdCompStats(fighters) {
   const s = { vanguard: 0, skirmisher: 0, assassin: 0, controller: 0, zoner: 0, support: 0, avgHp: 0, lowCnt: 0, hurtCnt: 0, avgBurst: 0, avgPeel: 0, avgFlank: 0, n: 0 };
   for (const f of fighters) {
@@ -60,23 +60,19 @@ function cmdCompStats(fighters) {
   if (s.n > 0) { s.avgHp /= s.n; s.avgBurst /= s.n; s.avgPeel /= s.n; s.avgFlank /= s.n; }
   return s;
 }
-// 智能自适应战术推演（auto）：综合我方阵容、敌方阵容与态势、地形、模式（夺旗/四象/团战/2v2）与实时血线/受控状态
 function cmdComputeAdaptive(t, mates, foes, rivalObs, cmdr, rivalCmdr) {
   const myS = cmdCompStats(mates);
   const foeS = cmdCompStats(foes);
   const sc = { spear: 0, wall: 0, raid: 0 };
   let reason = '均衡协同';
 
-  // 1. 阵容协同基线（基于20侠客画像）
   sc.spear += (myS.skirmisher + myS.assassin) * 0.45 + myS.avgBurst * 1.4;
   sc.wall += (myS.vanguard + myS.support + myS.controller) * 0.52 + myS.avgPeel * 1.3;
   sc.raid += (myS.assassin + myS.zoner) * 0.48 + myS.avgFlank * 1.35;
-  // 针对敌方阵容：敌方远程/辅助多则游袭切后；敌方刺客多则铁壁护阵；敌方重装前排多则锋矢集火破点
   if (foeS.zoner + foeS.support >= 2) { sc.raid += 1.45; }
   if (foeS.assassin >= 2) { sc.wall += 1.35; }
   if (foeS.vanguard >= 2) { sc.spear += 1.25; }
 
-  // 2. 地图与地形机制感知
   const mp = typeof mapNow === 'function' ? mapNow() : null;
   if (mp) {
     if (mp.cliff) sc.raid += 0.9;
@@ -85,7 +81,6 @@ function cmdComputeAdaptive(t, mates, foes, rivalObs, cmdr, rivalCmdr) {
   }
   if (typeof battleMapOn === 'function' && battleMapOn()) sc.raid += 0.35;
 
-  // 3. 模式目标优先（夺旗 / 四象）
   if (typeof ctfOn === 'function' && ctfOn() && M.ctf && M.ctf.flags) {
     const myFlag = M.ctf.flags[t], foeFlag = M.ctf.flags[1 - t];
     if (myFlag && myFlag.carrier >= 0) { sc.spear += 3.2; reason = '截杀夺旗'; }
@@ -95,7 +90,6 @@ function cmdComputeAdaptive(t, mates, foes, rivalObs, cmdr, rivalCmdr) {
     else if (foeS.n >= myS.n + 2) { sc.raid += 1.4; reason = '四象游斗'; }
   }
 
-  // 4. 实时战局态势（人数、血线、统帅安危、集火窗口、队友受控）
   const myCmdrHp = cmdr && cmdr.hp > 0 ? cmdr.hp / Math.max(1, cmdr.maxHp) : 1;
   const foeCmdrHp = rivalCmdr && rivalCmdr.hp > 0 ? rivalCmdr.hp / Math.max(1, rivalCmdr.maxHp) : 1;
   const foeCC = foes.some(e => !e.hidden && e.hp > 0 && (['hitstun', 'launched', 'knockdown', 'held'].includes(e.state) || (e.jailT || 0) > 0 || (e.guard || 100) < 25));
@@ -107,7 +101,6 @@ function cmdComputeAdaptive(t, mates, foes, rivalObs, cmdr, rivalCmdr) {
     reason = foeCmdrHp < 0.42 ? '斩首敌帅' : foeCC ? '乘势集火' : '集火残血';
   }
 
-  // 5. 敌方实时阵型反制（克制对手姿态）
   if (rivalObs && rivalObs.n >= 2) {
     const n = Math.max(2, rivalObs.n);
     if (rivalObs.n >= 3 && rivalObs.focus >= 0.52) {
@@ -122,7 +115,6 @@ function cmdComputeAdaptive(t, mates, foes, rivalObs, cmdr, rivalCmdr) {
     }
   }
 
-  // 6. 策略自适应反馈：若当前战术连续掉血/僵持，主动偏置向稳守重整或切后破局
   const adapt = typeof teamAdaptBias === 'function' ? teamAdaptBias(t) : null;
   if (adapt) {
     if (adapt.posture === 'regroup') { sc.wall += 1.65; if (reason === '均衡协同') reason = adapt.reason; }
@@ -150,14 +142,12 @@ function cmdAdaptiveEval(t) {
   const mates = sideFighters(t).filter(f => !f.hidden && f.hp > 0);
   const foes = rival >= 0 ? sideFighters(rival).filter(f => !f.hidden && f.hp > 0) : [];
   const res = cmdComputeAdaptive(t, mates, foes, rival >= 0 ? C.team[rival].obs : null, cmdFighter(t), rival >= 0 ? cmdFighter(rival) : null);
-  // 滞回防抖：刚切换不满 1.8 秒且差距不大时保持当前子战术，避免高频抖动
   const cur = T.autoSub || 'spear';
   if (cur !== res.sub && clock - (T.autoAt || -9) < 1.8 && (res.scores[res.sub] - res.scores[cur]) < 1.2) return;
   if (cur !== res.sub) T.autoAt = clock;
   T.autoSub = res.sub;
   T.autoReason = res.reason;
 }
-// 没有统帅的多人局里「智策」自动战术：只算、不写状态。领队按 cpuTeamwork 认（录像和联机里玩家的 Ctrl 不在 human 里，不能用 human.includes）
 function squadAdaptiveCompute(t) {
   const mates = sideFighters(t).filter(f => !f.hidden && f.hp > 0);
   const lf = mates.find(f => !cpuTeamwork(f)) || mates[0];
@@ -170,8 +160,6 @@ function squadAdaptiveEval(t) {
   M.squadAuto[t] = res;
   return res;
 }
-// 每 0.5 秒在 step() 里统一重算一次（M.squadAuto 在回滚快照里）：以前是电脑想招时顺手写，
-// 本机私用的 AI（secretThink）、回放、联机重算里想招的次数不一样，写出来的状态就对不上
 function squadAutoTick() {
   if (M.cmd || !isMulti() || (typeof isRaid === 'function' && isRaid()) || !M.squadOrders) return;
   if (clock - (M.squadAutoT === undefined ? -9 : M.squadAutoT) < 0.5) return;
@@ -179,7 +167,6 @@ function squadAutoTick() {
   for (let t = 0; t < teamCount(); t++) if ((M.squadOrders[t] || 'auto') === 'auto') squadAdaptiveEval(t);
   if (typeof teamCmdOpen === 'function' && teamCmdOpen() && typeof renderTeamCmdPanel === 'function') renderTeamCmdPanel();
 }
-// 电脑统帅：找最近的、还有人的对手队伍，结合智策评估动态切换战术；难度越高越准
 function cmdAiEval(t) {
   const C = M.cmd, T = C.team[t], me = C.team[t].obs;
   const skill = clamp((LEVELS[M.level] || {}).read !== undefined ? (LEVELS[M.level].read * 0.8 + 0.2) : 0.55, 0.2, 0.95);
@@ -202,7 +189,6 @@ function cmdAiEval(t) {
   cmdSet(t, next, false);
 }
 
-// ----- 队友智能分工（六大职责：主攻/牵制/破连/保护/支援/收割，优先采用共享战术黑板动态分工） -----
 function cmdRoleOf(f) {
   const C = M.cmd; if (!C) return 'auto';
   if (C.role[f.idx]) return CMD_ROLES[C.role[f.idx]].id;
@@ -226,7 +212,6 @@ function cmdRoleOf(f) {
 const cmdAlive = (e, list) => e && !e.hidden && e.hp > 0 && list.includes(e);
 function cmdFocusOf(t, list, distance) {
   const T = M.cmd.team[t], cmdr = FIGHTERS[T.cmdr];
-  // 优先使用玩家在 Tab 指挥面板指定的集火目标
   const explicitIdx = (M.teamFocus && M.teamFocus[t] >= 0) ? M.teamFocus[t] : -1;
   if (explicitIdx >= 0) {
     const ef = FIGHTERS[explicitIdx];
@@ -260,7 +245,6 @@ function cmdFocusOf(t, list, distance) {
   if (best) { T.focus = best.idx; T.focusT = clock + cmdRand(2.4, 4.2); }
   return best;
 }
-// 谁正在打我方队友：优先保护统帅、残血队友与辅助
 function cmdPeelTarget(f, list, distance) {
   const t = fighterTeam(f), cmdr = cmdFighter(t);
   let best = null, bs = Infinity;
@@ -274,7 +258,6 @@ function cmdPeelTarget(f, list, distance) {
   }
   return best;
 }
-// 牵制：缠住敌方后排远程/辅助或主攻目标身边的增援
 function cmdLureTarget(f, list, focus, distance) {
   const ref = focus || f;
   const myProf = heroTacticProfile(f);
@@ -288,7 +271,6 @@ function cmdLureTarget(f, list, focus, distance) {
   }
   return best || focus;
 }
-// 游袭：找离同伴最远的落单者或脆皮后排，避免多人扎堆打同一人
 function cmdRaidTarget(f, list, distance) {
   let best = null, bs = Infinity;
   for (const e of list) {
@@ -302,7 +284,6 @@ function cmdRaidTarget(f, list, distance) {
   }
   return best;
 }
-// 铁壁：优先拦截闯进统帅或辅助身边的敌人
 function cmdWallTarget(f, list, distance) {
   const cmdr = cmdFighter(fighterTeam(f)), anchor = cmdr && cmdr.hp > 0 ? cmdr : f;
   let best = null, bd = 560;
@@ -313,7 +294,6 @@ function cmdWallTarget(f, list, distance) {
   }
   return best;
 }
-// foeOf 的钩子：返回这个电脑队友这一刻该打谁（null 就走原来的就近目标）。选好的目标留 0.65 秒左右，免得一帧一换
 function cmdPickTarget(f, list, distance) {
   const C = M.cmd, t = fighterTeam(f);
   if (!C || !C.team[t] || cmdIsPlayerCtrl(f.ctrl) || !list.length) return null;
@@ -339,7 +319,6 @@ function cmdPickTarget(f, list, distance) {
   return pick;
 }
 
-// 统一计算团队战术对 AI 决策的深度修正（攻势、间距、格挡、技能/奥义同步、低血撤退、包抄与破连）
 function buildTacticAiMod(me, foe, d, tac, role, fm, anchor, allies) {
   const prof = heroTacticProfile(me);
   const stanceMul = me.stance ? prof.stanceAggr : 1;
@@ -358,7 +337,6 @@ function buildTacticAiMod(me, foe, d, tac, role, fm, anchor, allies) {
     peelUrgent: false,
   };
 
-  // 1. 三大战术姿态深度差异
   if (tac === 'spear') {
     m.aggr *= 1.36;
     m.range *= 0.84;
@@ -382,7 +360,6 @@ function buildTacticAiMod(me, foe, d, tac, role, fm, anchor, allies) {
     m.flankBias *= 1.45;
   }
 
-  // 2. 六大职责细化修正（主攻 / 牵制 / 破连 / 保护 / 支援 / 收割）
   const tIdx = typeof fighterTeam === 'function' ? fighterTeam(me) : (me.idx % 2);
   const bb = typeof teamAiBoard === 'function' ? teamAiBoard(tIdx) : null;
   if (role === 'main') {
@@ -427,7 +404,6 @@ function buildTacticAiMod(me, foe, d, tac, role, fm, anchor, allies) {
     m.comboSync = true;
     if (foe && foe.hp < foe.maxHp * 0.36) { m.aggr *= 1.15; m.skillMul *= 1.20; }
   }
-  // 共享黑板连携窗口与自适应重整偏置
   if (bb && bb.setupOpp && foe && bb.setupOpp.foeIdx === foe.idx && bb.setupOpp.byIdx !== me.idx) {
     m.skillMul *= 1.24;
     m.comboSync = true;
@@ -440,7 +416,6 @@ function buildTacticAiMod(me, foe, d, tac, role, fm, anchor, allies) {
     }
   }
 
-  // 3. 低血量智能撤退与脱战重整（按战术与侠客血线阈值动态决定）
   const retreatTh = prof.retreatHp * (tac === 'wall' ? 1.28 : tac === 'raid' ? 1.15 : 0.65);
   const foesNear = typeof foesOf === 'function' ? foesOf(me).filter(e => !e.hidden && e.hp > 0 && Math.abs(e.y - me.y) < 120 && Math.abs(e.x - me.x) < 320).length : 1;
   const alliesNear = allies.filter(a => a !== me && !a.hidden && a.hp > 0 && Math.abs(a.y - me.y) < 120 && Math.abs(a.x - me.x) < 340).length;
@@ -453,7 +428,6 @@ function buildTacticAiMod(me, foe, d, tac, role, fm, anchor, allies) {
     return m;
   }
 
-  // 4. 阵型与站位牵引
   if (fm === 'escort' && anchor && anchor !== me && anchor.hp > 0 && Math.abs(me.x - anchor.x) > 210 && d > 210) {
     m.dir = Math.sign(anchor.x - me.x);
   } else if (fm === 'group') {
@@ -472,7 +446,6 @@ function buildTacticAiMod(me, foe, d, tac, role, fm, anchor, allies) {
   }
   return m;
 }
-// ai.js 的 neutral() 用：统一处理团战统帅战术（M.cmd）与 2v2 小队战术、阵型集结与角色分工
 function cmdAiMod(me, foe, d) {
   const C = M.cmd; if (!C || cmdIsPlayerCtrl(me.ctrl)) return null;
   const t = fighterTeam(me), tac = cmdTacticOf(t), role = cmdRoleOf(me);
@@ -490,7 +463,7 @@ function squadAiMod(me, foe, d) {
   let role = CMD_ROLES[roleIdx] ? CMD_ROLES[roleIdx].id : 'auto';
   let tac = ({ focus: 'spear', protect: 'wall', spread: 'raid' }[ord]) || null;
   if (ord === 'auto') {
-    const cached = M.squadAuto && M.squadAuto[t] && M.squadAuto[t].sub ? M.squadAuto[t] : squadAdaptiveCompute(t);   // 只读：重算在 squadAutoTick
+    const cached = M.squadAuto && M.squadAuto[t] && M.squadAuto[t].sub ? M.squadAuto[t] : squadAdaptiveCompute(t);
     tac = cached.sub || 'spear';
   }
   if (role === 'auto') role = typeof teamRoleOf === 'function' ? teamRoleOf(me) : heroTacticProfile(me).prefRole;
@@ -499,7 +472,6 @@ function squadAiMod(me, foe, d) {
   return buildTacticAiMod(me, foe, d, tac, role, fm, leader, allies);
 }
 
-// ----- 伤害：相克和战术自带的小加成 -----
 function cmdDmgMul(att, def) {
   const C = M.cmd; if (!C || !att || !def) return 1;
   const ta = cmdTacticOf(fighterTeam(att)), td = cmdTacticOf(fighterTeam(def));

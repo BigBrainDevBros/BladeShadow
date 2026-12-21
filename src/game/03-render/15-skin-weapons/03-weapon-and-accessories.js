@@ -1,3 +1,6 @@
+/** @module src/game/03-render/15-skin-weapons/03-weapon-and-accessories.js — 03 Weapon And Accessories module. */
+
+// --- Internal Helpers ---
 function weapon(sk, L, outline, flash, f) {
   const g = sk.guard, t = sk.tip, hl = sk.hilt;
   const dx = t[0] - g[0], dy = t[1] - g[1], dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, px = -uy, py = ux;
@@ -146,9 +149,9 @@ function weapon(sk, L, outline, flash, f) {
       }
       ctx.fillStyle = '#5a5f6c'; for (let k = 1; k < n - 1; k += 2) circle(P[k], 1.6);
       if (showHead) {
-        head('#3a2a1e', 9, 5, -9);                       // 锤颈
+        head('#3a2a1e', 9, 5, -9);
         if (HS && HS.spikes) spikes(flash ? '#fff' : HS.spikes, 0);
-        head(flash ? '#fff' : HS ? HS.head : blade, 17, 27, 0);          // 锤头
+        head(flash ? '#fff' : HS ? HS.head : blade, 17, 27, 0);
         head('rgba(40,44,54,0.55)', 17, 5, 0);
         head(HS ? HS.band : L.scarf, 3, 27, 7);
         if (HS && !flash) {   // 锤面上的纹：赤锤是烧红的裂纹，冥狱是发光的符文
@@ -160,7 +163,7 @@ function weapon(sk, L, outline, flash, f) {
           ctx.stroke(); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 3.5; ctx.strokeStyle = `rgba(${HS.crack},${a * 0.3})`; ctx.stroke(); ctx.restore();
         }
       }
-      ctx.strokeStyle = '#3a2a1e'; ctx.lineWidth = 4.5; line(hl, sk.hf);   // 手里一小截握把
+      ctx.strokeStyle = '#3a2a1e'; ctx.lineWidth = 4.5; line(hl, sk.hf);
       return;
     }
     case 'spindle': {  // 凌雀：双手子母飞梭，梭身牵引粉紫悬丝
@@ -236,7 +239,6 @@ function topknot(sk, grow, color) {
   const p = [h[0] + nx / nl * 10 - sk.face * 5, h[1] + ny / nl * 10];
   ctx.fillStyle = color; circle(p, 4.5 + grow);
 }
-// 燕翎的翅膀：飞行时张开扇动，平时收起
 function drawWings(sk, f) {
   const open = f.flying ? 1 : (f.state === 'air' ? 0.45 : 0.15);
   const flap = f.flying ? Math.sin(clock * 22) * 0.5 : Math.sin(clock * 3) * 0.05;

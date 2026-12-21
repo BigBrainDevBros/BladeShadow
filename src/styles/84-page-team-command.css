@@ -1,4 +1,5 @@
-/* Dedicated Right-Docked In-Match Tactics Side Panel (#teamCmdPanel, toggled with Tab) */
+/* src/styles/84-page-team-command.css — 84 Page Team Command stylesheet. */
+
 .team-cmd-panel {
   position: fixed;
   right: 0;
@@ -290,7 +291,6 @@
 .tcp-role-grp { display: flex; gap: 3px; flex-wrap: wrap; padding-top: 2px; }
 .tcp-role-grp .tcp-btn { padding: 2px 6px; font-size: 11px; }
 
-/* Pre-match Default Tactic Selector in #single */
 .xiwu-tactic-row {
   display: flex;
   align-items: center;
@@ -331,7 +331,6 @@
 .tcp-ov-row.tcp-enemy-drop:hover { background: rgba(255, 120, 120, 0.14); }
 .tcp-ov-row.is-focus { background: rgba(255, 120, 120, 0.22); border: 1px solid rgba(255, 120, 120, 0.55); }
 
-/* Global In-Game Scroll Accessibility Fixes */
 .scr {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;

@@ -1,18 +1,6 @@
-// ============================================================================
-// RenYing Martial Arts Physics — Module 10: Grapple, Clinch & Throw Physics
-// ----------------------------------------------------------------------------
-// Deterministic, rollback-safe two-body grappling & throw dynamics:
-//   - Proximity clinch capture with anti-guard / anti-armor bypass
-//   - Throw-tech (拆投) escape timing window & mutual break impulse
-//   - 4 directional martial arts throws:
-//       1. Forward Slam  (前摔 / 过肩摔)
-//       2. Back Suplex   (背摔 / 抱腰背摔)
-//       3. Sky Toss      (腾空抛 / 腾空抛摔)
-//       4. Acupoint Lock (擒拿锁脉)
-//   - Coupled two-body Bezier arc trajectories with mass-ratio recoil
-//   - Ground-slam impact shockwave, crater bounce & AoE tremor
-//   - 2v2 / 8v8 crowd-throw bowling collisions with bitmask deduplication
-// ============================================================================
+/** @module src/game/02-combat/07-physics/10-grapple-throw.js — 10 Grapple Throw module. */
+
+// --- Module Execution ---
 (function (root) {
   'use strict';
 
@@ -20,9 +8,6 @@
     ? (window.RYPhysics = window.RYPhysics || {})
     : (root.RYPhysics = root.RYPhysics || {}));
 
-  // --------------------------------------------------------------------------
-  // 1. Deterministic Math & Environment Helpers
-  // --------------------------------------------------------------------------
   var EPS = 1e-6;
   var PI = Math.PI;
   var TWO_PI = Math.PI * 2;
@@ -129,11 +114,7 @@
     return null;
   }
 
-  // --------------------------------------------------------------------------
-  // 2. Grapple & Throw Configuration Tables
-  // --------------------------------------------------------------------------
   var CONFIG = {
-    // Clinch capture envelope
     grabStartupSec: 0.085,        // ~5 frames at 60fps
     grabActiveSec: 0.055,         // ~3 frames active capture window
     grabWhiffSec: 0.34,           // ~20 frames whiff recovery
@@ -143,7 +124,6 @@
     airGrabReachY: 78,
     backReachTolerance: 22,       // Slight overlap behind center allowed
 
-    // Throw-tech (拆投) parameters
     clinchDurationSec: 0.165,     // ~10 frames clinch hold before throw commits
     techWindowSec: 0.145,         // ~8-9 frames victim can press grab to tech
     techPushVelX: 340,            // Symmetric separation velocity on tech
@@ -153,7 +133,6 @@
     postHitThrowInvulSec: 0.14,   // Brief throw protection after blockstun/wakeup
     grappleCooldownSec: 0.42,     // Prevent frame-1 infinite re-grab loop
 
-    // Ground slam & bounce physics
     slamGravity: 1950,            // Downward gravity for thrown victims
     defaultRestitutionY: 0.42,    // Vertical bounce coefficient
     defaultRestitutionX: 0.68,    // Horizontal friction retention on bounce
@@ -161,7 +140,6 @@
     shockwaveBaseRadius: 155,     // Base AoE shockwave radius on heavy slam
     shockwaveMaxDamage: 14,       // Splash damage to nearby enemies in 2v2/8v8
 
-    // Crowd-throw bowling parameters
     crowdHitRadiusX: 62,
     crowdHitRadiusY: 84,
     crowdRestitution: 0.58,
@@ -170,11 +148,9 @@
     crowdStunSec: 0.42,
     crowdLaunchVy: -290,
 
-    // Interruption safety
-    interruptionDamageThreshold: 1 // Any external hit on thrower breaks clinch/lock
+    interruptionDamageThreshold: 1
   };
 
-  // 4 Directional Martial Arts Throws
   var THROWS = {
     forward_slam: {
       id: 'forward_slam',
@@ -190,16 +166,12 @@
       guardDrain: 0,
       hitstopSec: 0.095,
       shake: 11,
-      // Coupled 2-body cubic Bezier relative offsets (victim relative to thrower, x in facing dir, y up negative)
       arcX: [52, 22, -14, 96],
       arcY: [-12, -108, -124, -6],
-      // Attacker torso recoil offsets (applied as micro-shift)
       attShiftX: [0, -10, 14, 24],
       attLeanRot: [0.0, -0.22, 0.35, 0.18],
-      // Victim spin angle (radians) across throw progress
       victimSpinStart: 0.0,
       victimSpinEnd: PI * 1.15,
-      // Release velocity (facing-aligned X, downward/upward Y)
       releaseVx: 390,
       releaseVy: 520,
       bounceRestitutionY: 0.46,
@@ -226,7 +198,6 @@
       guardDrain: 0,
       hitstopSec: 0.115,
       shake: 14,
-      // High back-arch suplex: starts in front (+44), arches high over head (-138), slams behind (-104)
       arcX: [44, 8, -58, -104],
       arcY: [-18, -138, -132, -4],
       attShiftX: [0, -8, -28, -36],
@@ -259,7 +230,6 @@
       guardDrain: 0,
       hitstopSec: 0.06,
       shake: 7,
-      // Low squat dip then explosive upward sky-launch
       arcX: [46, 36, 48, 66],
       arcY: [-8, 10, -86, -148],
       attShiftX: [0, -6, 6, 12],
@@ -292,7 +262,6 @@
       guardDrain: 28,             // Breaks posture stability
       hitstopSec: 0.05,
       shake: 8,
-      // Tight close-quarters joint lock with 3 acupoint strike pulses
       arcX: [54, 48, 52, 68],
       arcY: [-14, -22, -16, -24],
       attShiftX: [0, 4, 8, 16],
@@ -309,7 +278,6 @@
       crowdBowling: true,
       crowdDmgScale: 0.75,
       stunSec: 0.52,
-      // Acupoint-specific meridian pulse timing
       pulseFracs: [0.24, 0.52, 0.80],
       pulseDamageFrac: [0.22, 0.28, 0.50],
       sealDebuffSec: 3.2,
@@ -317,9 +285,6 @@
     }
   };
 
-  // --------------------------------------------------------------------------
-  // 3. Per-Fighter Serializable State Management
-  // --------------------------------------------------------------------------
   function createDefaultState() {
     return {
       phase: 'none',           // none | startup | clinch | executing | whiff | teched | victim_clinch | victim_thrown | victim_locked
@@ -418,9 +383,6 @@
     }
   }
 
-  // --------------------------------------------------------------------------
-  // 4. Clinch Capture, Anti-Guard / Anti-Armor Bypass & Direction Selection
-  // --------------------------------------------------------------------------
   function isBusyInGrapple(f) {
     var s = ensureState(f);
     if (!s) return false;
@@ -444,21 +406,17 @@
     if (def.hidden || (def.hp || 0) <= 0) return false;
     if (getFighterTeam(att) === getFighterTeam(def)) return false;
 
-    // Hard invulnerability and escape states cannot be grabbed
     if ((def.invul || 0) > 0 || def.escInvul) return false;
     if (def.state === 'knockdown' || def.state === 'ko' || def.state === 'special') return false;
 
-    // Post-tech / wakeup throw immunity
     var ds = ensureState(def);
     if (ds.throwInvulT > 0) return false;
 
-    // Already locked in another fighter's grapple (prevent double-clinch desync in 2v2/8v8)
     if (ds.phase === 'clinch' || ds.phase === 'executing'
       || ds.phase === 'victim_clinch' || ds.phase === 'victim_thrown' || ds.phase === 'victim_locked') {
       return false;
     }
 
-    // Ground vs Air throw compatibility
     var defGrounded = isFighterGrounded(def);
     if (airThrow) {
       if (defGrounded && (def.y || 0) > -18) return false;
@@ -466,7 +424,6 @@
       if (!defGrounded && (def.y || 0) < -CONFIG.grabReachY) return false;
     }
 
-    // Proximity envelope check (scaled by both fighters' sizes)
     var attSize = getFighterSize(att);
     var defSize = getFighterSize(def);
     var scale = 0.5 * (attSize + defSize);
@@ -480,8 +437,6 @@
     if (dx < -CONFIG.backReachTolerance || dx > maxReachX) return false;
     if (dy > maxReachY) return false;
 
-    // Note: Intentionally bypasses def.state === 'block', def.armorT > 0, def.armorHits > 0,
-    // def.parryT > 0, and def.qiParryT > 0 (Anti-Guard & Anti-Armor Bypass).
     return true;
   }
 
@@ -518,10 +473,10 @@
     var relX = (inputDir.x || 0) * face;
     var relY = inputDir.y || 0;
 
-    if (relY < 0) return 'sky_toss';          // Up + Grab -> 腾空抛
-    if (relY > 0) return 'acupoint_lock';     // Down + Grab -> 擒拿锁脉
-    if (relX < 0) return 'back_suplex';       // Back + Grab -> 背摔
-    return 'forward_slam';                    // Forward / Neutral + Grab -> 前摔
+    if (relY < 0) return 'sky_toss';
+    if (relY > 0) return 'acupoint_lock';
+    if (relX < 0) return 'back_suplex';
+    return 'forward_slam';
   }
 
   function findClincheableTarget(att, fighters, airThrow) {
@@ -542,7 +497,6 @@
     return best;
   }
 
-  // Initiate a grab attempt (enters brief startup, or directly resolves if immediate)
   function initiateGrab(att, fighters, opts) {
     opts = opts || {};
     if (!canInitiateGrab(att)) {
@@ -552,7 +506,6 @@
     var dirIn = readDirectionalInput(att, opts.inputDir);
     var airThrow = !isFighterGrounded(att);
 
-    // If victim is currently in clinch and presses grab, treat as throw-tech!
     if (as.phase === 'victim_clinch') {
       return attemptTech(att, fighters);
     }
@@ -589,7 +542,6 @@
     var target = findClincheableTarget(att, fighters, as.airThrow);
 
     if (!target) {
-      // Grab whiffed
       as.phase = 'whiff';
       as.role = 'attacker';
       as.timer = 0;
@@ -609,18 +561,15 @@
 
     var ds = ensureState(target);
 
-    // Simultaneous grab clash -> instant mutual throw-tech!
     if (ds.phase === 'startup' && ds.role === 'attacker') {
       return resolveThrowTech(att, target, events, 'simultaneous');
     }
 
-    // Successful clinch capture!
     var bypass = detectBypassFlags(target);
     var dir = signOr(target.x - att.x, as.dir);
     att.face = dir;
     target.face = -dir;
 
-    // Strip bypassed defensive states cleanly
     target.armorT = 0;
     target.armorHits = 0;
     target.parryT = 0;
@@ -691,9 +640,6 @@
     };
   }
 
-  // --------------------------------------------------------------------------
-  // 5. Throw-Tech (拆投) Escape Solver
-  // --------------------------------------------------------------------------
   function attemptTech(victim, fighters, events) {
     events = events || [];
     if (!victim) return { teched: false, reason: 'no_victim' };
@@ -711,7 +657,6 @@
       vs.techResult = 'escaped';
       return resolveThrowTech(att, victim, events, 'escape');
     }
-    // Late tech attempt — failed escape
     vs.techAttempted = true;
     vs.techResult = 'late';
     return { teched: false, reason: 'window_expired' };
@@ -724,7 +669,6 @@
     var midX = (att.x + def.x) * 0.5;
     var midY = ((att.y || 0) + (def.y || 0)) * 0.5 - 56;
 
-    // Elastic weight-scaled separation velocities
     var wA = getFighterWeight(att);
     var wD = getFighterWeight(def);
     var totalW = wA + wD;
@@ -743,7 +687,6 @@
     att.stun = 0.08;
     def.stun = 0.08;
 
-    // Reward tech defender with posture & small qi recovery
     def.meter = Math.min(100, (def.meter || 0) + CONFIG.techMeterGain);
     if (typeof def.guard === 'number' && typeof def.maxGuard === 'number') {
       def.guard = Math.min(def.maxGuard, def.guard + CONFIG.techGuardRestore);
@@ -785,16 +728,12 @@
     return { teched: true, kind: kind || 'escape', x: midX, y: midY };
   }
 
-  // --------------------------------------------------------------------------
-  // 6. Coupled Two-Body Arc Trajectory Solver
-  // --------------------------------------------------------------------------
   function getThrowDef(throwId) {
     return THROWS[throwId] || THROWS.forward_slam;
   }
 
   function sampleThrowKinematics(throwDef, progress, dir, massRatio) {
     var t = clamp(progress, 0, 1);
-    // Ease-in-out timing gives crisp martial arts windup and explosive snap
     var curveT = t < 0.35
       ? easeInOutSine(t / 0.35) * 0.35
       : 0.35 + easeOutCubic((t - 0.35) / 0.65) * 0.65;
@@ -806,7 +745,6 @@
       throwDef.arcY[0], throwDef.arcY[1], throwDef.arcY[2], throwDef.arcY[3], curveT
     );
 
-    // Heavier victim compresses arc height slightly and increases thrower recoil
     var recoilScale = clamp(1 / massRatio, 0.65, 1.45);
     var attShiftX = cubicBezier1D(
       throwDef.attShiftX[0], throwDef.attShiftX[1], throwDef.attShiftX[2], throwDef.attShiftX[3], curveT
@@ -850,7 +788,6 @@
     var as = ensureState(att);
     var ds = ensureState(def);
 
-    // Allow attacker to steer throw direction during clinch before commit
     var liveDir = readDirectionalInput(att, null);
     if (liveDir.x !== 0 || liveDir.y !== 0) {
       as.throwId = selectThrowId(att, liveDir);
@@ -897,7 +834,6 @@
     var ds = ensureState(def);
     var defObj = getThrowDef(as.throwId);
 
-    // Interruption check: if a third party hits the thrower before release, abort safely
     if (!as.released && (att.hp || 0) < as.savedAttHp - CONFIG.interruptionDamageThreshold) {
       abortGrapple(att, def, events, 'interrupted');
       return;
@@ -913,13 +849,11 @@
     var massRatio = clamp(wA / wD, 0.55, 1.85);
     var bounds = getStageBounds();
 
-    // Handle Acupoint Lock multi-pulse strikes
     if (defObj.id === 'acupoint_lock' && Array.isArray(defObj.pulseFracs)) {
       while (as.pulseIndex < defObj.pulseFracs.length && progress >= defObj.pulseFracs[as.pulseIndex]) {
         var frac = defObj.pulseDamageFrac[as.pulseIndex] || 0.33;
         var pulseDmg = computeScaledThrowDamage(att, def, defObj.damage * frac, defObj.id);
         applyDamageSafe(att, def, pulseDmg);
-        // Drain qi & posture on each meridian pulse
         def.meter = clamp((def.meter || 0) + (defObj.meterVictim * frac), 0, 100);
         if (typeof def.guard === 'number') {
           def.guard = Math.max(0, def.guard - defObj.guardDrain * frac);
@@ -941,7 +875,6 @@
       }
     }
 
-    // Coupled two-body kinematics while victim is still held
     if (!as.released) {
       var kin = sampleThrowKinematics(defObj, progress, as.dir, massRatio);
       var targetAttX = clamp(as.anchorX + kin.attOffsetX, bounds.minX + 24, bounds.maxX - 24);
@@ -961,22 +894,18 @@
       def.rot = kin.victimSpin;
       ds.spinAngle = kin.victimSpin;
 
-      // Check crowd-throw bowling even during the swing arc!
       if (defObj.crowdBowling && progress >= 0.32) {
         resolveCrowdThrowCollisions(att, def, defObj, fighters, events, 0.75);
       }
 
-      // Check release threshold
       if (progress >= defObj.releaseFrac) {
         releaseThrownVictim(att, def, defObj, massRatio, events);
       }
     } else {
-      // Attacker follow-through recovery after releasing victim
       var recFrac = clamp((progress - defObj.releaseFrac) / Math.max(EPS, 1 - defObj.releaseFrac), 0, 1);
       att.rot = lerp(att.rot || 0, 0, recFrac);
     }
 
-    // End attacker execution state when throw animation completes
     if (progress >= 1.0) {
       if (defObj.flipFacing) {
         att.face = -as.dir;
@@ -1008,7 +937,6 @@
     as.released = true;
     ds.released = true;
 
-    // Velocity scaling by mass ratio (lighter victim flies further/faster)
     var velScale = clamp(0.72 + 0.28 * massRatio, 0.72, 1.32);
     def.vx = quantize(defObj.releaseVx * as.dir * velScale);
     def.vy = quantize(defObj.releaseVy * velScale);
@@ -1020,7 +948,6 @@
       att.meter = clamp((att.meter || 0) + defObj.meterAttacker, 0, 100);
       def.meter = clamp((def.meter || 0) + defObj.meterVictim, 0, 100);
 
-      // Register hit in ComboEngine if available
       if (RYPhysics.ComboEngine && typeof RYPhysics.ComboEngine.recordHit === 'function') {
         RYPhysics.ComboEngine.recordHit(att, def, {
           category: 'grapple',
@@ -1047,7 +974,6 @@
         shake: defObj.causesSlam ? 0 : defObj.shake
       });
     } else {
-      // Acupoint Lock finale: apply meridian seal debuffs and palm-push stagger
       def.defDebuffT = Math.max(def.defDebuffT || 0, defObj.sealDebuffSec || 3.0);
       def.slowT = Math.max(def.slowT || 0, defObj.slowDebuffSec || 1.8);
       def.state = 'hitstun';
@@ -1065,7 +991,6 @@
       });
     }
 
-    // Transition victim state based on throw type
     if (defObj.juggleLaunch) {
       def.state = 'hitstun';
       def.stun = Math.max(def.stun || 0, defObj.stunSec);
@@ -1077,15 +1002,11 @@
       def.t = 0;
     }
 
-    // Immediate slam if victim is already at ground level on release
     if (defObj.causesSlam && (def.y || 0) >= -8 && def.vy > 0) {
       triggerGroundSlam(att, def, defObj, null, events);
     }
   }
 
-  // --------------------------------------------------------------------------
-  // 7. Ground-Slam Impact Shockwave & Bounce Physics
-  // --------------------------------------------------------------------------
   function triggerGroundSlam(att, def, defObj, fighters, events) {
     var ds = ensureState(def);
     if (ds.slamTriggered) return;
@@ -1096,14 +1017,12 @@
     var impactVx = Math.abs(def.vx || 0);
     var victimWeight = getFighterWeight(def);
 
-    // Kinetic impact energy metric (normalized around ~1.0 for standard slam)
     var kineticEnergy = clamp(
       victimWeight * (impactVy * impactVy + 0.35 * impactVx * impactVx) / 360000,
       0.55,
       2.2
     );
 
-    // Bounce velocity with restitution
     var eY = defObj.bounceRestitutionY !== undefined ? defObj.bounceRestitutionY : CONFIG.defaultRestitutionY;
     var eX = defObj.bounceRestitutionX !== undefined ? defObj.bounceRestitutionX : CONFIG.defaultRestitutionX;
 
@@ -1125,7 +1044,6 @@
       def.state = 'thrown';
     }
 
-    // Ground-slam shockwave AoE affecting nearby enemies (2v2 / 8v8 tremor)
     var shockRadius = CONFIG.shockwaveBaseRadius * (defObj.shockwaveScale || 1.0) * Math.sqrt(kineticEnergy);
     var shockedIndices = [];
 
@@ -1138,7 +1056,6 @@
         if (getFighterTeam(other) === attTeam) continue;
         if ((other.invul || 0) > 0) continue;
 
-        // Grounded or low-altitude enemies feel the tremor
         var distX = other.x - def.x;
         var absX = Math.abs(distX);
         var altY = Math.abs(other.y || 0);
@@ -1179,12 +1096,10 @@
     var att = findFighterByIdx(ds.partnerIdx, fighters);
     var bounds = getStageBounds();
 
-    // Integrate ballistic motion
     def.vy = (def.vy || 0) + CONFIG.slamGravity * dt;
     def.x = (def.x || 0) + (def.vx || 0) * dt;
     def.y = (def.y || 0) + (def.vy || 0) * dt;
 
-    // Wall bounce if thrown into stage corner
     if (def.x < bounds.minX) {
       def.x = bounds.minX;
       def.vx = Math.abs(def.vx || 0) * 0.55;
@@ -1195,23 +1110,19 @@
       events.push({ type: 'wall_impact', victimIdx: def.idx, x: bounds.maxX, y: def.y, side: 1 });
     }
 
-    // Spin decay during flight
     ds.spinAngle += (ds.spinVel || 0) * dt;
     ds.spinVel *= Math.max(0, 1 - 2.5 * dt);
     def.rot = ds.spinAngle;
 
-    // Crowd-throw bowling check while flying
     if (defObj.crowdBowling) {
       resolveCrowdThrowCollisions(att, def, defObj, fighters, events, 1.0);
     }
 
-    // Ground impact check
     if (def.y >= 0) {
       def.y = 0;
       if (defObj.causesSlam && !ds.slamTriggered) {
         triggerGroundSlam(att, def, defObj, fighters, events);
       } else {
-        // Secondary bounce or settle
         var absVy = Math.abs(def.vy || 0);
         if (ds.bounceCount < 2 && absVy >= CONFIG.minBounceSpeedY) {
           ds.bounceCount++;
@@ -1231,7 +1142,6 @@
       }
     }
 
-    // Safety timeout so victim can never stay stuck in victim_thrown
     ds.timer += dt;
     if (ds.timer > 1.8) {
       def.rot = 0;
@@ -1242,13 +1152,10 @@
     }
   }
 
-  // --------------------------------------------------------------------------
-  // 8. Crowd-Throw Bowling Collision (2v2 / 8v8)
-  // --------------------------------------------------------------------------
   function resolveCrowdThrowCollisions(att, thrownVictim, defObj, fighters, events, speedScale) {
     var ds = ensureState(thrownVictim);
     var pool = getActiveFighters(fighters);
-    if (pool.length <= 2) return 0; // No bystanders in 1v1
+    if (pool.length <= 2) return 0;
 
     var attTeam = att ? getFighterTeam(att) : (1 - getFighterTeam(thrownVictim));
     var vWeight = getFighterWeight(thrownVictim);
@@ -1262,7 +1169,6 @@
       if (getFighterTeam(bystander) === attTeam) continue;
       if ((bystander.invul || 0) > 0) continue;
 
-      // Bitmask deduplication (supports up to 16 fighters in 8v8 deterministically)
       var bit = 1 << (bystander.idx & 31);
       if ((ds.crowdHitMask & bit) !== 0) continue;
 
@@ -1272,7 +1178,6 @@
       if (Math.abs(dx) > CONFIG.crowdHitRadiusX * combinedScale) continue;
       if (Math.abs(dy) > CONFIG.crowdHitRadiusY * combinedScale) continue;
 
-      // Record hit in bitmask on both victim and attacker states
       ds.crowdHitMask |= bit;
       if (att) {
         var as = ensureState(att);
@@ -1280,14 +1185,12 @@
         as.crowdHitsTotal++;
       }
 
-      // 1D/2D momentum transfer impulse (elastic-inelastic collision)
       var bWeight = getFighterWeight(bystander);
       var e = CONFIG.crowdRestitution;
       var dirX = signOr(thrownVictim.vx, signOr(dx, att ? att.face : 1));
       var relVx = (thrownVictim.vx || (dirX * 320)) - (bystander.vx || 0);
       var impulseJ = -(1 + e) * relVx / (1 / vWeight + 1 / bWeight);
 
-      // Apply velocity exchange (minimum launch floor so bowling feels impactful)
       var newBystanderVx = (bystander.vx || 0) - impulseJ / bWeight;
       if (Math.abs(newBystanderVx) < 220) newBystanderVx = dirX * 260;
 
@@ -1297,10 +1200,8 @@
       bystander.stun = Math.max(bystander.stun || 0, CONFIG.crowdStunSec);
       bystander.t = 0;
 
-      // Thrown victim loses a fraction of forward momentum on impact
       thrownVictim.vx = quantize((thrownVictim.vx || 0) * 0.78);
 
-      // Collateral bowling damage
       var speedBonus = clamp(vSpeed / 450, 0.75, 1.45);
       var rawDmg = CONFIG.crowdBaseDamage * (defObj.crowdDmgScale || 1.0) * speedBonus * (speedScale || 1.0);
       var finalDmg = computeScaledThrowDamage(att, bystander, rawDmg, 'crowd_throw');
@@ -1327,9 +1228,6 @@
     return hitCount;
   }
 
-  // --------------------------------------------------------------------------
-  // 9. Safe Abort & Per-Frame Update Loop
-  // --------------------------------------------------------------------------
   function abortGrapple(att, def, events, reason) {
     events = events || [];
     if (att) {
@@ -1369,18 +1267,15 @@
     if (!f || f.hidden) return events;
     var s = ensureState(f);
 
-    // Tick passive timers
     if (s.throwInvulT > 0) s.throwInvulT = Math.max(0, s.throwInvulT - dt);
     if (s.grappleCD > 0) s.grappleCD = Math.max(0, s.grappleCD - dt);
 
-    // Grant brief post-blockstun/wakeup throw protection automatically
     if (f.state === 'blockstun' || f.state === 'knockdown') {
       s.throwInvulT = Math.max(s.throwInvulT, CONFIG.postHitThrowInvulSec);
     }
 
     if (s.phase === 'none') return events;
 
-    // KO safety check
     if ((f.hp || 0) <= 0 && s.phase !== 'victim_thrown') {
       var partnerKO = findFighterByIdx(s.partnerIdx, fighters);
       abortGrapple(s.role === 'attacker' ? f : partnerKO, s.role === 'victim' ? f : partnerKO, events, 'ko');
@@ -1413,7 +1308,6 @@
         abortGrapple(f, victim, events, 'partner_lost');
         return events;
       }
-      // Interruption check during clinch
       if ((f.hp || 0) < s.savedAttHp - CONFIG.interruptionDamageThreshold) {
         abortGrapple(f, victim, events, 'interrupted');
         return events;
@@ -1427,7 +1321,6 @@
         vs.techWindowT = Math.max(0, vs.techWindowT - dt);
       }
 
-      // Keep clinch locked at anchor
       f.x = s.anchorX;
       f.y = s.anchorY;
       victim.x = clamp(s.anchorX + s.dir * 48, getStageBounds().minX, getStageBounds().maxX);
@@ -1455,7 +1348,6 @@
     }
 
     if (s.phase === 'victim_locked' && s.released) {
-      // Acupoint lock finished releasing; clear victim grapple state cleanly
       f.rot = 0;
       s.phase = 'none';
       s.role = 'none';
@@ -1470,7 +1362,6 @@
   function stepAll(fighters, dt) {
     var events = [];
     var pool = getActiveFighters(fighters);
-    // Deterministic index order
     for (var i = 0; i < pool.length; i++) {
       stepFighter(pool[i], dt, pool, events);
     }
@@ -1494,9 +1385,6 @@
     };
   }
 
-  // --------------------------------------------------------------------------
-  // 10. Public Export on RYPhysics.Grapple
-  // --------------------------------------------------------------------------
   RYPhysics.Grapple = {
     CONFIG: CONFIG,
     THROWS: THROWS,

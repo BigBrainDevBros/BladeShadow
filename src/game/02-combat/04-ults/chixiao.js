@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/chixiao.js — Chixiao module. */
+
 Object.assign(ULTS, {
-  // ---- 炽霄 · 大招 E：炽霄焚天（skyfall） ----
   skyfall: { name: '炽霄焚天', desc: '腾跃至半空连掷五道爆裂烈焰火流星轰击敌方各层，随即火戟贯地爆开焚天火环与飞石，造成范围击飞与持续灼烧。',
     begin(f, foe) {
       f.sp = 'rise'; f.spN = 0; f.vy = -720; f.vx = -f.face * 120; f.plat = -1;

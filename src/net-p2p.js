@@ -1,26 +1,9 @@
+/** @module src/net-p2p.js — Net P2p module. */
+
+// --- Module Execution ---
 'use strict';
-/* =====================================================================
-   刃影 —— 免服务器直连（WebRTC，PeerJS 负责牵线）
-   ---------------------------------------------------------------------
-   房主用“前缀 + 4 位房间码”在 PeerJS 的公共牵线服务器上登记，加入的人按房间码找到他，
-   之后两个浏览器直接互发消息，不经过任何服务器。game.js 里的 send() 全走这里。
 
-   握手：
-     client → host  { sys: 'hello', v: 版本, name }
-     host → client  { sys: 'ready', names, tiers }   版本不同时回 { sys: 'version', need }
-     任何一方离开   { sys: 'left' }（关网页时也会尽量发）
-
-   连接状态（P2P.state）：
-     idle 没在连 → signal 正在连牵线服务器 → wait 房间码已登记、等人（房主）
-     → ice 找到对方、正在打通直连 → open 直连已通
-     → unstable 对方几秒没动静或 ICE 断了一下（浏览器会自己恢复），恢复了回到 open，等不回来就 closed
-
-   想用自己的牵线服务器（比如局域网里跑 peerjs），在打开网页前设置
-   window.RENYING_P2P = { host, port, path, secure }，会合并进 PeerJS 的选项。
-   文件结构：P2P 对象（状态、发消息） → 房主 → 加入 → 匹配对战 / 排位赛排队。
-   找 bug 提示：连不上先看 P2P.state 停在哪一步：停在 signal 是牵线服务器连不上，停在 ice 是两边
-     网络打不通（换个网络试试）；对局里不同步是游戏那一头的回滚问题，去 src/game/ 找。
-   ===================================================================== */
+// --- Constants & State ---
 const P2P = {
   prefix: 'renying-p2p-',
   lib: 'assets/peerjs.min.js',
@@ -49,12 +32,11 @@ const P2P = {
   specs: [],       // 只读观战连接列表（最多 P2P_MAX_SPECS 人，与对战通道完全隔离）
 };
 const P2P_MAX_SPECS = 4;
-// 只接受对方发来的这几种系统消息，其余忽略（防止被改过的网页乱发）
 const P2P_SYS = {
   host: ['hello', 'left', 'match_finish', 'match_ack', 'ping', 'pong', 'rematch', 'room_rule', 'map_vote', 'tour_sync', 'tour_result', 'tour_start', 'spec_hello'],
   client: ['ready', 'version', 'full', 'left', 'match_finish', 'match_ack', 'ping', 'pong', 'rematch', 'room_rule', 'map_vote', 'tour_sync', 'tour_result', 'tour_start', 'spec_ready', 'spec_frame']
 };
-const P2P_SILENCE = 20000;   // 对方 20 秒没有任何消息就当作断线（双方每 2 秒互发心跳）
+const P2P_SILENCE = 20000;
 const P2P_T = {
   signal: 45000,     // 牵线服务器多久没回应算超时（建房、加入）
   ice: 15000,        // 房主这边：有人来了但多久还没打通直连
@@ -63,7 +45,9 @@ const P2P_T = {
   room: 30 * 60e3,   // 房间没人来，30 分钟后自动关闭（牵线服务器上的房间码也让出来）
   sigRetry: [2000, 4000, 8000, 16000, 30000],   // 和牵线服务器断开后的重连间隔，用完就放弃
 };
-const P2P_MAX = 60000;   // 单条消息最多多少字符：Safari、Firefox 的数据通道一条消息只保证 64KB，再大会整条丢掉甚至断线
+const P2P_MAX = 60000;
+
+// --- Internal Helpers ---
 function p2pState(s) {
   if (P2P.state === s) return;
   const was = P2P.state;
@@ -88,15 +72,13 @@ function p2pOptions() {
   const config = Object.assign({ iceServers }, userOpts.config || (userOpts.iceServers ? { iceServers: userOpts.iceServers } : {}));
   return Object.assign({ debug: 0 }, userOpts, { config });
 }
-// 建房、加入、匹配之前先问服务器要 ICE 列表（GET /api/ice）。服务器开了 TURN 时里面带中转地址和几小时就过期的凭据，
-// 直连打不通的网络（校园网、公司网、对称 NAT）也能连上。拿不到（离线版、服务器没更新、网络慢）就只用上面固定的 STUN 列表
 async function p2pIce() {
-  const fresh = P2P.remoteIce && Date.now() - P2P.remoteAt < (P2P.turn ? P2P.remoteTtl * 500 : 3600e3);   // TURN 凭据过半就换新的
+  const fresh = P2P.remoteIce && Date.now() - P2P.remoteAt < (P2P.turn ? P2P.remoteTtl * 500 : 3600e3);
   if (fresh) return;
   const base = (window.CloudSave && CloudSave.getEndpoint ? CloudSave.getEndpoint() : '') || '';
   if (!base || typeof fetch !== 'function') return;
   const ac = typeof AbortController === 'function' ? new AbortController() : null;
-  const t = setTimeout(() => { if (ac) ac.abort(); }, 2500);   // 最多等 2.5 秒，别让建房卡住
+  const t = setTimeout(() => { if (ac) ac.abort(); }, 2500);
   try {
     const r = await fetch(base + '/api/ice', ac ? { signal: ac.signal } : {});
     const d = r.ok ? await r.json() : null;
@@ -106,19 +88,17 @@ async function p2pIce() {
     }
   } catch (e) {} finally { clearTimeout(t); }
 }
-// 直连打不通时的说明：服务器有没有给中转，说的话不一样
 function p2pNoRouteText() {
   return P2P.turn
     ? '连接失败：直连和中转服务器都没打通。检查一下网络，或者换个网络（比如手机热点）再试'
     : '连接失败：你们的网络不允许点对点直连（校园网、公司网常见），现在也没有中转服务器可用。换个网络（比如手机热点）再试';
 }
 function p2pCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // 去掉了容易看错的 0 O 1 I
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let c = '';
   for (let i = 0; i < 4; i++) c += chars[Math.floor(Math.random() * chars.length)];
   return c;
 }
-// PeerJS 先用本地的 assets/peerjs.min.js，加载失败再用 CDN
 function p2pLoad() {
   if (typeof Peer !== 'undefined') return Promise.resolve(true);
   if (P2P.loading) return P2P.loading;
@@ -138,7 +118,6 @@ function p2pLoad() {
     .then(ok => { if (!ok) P2P.loading = null; return ok; });
   return P2P.loading;
 }
-// 对方发来的名字只留字母、数字、下划线和汉字（和服务器的昵称规则一样）
 function p2pName(n, dflt) { return (String(n || '').match(/[\w\u4e00-\u9fff]/g) || []).join('').slice(0, 12) || dflt; }
 function p2pOpen() { return !!(P2P.conn && P2P.conn.open); }
 function p2pActive() { return !!(P2P.peer || P2P.conn); }
@@ -148,7 +127,6 @@ function p2pSpecCount() {
   for (const c of P2P.specs) if (c && c.open) n++;
   return n;
 }
-// 只读观战广播：独立于对战回滚通道，不阻塞、不重试、不影响对战延迟
 function p2pSpecBroadcast(o) {
   if (!Array.isArray(P2P.specs) || !P2P.specs.length) return 0;
   let len = 0;
@@ -170,7 +148,6 @@ function p2pCloseSpecs(notifyLeft) {
     try { sc.close(); } catch (e) {}
   }
 }
-// 发出去返回 true。太大的消息不发（发了对方也收不全），记一笔
 function p2pSend(o) {
   if (typeof NET !== 'undefined' && NET.spectating) return false;
   if (!p2pOpen()) return false;
@@ -179,7 +156,6 @@ function p2pSend(o) {
   if (n > P2P_MAX) { P2P.dropped++; console.warn('联机消息太大，没有发送：' + n + ' 字符'); return false; }
   try { P2P.conn.send(o); return true; } catch (e) { return false; }
 }
-// 主动离开：先把 left 发出去，过一会儿再关直连和牵线（立刻关的话 left 多半还没发出去，对方只能干等 20 秒）
 function p2pBye() {
   const c = P2P.conn, p = P2P.peer;
   if (c && c.open && !(typeof NET !== 'undefined' && NET.spectating)) { try { c.send({ sys: 'left' }); } catch (e) {} }
@@ -188,7 +164,6 @@ function p2pBye() {
   p2pState('closed');
   if (c || p) setTimeout(() => { if (c) { try { c.close(); } catch (e) {} } if (p) { try { p.destroy(); } catch (e) {} } }, 300);
 }
-// 关掉当前的直连。sess 加一，旧连接迟到的事件就不会再影响新的房间
 function p2pClose() {
   P2P.sess++; P2P.opened = false; P2P.friend = false;
   clearTimeout(P2P.timer);
@@ -208,15 +183,13 @@ function p2pErrorText(err) {
   if (t === 'webrtc' || t === 'negotiation-failed') return p2pNoRouteText();
   return '直连出错：' + ((err && (err.message || err.type)) || '未知错误');
 }
-// 给一条数据通道挂上事件；sess 不对了说明已经换了房间，直接忽略。side 是自己这边（host / client）
-// onIceFail：还没连通就确定打不通（ICE failed）时调用，不用干等超时
 function p2pWire(conn, sess, side, onOpen, onData, onIceFail) {
   const live = () => sess === P2P.sess && conn === P2P.conn;
   p2pState('ice');
   conn.on('open', () => { if (live()) { P2P.lastRx = Date.now(); P2P.openAt = performance.now(); P2P.graceUntil = 0; p2pState('open'); onOpen(); } });
   conn.on('data', d => {
     if (!live()) return;
-    if (typeof d === 'string' && d.length > P2P_MAX) return;   // 正常的网页不会发这么大的消息
+    if (typeof d === 'string' && d.length > P2P_MAX) return;
     P2P.lastRx = Date.now();
     if (P2P.state === 'unstable' && !P2P.graceUntil) p2pState('open');
     let m = d;
@@ -227,13 +200,13 @@ function p2pWire(conn, sess, side, onOpen, onData, onIceFail) {
       return;
     }
     if (m.sys === 'pong') {
-      if (performance.now() - P2P.openAt < 3000) return;   // 刚连上那几秒两边都在搭选人界面，量出来的数会虚高
+      if (performance.now() - P2P.openAt < 3000) return;
       const rtt = Math.round(performance.now() - m.t);
       if (typeof updateNetDiagRtt === 'function') updateNetDiagRtt(rtt);
       return;
     }
     if (m.sys === 'hb') return;
-    if (m.sys === 'left') { NET.peerQuit = true; p2pState('closed'); }   // 对方主动离开（不是网络断了）
+    if (m.sys === 'left') { NET.peerQuit = true; p2pState('closed'); }
     if (m.sys !== undefined && !P2P_SYS[side].includes(m.sys)) return;
     onData(m);
   });
@@ -241,7 +214,7 @@ function p2pWire(conn, sess, side, onOpen, onData, onIceFail) {
     if (!live()) return;
     const wasOpen = NET.open;
     P2P.conn = null; P2P.drop = null; P2P.graceUntil = 0;
-    try { conn.close(); } catch (e) {}   // 心跳判断断线时通道可能还“开着”，关掉免得两边各留半条
+    try { conn.close(); } catch (e) {}
     if (!NET.leaving && wasOpen) { p2pState('closed'); onSys({ sys: 'left' }); }
     else if (NET.role === 'host' && !NET.open && P2P.opened) {
       p2pState('wait'); P2P.roomAt = Date.now();
@@ -250,12 +223,11 @@ function p2pWire(conn, sess, side, onOpen, onData, onIceFail) {
   };
   P2P.drop = gone;
   conn.on('close', gone);
-  conn.on('error', () => { if (!conn.open) gone(); });   // 连通以后的单条消息出错（比如太大）不算断线
-  // ICE（打洞）状态：没连通前 failed 就是打不通，马上报；连通后 disconnected 先等它自己恢复，failed 或等太久才算断线
+  conn.on('error', () => { if (!conn.open) gone(); });
   const watchIce = n => {
     if (!live()) return;
     const pc = conn.peerConnection;
-    if (!pc || !pc.addEventListener) { if (n < 40) setTimeout(() => watchIce(n + 1), 250); return; }   // PeerJS 收到对方的握手后才建它
+    if (!pc || !pc.addEventListener) { if (n < 40) setTimeout(() => watchIce(n + 1), 250); return; }
     pc.addEventListener('iceconnectionstatechange', () => {
       if (!live()) return;
       const s = pc.iceConnectionState;
@@ -267,9 +239,11 @@ function p2pWire(conn, sess, side, onOpen, onData, onIceFail) {
   };
   watchIce(0);
 }
-// 心跳与延迟测定：每 2 秒一次。对方几秒没动静先提示网络不稳，太久没动静（断网、合上电脑）或 ICE 断了恢复不了就算断线，不用一直干等。
-// 房主的房间一直没人来，到时间就关掉
+
+// --- Constants & State ---
 let lastP2pPingT = 0;
+
+// --- Internal Helpers ---
 function p2pBeat() {
   const now = Date.now();
   if (P2P.state === 'wait' && !P2P.conn && P2P.roomAt && now - P2P.roomAt > P2P_T.room) {
@@ -289,21 +263,23 @@ function p2pBeat() {
     netStatus('对方的网络断开了，可以重新建房或加入');
   } else if (quiet > P2P_T.unstable) p2pState('unstable');
 }
+
+// --- Module Execution ---
 setInterval(p2pBeat, 2000);
-// 和牵线服务器断开后按 2、4、8、16、30 秒的间隔重连（房间码不变），都失败就放弃
+
+// --- Internal Helpers ---
 function p2pRelink(peer, live, ok) {
   const wait = P2P_T.sigRetry[P2P.sigTries++];
   if (wait === undefined) { netStatus('牵线服务器一直连不上，房间已关闭。检查一下网络后重新建房'); p2pClose(); return; }
   setTimeout(() => { if (live() && ok() && peer.disconnected && !peer.destroyed) { try { peer.reconnect(); } catch (e) {} } }, wait);
 }
-// 直连走的是哪条路、网络本身来回要多久。用的是 WebRTC 自己的统计，不含网页卡顿，延迟高时分得清是网络慢还是游戏慢
 function p2pPublicIp(a) {
   a = String(a || '').toLowerCase();
   if (/^\d+\.\d+\.\d+\.\d+$/.test(a)) {
     const [x, y] = a.split('.').map(Number);
     return !(x === 10 || x === 127 || (x === 172 && y >= 16 && y < 32) || (x === 192 && y === 168) || (x === 169 && y === 254));
   }
-  return a.includes(':') && !/^(fe[89ab]|f[cd]|::1$)/.test(a);   // IPv6：去掉本机、链路本地和内网段
+  return a.includes(':') && !/^(fe[89ab]|f[cd]|::1$)/.test(a);
 }
 async function p2pPathCheck() {
   const conn = P2P.conn, pc = conn && conn.peerConnection;
@@ -329,14 +305,13 @@ async function netConnectP2P(asHost, code) {
   netStatus(asHost ? '正在建房…' : `正在加入房间 ${code}…`);
   const sess = P2P.sess;
   const [ok] = await Promise.all([p2pLoad(), p2pIce()]);
-  if (sess !== P2P.sess) return;                       // 等待加载时又点了别的
+  if (sess !== P2P.sess) return;
   if (!ok) { netStatus('直连组件加载失败，检查一下网络后再试'); return; }
   if (asHost) { P2P.tries = 0; p2pHost(sess); } else p2pJoin(sess, code);
 }
 
-// ---------- 房主：登记房间码，等人来 ----------
 function p2pHost(sess) {
-  P2P.friend = true;   // 自己建的好友房：对手走了房间还留着（netKeepRoom）
+  P2P.friend = true;
   const code = p2pCode();
   let peer;
   try { peer = P2P.peer = new Peer(P2P.prefix + code.toLowerCase(), p2pOptions()); }
@@ -367,7 +342,7 @@ function p2pHost(sess) {
     if (!live()) return;
     P2P.opened = true; P2P.sigTries = 0;
     if (!P2P.conn) { p2pState('wait'); if (!P2P.roomAt) P2P.roomAt = Date.now(); }
-    onSys({ sys: 'room', role: 'host', code });        // 显示房间码（重连成功也会再来一次，房间码不变）
+    onSys({ sys: 'room', role: 'host', code });
   });
   const attachSpectator = (sc, m) => {
     if (m.v !== VERSION) {
@@ -414,7 +389,7 @@ function p2pHost(sess) {
       });
       return;
     }
-    if (P2P.conn) { const old = P2P.conn; P2P.conn = null; try { old.close(); } catch (e) {} }   // 上一个人还没连通：多半是他在重试，换成新的
+    if (P2P.conn) { const old = P2P.conn; P2P.conn = null; try { old.close(); } catch (e) {} }
     P2P.conn = conn;
     clearTimeout(P2P.timer);
     const noRoute = () => { if (!live()) return; p2pState('wait'); P2P.roomAt = Date.now(); netStatus(p2pNoRouteText() + '。房间还开着，可以让他再试一次'); };
@@ -423,7 +398,6 @@ function p2pHost(sess) {
     }, P2P_T.ice);
     p2pWire(conn, sess, 'host', () => { clearTimeout(P2P.timer); netStatus('对手已连入，正在核对版本…'); }, m => {
       if (m.sys === 'spec_hello') {
-        // 候战时有观战者连入：移交只读观战席，释放对战席位
         P2P.conn = null; P2P.drop = null; p2pState('wait'); P2P.roomAt = Date.now();
         attachSpectator(conn, m);
         netStatus('已有观战者入席，房间仍在等候对手加入…');
@@ -445,11 +419,10 @@ function p2pHost(sess) {
       if (m.sys) onSys(m); else onNetMsg(m);
     }, () => { clearTimeout(P2P.timer); noRoute(); });
   });
-  // 和牵线服务器断开：还没开打就按间隔重新登记（房间码不变）；已经直连上了就不用管
   const relink = () => p2pRelink(peer, live, () => !NET.open);
   peer.on('disconnected', () => { if (live() && !NET.open) { netStatus('和牵线服务器断开了，正在重连，房间码不变…'); relink(); } });
   peer.on('error', err => {
-    clearTimeout(t1); clearTimeout(t2);                 // 别让“正在连接…”的提示盖掉真正的错误
+    clearTimeout(t1); clearTimeout(t2);
     clearTimeout(P2P.timer);
     if (!live()) return;
     if (!P2P.opened) {                                  // 房间还没建好
@@ -462,14 +435,13 @@ function p2pHost(sess) {
       p2pClose();
       return;
     }
-    if (NET.open) return;                               // 已经直连上了，牵线服务器的问题不影响对战
+    if (NET.open) return;
     if (err.type === 'webrtc' || err.type === 'negotiation-failed') { netStatus(p2pNoRouteText() + '。房间还开着，可以让他再试一次'); return; }
     netStatus('和牵线服务器断开了，正在重连，房间码不变…');
     relink();
   });
 }
 
-// ---------- 加入：按房间码找到房主 ----------
 function p2pJoin(sess, code) {
   code = String(code || '').trim().toUpperCase();
   let peer;
@@ -491,7 +463,7 @@ function p2pJoin(sess, code) {
   clearTimeout(P2P.timer);
   P2P.timer = setTimeout(() => {
     if (live() && !NET.open) fail(P2P.conn && P2P.conn.peerConnection && P2P.conn.peerConnection.iceConnectionState === 'failed'
-      ? p2pNoRouteText()   // 找到房主了，但网络打不通
+      ? p2pNoRouteText()
       : `连接超时：确认房间码 ${code} 没错且房主还在等候。若网络较慢可稍后再试一次`);
   }, P2P_T.signal);
   peer.on('open', () => {
@@ -519,7 +491,6 @@ function p2pJoin(sess, code) {
   });
 }
 
-// ---------- 只读观战：按房间码接入房主广播，不发送任何输入、不影响回滚 ----------
 async function netSpectateP2P(code) {
   netReset();
   NET.isRanked = false; NET.leaving = false; NET.base = null; NET.role = 'spectator'; NET.spectating = true;
@@ -557,19 +528,19 @@ async function netSpectateP2P(code) {
   });
 }
 
-// ---------- 匹配对战 / 排位赛：同样不要服务器，靠牵线服务器上的“占座”排队 ----------
-// 每个池子按大段位分成几段（快速匹配只有一段），每段有几个座位，座位就是一个固定的 PeerJS id：
-//   前缀 + mm-<版本>-<池>-<段>-<座>
-// 找对手的人先占一个空座坐下（被占了牵线服务器会回 unavailable-id，就换下一个座）；
-// 坐下以后每隔几秒去敲“编号比自己小”的座位的门（只往小的敲，两个人就不会同时敲对方）。
-// 敲开了就由座位的主人当房主，敲门的人加入，之后和房间对战一模一样（选人、回滚对战）。
-// 配对成功后房主马上和牵线服务器断开，把座位让给后面的人，已经建立的直连不受影响。
+// --- Constants & State ---
 const MM = { on: false, kind: '', t0: 0, peer: null, myId: '', band: 0, timer: 0, busy: false, tries: 0, avoid: null };
-const MM_AVOID = 10 * 60 * 1000;   // 排位不跟刚打过的人连着再打：10 分钟内不再配到同一个人
+const MM_AVOID = 10 * 60 * 1000;
+
+// --- Internal Helpers ---
 function mmAvoided(uid) { return !!(uid && MM.kind === 'ranked' && MM.avoid && MM.avoid.uid === uid && Date.now() < MM.avoid.until); }
-const MM_SEATS = 3;          // 每段几个座位
-const MM_BANDS = 5;          // 排位按大段位分段：D C B A S
-const MM_PROBE = 3000;       // 多久去敲一轮门
+
+// --- Constants & State ---
+const MM_SEATS = 3;
+const MM_BANDS = 5;
+const MM_PROBE = 3000;
+
+// --- Internal Helpers ---
 function mmPool() {
   if (MM.kind === 'ranked') return 'r';
   if (MM.kind === '2v2_coop') return '2c';
@@ -577,7 +548,6 @@ function mmPool() {
   return 'q';
 }
 function mmSeatId(band, seat) { return `${P2P.prefix}mm-${String(VERSION).replace(/\W/g, '')}-${mmPool()}-${band}-${seat}`; }
-// 等得越久，能接受的段位差越大：先只找同段，10 秒后放宽到相邻一段，25 秒后放宽到两段
 function mmSpan() { if (MM.kind !== 'ranked') return 0; const s = (Date.now() - MM.t0) / 1000; return s < 10 ? 0 : s < 25 ? 1 : 2; }
 function mmInfo() { return MM.kind === 'ranked' && typeof rkMatchInfo === 'function' ? rkMatchInfo() : null; }
 function mmStop() {
@@ -599,7 +569,6 @@ async function mmStart(kind) {
   if (!ok) { netStatus('直连组件加载失败，检查一下网络后再试'); netReset(); return; }
   mmSit(sess, 0);
 }
-// 占座：从 0 号座开始找空的
 function mmSit(sess, seat) {
   if (sess !== P2P.sess || !MM.on) return;
   if (seat >= MM_SEATS) {                      // 这一段的座位都满了（很少见）：不占座，只去敲门
@@ -628,7 +597,7 @@ function mmSitAs(sess, id, seat) {
   });
   peer.on('error', err => {
     if (!live()) return;
-    if (err.type === 'peer-unavailable') { if (MM.onMiss) MM.onMiss(); return; }   // 敲的座位没人
+    if (err.type === 'peer-unavailable') { if (MM.onMiss) MM.onMiss(); return; }
     if (!opened && err.type === 'unavailable-id') {   // 座位被人占了：换下一个
       try { peer.destroy(); } catch (e) {}
       P2P.peer = MM.peer = null;
@@ -639,15 +608,12 @@ function mmSitAs(sess, id, seat) {
     if (MM.onMiss && (err.type === 'webrtc' || err.type === 'negotiation-failed')) MM.onMiss();
   });
 }
-// 有人来敲门：看看是不是合适的对手
 function mmIncoming(sess, peer, conn) {
   const live = () => sess === P2P.sess && peer === P2P.peer;
   const refuse = () => { conn.on('open', () => { try { conn.send({ sys: 'full' }); } catch (e) {} setTimeout(() => { try { conn.close(); } catch (e) {} }, 400); }); };
   if (!live() || !MM.on || MM.busy || P2P.conn) return refuse();
   MM.busy = true;
   P2P.conn = conn;
-  // 收尾一定要把 MM.busy 放开：敲门那边要是先挂了（p2pWire 的 gone() 会先把 P2P.conn 清掉），
-  // 只看 P2P.conn 的话 drop 永远不跑，这个 busy 就一直卡着，之后谁都匹配不上
   let timer = 0;
   const drop = () => {
     if (drop.done) return;
@@ -657,8 +623,8 @@ function mmIncoming(sess, peer, conn) {
     clearTimeout(timer);
     try { conn.close(); } catch (e) {}
   };
-  conn.on('close', () => { if (!NET.open) drop(); });   // 敲门的人先断了：马上放开下一轮
-  timer = setTimeout(() => { if (live() && !NET.open) drop(); }, 20000);   // 和敲门那边一样，网络慢时也等得到
+  conn.on('close', () => { if (!NET.open) drop(); });
+  timer = setTimeout(() => { if (live() && !NET.open) drop(); }, 20000);
   p2pWire(conn, sess, 'host', () => {}, m => {
     if (m.sys === 'hello') {
       const mine = mmInfo(), theirs = m.mm || {};
@@ -677,14 +643,13 @@ function mmIncoming(sess, peer, conn) {
     if (m.sys) onSys(m); else onNetMsg(m);
   });
 }
-// 每隔几秒去敲一轮门：只敲编号比自己小的座位，同段优先，等久了再往相邻的段找
 function mmTargets() {
   const span = mmSpan(), out = [];
   const bands = [MM.band];
   for (let d = 1; d <= span; d++) { if (MM.band - d >= 0) bands.push(MM.band - d); if (MM.band + d < MM_BANDS) bands.push(MM.band + d); }
   for (const b of (MM.kind === 'ranked' ? bands : [0])) for (let s = 0; s < MM_SEATS; s++) {
     const id = mmSeatId(b, s);
-    if (id < MM.myId || !MM.myId.startsWith(P2P.prefix + 'mm-')) out.push(id);   // 没占到座位的人可以敲所有的门
+    if (id < MM.myId || !MM.myId.startsWith(P2P.prefix + 'mm-')) out.push(id);
   }
   return out;
 }
@@ -693,7 +658,7 @@ async function mmProbeLoop(sess, peer) {
   while (live()) {
     for (const id of mmTargets()) {
       if (!live() || NET.open) return;
-      if (MM.busy) break;                       // 正有人在敲我的门，这一轮先不出去敲
+      if (MM.busy) break;
       const r = await mmKnock(sess, peer, id);
       if (r === 'matched' || !live()) return;
     }
@@ -712,8 +677,6 @@ function mmKnock(sess, peer, id) {
       MM.knocking = null;
       done(r);
     };
-    // 座位上的人没回应（多半已经走了）5 秒就换下一个；回应了只是网络慢、还在连（来回 800ms 时要六七秒），最多等到 20 秒。
-    // 以前一律 5 秒就放弃：网络慢时房主那边刚回“ready”就被挂断，房主以为配上了、退出了排队，两边都匹配不上
     const t0 = Date.now();
     let t = setTimeout(function wait() {
       const s = conn.peerConnection && conn.peerConnection.iceConnectionState;
@@ -743,7 +706,6 @@ function mmKnock(sess, peer, id) {
     });
   });
 }
-// 配对成功：停止排队，房主把座位让出来
 function mmMatched(peer, role) {
   const kind = MM.kind;
   if (kind === 'ranked' && NET.oppUid) MM.avoid = { uid: NET.oppUid, until: Date.now() + MM_AVOID };
@@ -754,5 +716,5 @@ function mmMatched(peer, role) {
   setTimeout(() => { try { if (!peer.destroyed && !peer.disconnected) peer.disconnect(); } catch (e) {} }, 600);
 }
 
-// 关网页或切到别的应用被系统关掉时，尽量告诉对方
+// --- Module Execution ---
 window.addEventListener('pagehide', () => { if (p2pOpen()) p2pSend({ sys: 'left' }); });

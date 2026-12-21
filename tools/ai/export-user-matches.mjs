@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 将云端管理员接口里的匿名训练样本逐行导出；把输出重定向到模型目录之外的临时文件。
-// RENYING_ADMIN_ENDPOINT=https://worker.example node tools/ai/export-user-matches.mjs > /tmp/renying-user-matches.jsonl
+/** @module tools/ai/export-user-matches.mjs — Export User Matches module. */
+
 const endpoint = String(process.env.RENYING_ADMIN_ENDPOINT || '').replace(/\/$/, '');
 const token = String(process.env.RENYING_ADMIN_TOKEN || '');
 if (!/^https?:\/\//.test(endpoint) || !token) {

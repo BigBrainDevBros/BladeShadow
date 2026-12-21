@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/xuanwu.js — Xuanwu module. */
+
 Object.assign(ULTS, {
-  // ---- 玄武 · 大招 E：玄武镇岳（tortoiseslam） ----
   tortoiseslam: { name: '玄武镇岳', desc: '化出玄甲龟盾蓄势护体，恢复全部架势并获强效霸体，随即向当前层引爆三连镇岳震波，强破格挡并击飞近敌。',
     begin(f) {
       f.sp = 'brace'; f.spN = 0; f.vx = 0; f.spPose = 'ts_shoulder'; f.invul = 0.5;

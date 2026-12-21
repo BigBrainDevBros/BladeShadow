@@ -1,8 +1,9 @@
-// ======================= 问剑密卷 (肉鸽无尽试炼) =======================
-// 本文件：问剑密卷（无尽爬塔）：存档 / 读档 / 继续、每层之间选秘卷（showTowerPerkModal）、下一层。秘卷本身在 22-scrolls.js。
-// 秘卷的目录和效果都在 22-scrolls.js；这里是爬塔的流程：开局、过层抽卷、存档续玩
+/** @module src/game/04-modes/22-modes-02-tower.js — 22 Modes 02 Tower module. */
+
+// --- Constants & State ---
 const TOWER_SAVE_KEY = 'renying-tower-run';
 
+// --- Internal Helpers ---
 function saveTowerRun() {
   if (M.mode === 'tower' && M.phase !== 'end' && A && A.hp > 0) {
     const run = {
@@ -31,7 +32,10 @@ function clearTowerRun() {
   try { localStorage.removeItem(TOWER_SAVE_KEY); } catch (e) {}
 }
 
+// --- Constants & State ---
 let towerHero = 0;
+
+// --- Internal Helpers ---
 function renderTower() {
   const badge = document.getElementById('towerRecordBadge');
   if (badge) badge.textContent = `最高通关：第 ${PROF.towerMaxFloor || 1} 层`;
@@ -79,7 +83,7 @@ function startTower(heroIdx, isWatch = false) {
 
 function resumeTower() {
   const run = loadTowerRun();
-  if (!run) { bpStart('tower', { isWatch: false }); return; }   // 没有存档就和「开启新试炼」一样先去点将台选人
+  if (!run) { bpStart('tower', { isWatch: false }); return; }
   initAudio();
   paused = false;
   towerHero = run.hero !== undefined ? run.hero : towerHero;
@@ -124,7 +128,7 @@ function showTowerPerkModal() {
   modal.classList.remove('has-5-choices');
   choicesEl.classList.remove('choices-5');
   const picked = scDraw(A.ch.id, M.towerPerks || [], 3);
-  if (!picked.length) { nextTowerFloor(); return; }   // 这个侠客能拿的秘卷全拿完了
+  if (!picked.length) { nextTowerFloor(); return; }
   const reso = scResoLines(M.towerPerks || []);
   choicesEl.innerHTML = picked.map(p => `<div class="tower-perk-card${p.r === 'x' ? ' cursed' : p.r === 'l' ? ' legend' : ''}" data-perk="${p.id}">
       <div class="tp-icon">${scIcon(p)}</div>
@@ -174,7 +178,6 @@ function nextTowerFloor() {
   let nextFoe = Math.floor(Math.random() * CHARS.length);
   if (nextFoe === A.chIdx && CHARS.length > 1) nextFoe = (nextFoe + 1) % CHARS.length;
   B.setChar(nextFoe);
-  // 难度提升只提升 AI 应对逻辑，不提升血量数值！
   let lv = 'easy';
   if (M.towerFloor >= 12) lv = 'impossible';
   else if (M.towerFloor >= 8) lv = 'adaptive';
@@ -184,7 +187,7 @@ function nextTowerFloor() {
   if (M.watchAi) A.ctrl = new AICtrl('god');
   B.ctrl = new AICtrl(lv);
   if (!M.watchAi) recBegin('loc');
-  startRound();   // 每层满血开打（和其他 1v1 一样）；秘卷的开局效果在 startRound 里生效
+  startRound();
   if (!M.watchAi) saveTowerRun();
   say(M.watchAi ? `天道爬塔 · 第 ${M.towerFloor} 层` : `万仞剑阁 · 第 ${M.towerFloor} 层`, 1.4);
 }

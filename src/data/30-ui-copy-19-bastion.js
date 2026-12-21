@@ -1,4 +1,5 @@
-// 英文界面词条 · 天枢城守境（独立 2D 俯视角模式）：{ 中文原文: 英文译文 }
+/** @module src/data/30-ui-copy-19-bastion.js — 30 UI Copy 19 Bastion module. */
+
 Object.assign(UI_COPY_EN, {
   "天枢守境": "Tianshu Bastion",
   "点击地图队友或按 [T] 传音降临": "Click minimap ally or press [T] to TP",

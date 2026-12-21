@@ -1,11 +1,12 @@
-  <div id="single" class="scr">
+<!-- src/pages/02-mode-hall.html — 02 Mode Hall markup. -->
+<div id="single" class="scr">
     <div class="panel singlep">
       <div class="mode-title-wrap">
         <h2 id="singleT">习武</h2>
         <p class="sub" id="singleSub" style="margin:4px 0 0">选择 AI 难度与对手境界，在实战对局中锤炼招式攻防</p>
       </div>
 
-      <!-- 习武大厅：对练、大型团战、训练场、江湖历练 -->
+      
       <div class="xiwu-studio">
       <div class="single-nav-deck play-deck">
         <div class="xiwu-category-tabs" id="xiwuCatTabs" role="tablist">
@@ -32,7 +33,7 @@
         </div>
 
         <div class="single-tabs xiwu-mode-deck" id="singleTabs">
-          <!-- 实战切磋分区模式 (6 张主卡) -->
+          
           <div class="xiwu-cat-group" data-cat-group="combat">
             <div class="xiwu-cards-row">
               <button data-tab="cpu" class="sel" type="button"><span class="tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#ic-swords"/></svg></span><b class="pt-n">对战电脑</b><span class="pt-d">1v1（2人）· 难度自选</span><span class="mode-info-btn" role="button" tabindex="0" data-mode-info="cpu" title="玩法说明" aria-label="玩法说明">i</span></button>
@@ -45,7 +46,7 @@
             </div>
           </div>
 
-          <!-- 大型团战与新玩法分区 -->
+          
           <div class="xiwu-cat-group" data-cat-group="large" style="display:none">
             <div class="xiwu-cards-row">
               <button data-tab="melee" type="button" id="cardMelee"><span class="tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#ic-squad"/></svg></span><b class="pt-n">群雄会战</b><span class="pt-d">3v3–16v16（6–32人同屏）</span><span class="mode-info-btn" role="button" tabindex="0" data-mode-info="melee" title="玩法说明" aria-label="玩法说明">i</span></button>
@@ -65,7 +66,7 @@
             </div>
           </div>
 
-          <!-- 江湖历练分区模式 (3 张主卡) -->
+          
           <div class="xiwu-cat-group" data-cat-group="story" style="display:none">
             <div class="xiwu-cards-row">
               <button data-tab="stage" type="button"><span class="tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#ic-pine"/></svg></span><b class="pt-n">守关挑战</b><span class="pt-d">六章三十关</span><span class="mode-info-btn" role="button" tabindex="0" data-mode-info="stage" title="玩法说明" aria-label="玩法说明">i</span></button>
@@ -74,7 +75,7 @@
             </div>
           </div>
 
-          <!-- 测试兼容保留标签 -->
+          
           <button data-tab="maps" style="display:none" type="button" aria-hidden="true"></button>
           <button data-act="rouge" style="display:none" type="button" aria-hidden="true"></button>
         </div>
@@ -88,7 +89,7 @@
         </div>
         <p class="xiwu-info-body" id="xiwuInfoBody"></p>
       </div>
-      <!-- 电脑境界：大厅最上面，对电脑的各模式（论剑、3v3、2v2、天机、山河异境、神决）共用这一条，选了会记住。见 src/game/05-ui/21-buttons-01-screen-controls.js 的 setPickLevel -->
+      
       <div id="aiLvHome">
         <div class="ai-lv-bar" id="aiLvBar">
           <div class="sec-head-row">
@@ -124,7 +125,7 @@
               <div class="xiwu-preset-meta"><span class="xiwu-preset-lbl">当前配置</span><span id="xiwuQuickInfo"></span></div>
               <div class="xiwu-presets"><label for="xiwuPresetSelect">常用方案</label><select id="xiwuPresetSelect"><option value="">读取或保存方案</option></select><button class="ghost small" id="xiwuPresetSave" type="button">保存当前</button><button class="ghost small" id="xiwuPresetDelete" type="button" disabled>删除方案</button></div>
             </div>
-            <!-- 战场规则变式：常规标准（融合动态天机异变） / 通天神决 -->
+            
             <div class="xiwu-mutator-row">
               <span class="mutator-label">战场规则：</span>
               <div class="mutator-pills seal-group" id="mutatorPills" role="group" aria-label="战场规则">
@@ -133,7 +134,7 @@
               </div>
               <span class="mutator-hint">常规标准已融合动态天机异变，全模式同步生效</span>
             </div>
-            <!-- 默认团队战术：仅在含 AI 队友的多人对抗模式显示 -->
+            
             <div class="xiwu-tactic-row" id="xiwuTacticRow" hidden>
               <span class="mutator-label">默认战术：</span>
               <div class="xiwu-tactic-pills" id="xiwuTacticPills" role="group" aria-label="默认团队战术">
@@ -145,9 +146,8 @@
               <span class="xiwu-tactic-hint" id="xiwuTacticHint">根据阵容、地形与战局实时切换最优战术与分工</span>
             </div>
 
-
       <div class="xiwu-mode-content">
-      <!-- 对战电脑 (Choosing AI) -->
+      
       <div data-sec="cpu" class="single-sec-pane">
         <div class="sec-head-row">
           <h3 class="spt">对战电脑</h3>
@@ -173,7 +173,7 @@
         </div>
       </div>
 
-      <!-- 3v3 门派车轮战 -->
+      
       <div data-sec="tag3" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">3v3 门派车轮战</h3>
@@ -194,7 +194,7 @@
         </div>
       </div>
 
-      <!-- 2v2 组队对决 (Inline Right-hand Panel) -->
+      
       <div data-sec="watch2v2" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">2v2 组队对决</h3>
@@ -222,7 +222,7 @@
         </div>
       </div>
 
-      <!-- 群雄会战 · 3v3 / 5v5 / 8v8 / 10v10 / 16v16 -->
+      
       <div data-sec="melee" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">群雄会战 · 大型同屏混战</h3>
@@ -249,7 +249,7 @@
         </div>
       </div>
 
-      <!-- 夺旗争锋 · 2v2–10v10 -->
+      
       <div data-sec="ctf" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">夺旗争锋 · 团队护旗战</h3>
@@ -276,7 +276,7 @@
         </div>
       </div>
 
-      <!-- 四象争锋 · 2v2v2v2–8v8v8v8 -->
+      
       <div data-sec="quad" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">四象争锋 · 四方混战</h3>
@@ -302,7 +302,7 @@
         </div>
       </div>
 
-      <!-- 无尽试炼 · 逐波递增生存战 -->
+      
       <div data-sec="gauntlet" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">无尽试炼 · 车轮生存战</h3>
@@ -321,7 +321,7 @@
         </div>
       </div>
 
-      <!-- 闯关模式（已与同袍肉鸽多人模式深度融合：二十侠客专属斩妖列传） -->
+      
       <div data-sec="stage" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">二十侠客斩妖传 · 同袍肉鸽共斗</h3>
@@ -335,7 +335,7 @@
         <p class="netnote" id="stNote"></p>
       </div>
 
-      <!-- 侠客列传 -->
+      
       <div data-sec="saga" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">侠客列传</h3>
@@ -345,7 +345,7 @@
         <div class="saga-wrap"><div class="saga-heroes" id="sagaHeroes"></div><div class="saga-route" id="sagaRoute"></div></div>
       </div>
 
-      <!-- 训练场：连招试炼、招式教学、自由与情景、天道演武（四大独立入口与入场前配置） -->
+      
       <div data-sec="train train-trials train-lesson train-free train-watch" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt" id="trainPaneHeading">连招试炼</h3>
@@ -472,7 +472,7 @@
         </div>
       </div>
 
-      <!-- 问剑密卷 · 肉鸽无尽试炼 -->
+      
       <div data-sec="tower" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">问剑密卷 · 肉鸽无尽试炼</h3>
@@ -492,7 +492,7 @@
         </div>
       </div>
 
-      <!-- 天机乱斗 · 乾坤异变 -->
+      
       <div data-sec="chaos" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">天机乱斗 · 乾坤异变</h3>
@@ -511,7 +511,7 @@
         </div>
       </div>
 
-      <!-- 墨球蹴鞠 · 把墨球打进对方球门（src/game/04-modes/22-modes-09-cuju/） -->
+      
       <div data-sec="cuju" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">墨球蹴鞠 · 先进三球</h3>
@@ -543,7 +543,7 @@
         <p class="netnote" style="text-align:left">本地双人：1P 用 WASD + X 或鼠标，2P 用方向键 + K 攻击、U 和 O 放技能、I 放大招。</p>
       </div>
 
-      <!-- 灵坛争锋 · 占领灵坛 + 无限复活 -->
+      
       <div data-sec="koth" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">灵坛争锋 · 占领灵坛</h3>
@@ -557,7 +557,7 @@
         </div>
       </div>
 
-      <!-- 江湖百戏 · 趣味小游戏轮换 -->
+      
       <div data-sec="party" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">江湖百戏 · 五局三胜</h3>
@@ -570,7 +570,7 @@
         </div>
       </div>
 
-      <!-- 武林大会 · 4/8/16人单败淘汰赛 -->
+      
       <div data-sec="tournament" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">武林大会 · 单败淘汰赛</h3>
@@ -599,7 +599,7 @@
         </div>
       </div>
 
-      <!-- 山河异境 · 投票选地图 -->
+      
       <div data-sec="maps" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">山河异境 · 投票选地图</h3>
@@ -613,7 +613,7 @@
         </div>
       </div>
 
-      <!-- 通天神决 · 神魔乱斗 -->
+      
       <div data-sec="mayhem" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">通天神决 · 神魔乱斗</h3>
@@ -639,4 +639,3 @@
       <div class="row" style="margin-top:0"><button class="ghost" data-back>返回主菜单</button></div>
     </div>
   </div>
-

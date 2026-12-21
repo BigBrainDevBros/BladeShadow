@@ -1,3 +1,6 @@
+/** @module src/game/02-combat/11-loop-04-frame-camera.js — 11 Loop 04 Frame Camera module. */
+
+// --- Internal Helpers ---
 function qfxBest() { try { return +localStorage.getItem('renying-qfx') || 0; } catch (e) { return 0; } }
 function extToast(msg, dur = 4.5) {
   const el = $id('extToast'); if (!el) return;
@@ -11,16 +14,18 @@ function qfxCleared(n) {
   const chName = { 3: '山门', 6: '竹林', 10: '剑冢' }[n];
   if (r) extToast(`${chName}已破！`);
 }
+
+// --- Module Execution ---
 window.addEventListener('message', e => {
   const fr = $id('extFrame'); if (!fr || e.source !== fr.contentWindow) return;
   const d = e.data; if (d && d.qfx === 'wave') qfxCleared(d.n | 0);
 });
-// 主循环：无论这一帧里哪里出错，都保证下一帧照常运行（不会让游戏“卡死”）
-// 画质自动降一档：玩家没在设置里手动选过画质时，对局里（不算首页演示、观战、暂停）累计约 6 秒不到 40 帧，
-// 就降一档（极高 → 中 → 低）并提示一句。手动选过画质就再也不动；帧率上限设成 30 的也不动。
+
+// --- Constants & State ---
 const AUTOQ = { slowT: 0, n: 0, t0: 0, fps: 60 };
+
+// --- Internal Helpers ---
 function autoQualityTick(now) {
-  // 自己按真实时间数帧：FPS 那个数用的是封顶 0.04 秒的帧间隔，真卡到几帧的时候它还显示 25
   if (!AUTOQ.t0) AUTOQ.t0 = now;
   AUTOQ.n++;
   const span = now - AUTOQ.t0;
@@ -36,7 +41,7 @@ function autoQualityTick(now) {
   toast(SETTINGS.quality === 'mid' ? '画面有点卡，已自动调成中画质（可在设置里改回）' : '画面还是卡，已自动调成低画质（可在设置里改回）');
 }
 function frame(now) {
-  if (EXT.on || (typeof bastion2dActive === 'function' && bastion2dActive())) { last = now; requestAnimationFrame(frame); return; }   // 正在玩青锋行或天枢守境：刃影这边不画也不算
+  if (EXT.on || (typeof bastion2dActive === 'function' && bastion2dActive())) { last = now; requestAnimationFrame(frame); return; }
   try { frameBody(now); }
   catch (e) { frame.errs = (frame.errs || 0) + 1; if (frame.errs <= 3) console.error('刃影：这一帧出错了，已跳过', e); }
   requestAnimationFrame(frame);
@@ -128,7 +133,6 @@ function updateCamera(dt) {
     cam.y = damp(cam.y, Math.min(0, A.y * 0.4), 6, dt);
     return;
   }
-  // 大型团战（3v3 ~ 8v8）：以玩家自己和附近 950px 内的战友/敌人为中心取景，不把人物缩成蚂蚁
   if (isLargeTeam()) {
     const specF = (typeof SPEC_HUD !== 'undefined' && SPEC_HUD.focusIdx >= 0 && typeof spectatorHudAvail === 'function' && spectatorHudAvail()) ? fighterByIdx(SPEC_HUD.focusIdx) : null;
     const lf = (specF && !specF.hidden && specF.hp > 0) ? specF : fighterByIdx(localIdx());
@@ -188,7 +192,6 @@ function updateCamera(dt) {
     minX = Math.min(A.x, B.x); maxX = Math.max(A.x, B.x); minY = Math.min(0, A.y, B.y);
   }
   const mid = (minX + maxX) / 2, d = maxX - minX, base = H / 560;
-  // 2v2 / 同袍肉鸽：多名侠客同台，镜头退一档，把 2600 宽的奇阵擂台框得舒服些
   const padW = isMulti() ? 680 : 340;
   const fitW = W / ((d + padW) * base);
   const top = -minY + 170;
@@ -212,14 +215,12 @@ function updateCamera(dt) {
   const ce = cineEnv();
   if (ce > 0 && cine.owner) { zoomMul *= 1 + 0.4 * ce; focus = lerp(focus, cine.owner.x, 0.6 * ce); }
   const minZoom = is2v2() ? 0.4 : cujuOn() ? 0.5 : 0.6;
-  // 1v1 用原本的曲线；2v2 基准更小（近身也会留出擂台与灯火），并压低上限
   const wantBase = is2v2() ? clamp(1.08 - d / 2600, minZoom, 1.0) : clamp(1.42 - d / 1000, minZoom, 1.35);
-  // 2v2 再压一个上限，近身缠斗时也不回到 1.0+ 的贴脸视角（1v1 不设上限，保持原曲线）
   const maxZoom = is2v2() ? 0.70 : Infinity;
   const userZoomedIn = uz > 1.01;
   let want = clamp(Math.min(wantBase * zoomMul, fit, maxZoom) * uz, 0.32, userZoomedIn ? 1.85 : maxZoom);
   const pf = paperFX();
-  if (pf) { want = lerp(want, W / ((STAGE_W + 220) * base), pf.a); focus = lerp(focus, STAGE_W / 2, pf.a); }   // 宣纸：镜头拉远，整张图一览无余
+  if (pf) { want = lerp(want, W / ((STAGE_W + 220) * base), pf.a); focus = lerp(focus, STAGE_W / 2, pf.a); }
   cam.zoom = damp(cam.zoom, want, want < cam.zoom ? 12 : (ce > 0 ? 9 : 4), dt);
   if (!userZoomedIn) cam.zoom = Math.min(cam.zoom, fit, maxZoom);
   cam.y = damp(cam.y, Math.min(0, minY * 0.35), 4, dt);
@@ -234,7 +235,6 @@ function updateCamera(dt) {
   }
 }
 const worldScale = () => (H / 560) * cam.zoom;
-// 墨羽大招「符阵」：整张图化作宣纸。返回放符的人和 0~1 的浓淡
 function paperFX() {
   if (isLargeTeam()) return null;
   const f = allFighters().find(x => x && x.state === 'special' && x.ch.ult === 'inkdragon');

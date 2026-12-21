@@ -1,10 +1,12 @@
+/** @module src/game/04-modes/22-modes-18-tournament/02-bracket-and-sync.js — 02 Bracket And Sync module. */
+
+// --- Internal Helpers ---
 function tourRoundNames(size) {
   if (size === 4) return ['半决赛', '总决赛'];
   if (size === 16) return ['十六强赛', '八强赛', '半决赛', '总决赛'];
   return ['八强赛', '半决赛', '总决赛'];
 }
 
-// 标准单败淘汰种子对阵（保证 1 号与 2 号种子分处上下半区，仅可在总决赛相遇）
 function tourSeedPairs(size) {
   const n = TOUR_SIZES.includes(size) ? size : 8;
   let order = [0, 1];
@@ -79,12 +81,10 @@ function tourCreate(opts = {}) {
     return { id: i, seed: i + 1, chIdx, human: humanSlot, name: label };
   });
   if (seedMode === 'standard') {
-    // 人类选手固定最高顺位种子（1P/房主 #1，2P/应战 #2，确保上下半区错开），AI 按综合战力排定种子
     const humans = entrants.filter(e => e.human > 0).sort((a, b) => a.human - b.human);
     const ais = entrants.filter(e => e.human === 0).sort((a, b) => tourHeroRating(b.chIdx) - tourHeroRating(a.chIdx));
     entrants = [...humans, ...ais];
   } else {
-    // 随机抽签：确定性 Fisher-Yates 洗牌
     for (let i = entrants.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       const tmp = entrants[i]; entrants[i] = entrants[j]; entrants[j] = tmp;
@@ -188,7 +188,6 @@ function tourSimAllAi() {
   return count;
 }
 
-// 自动推进赛程：自动快结 AI 场次；全 AI 观战模式下自动倒计时开打下一场
 function tourAutoStep() {
   tourCancelAuto();
   if (!TOUR || !TOUR.autoAdvance || TOUR.champion >= 0) return 0;
@@ -217,7 +216,6 @@ function tourToggleAuto(forceVal) {
   return TOUR.autoAdvance;
 }
 
-// 联机武林大会同步（完全在回滚循环之外，对战仍走标准 rollStart 保证确定性）
 function tourSerialize(tour) {
   if (!tour) return null;
   return {
@@ -295,7 +293,6 @@ function tourPlayMatch(roundIdx, matchIdx, spectate = false) {
   if (typeof initAudio === 'function') initAudio();
   paused = false;
 
-  // 联机赛程中房主 vs 应战者直面对决：走标准回滚联机通道（rollStart），保持 100% 回滚确定性
   if (TOUR.online && bothHuman && typeof NET !== 'undefined' && NET.open) {
     if (NET.role !== 'host') {
       if (typeof toast === 'function') toast('请等待擂主开启本场联机对决');
@@ -346,5 +343,5 @@ function tourOnMatchEnd(w) {
   return true;
 }
 
-// 3. 可分享赛果与排名编码（纯 JS Base64URL，兼容浏览器与 Node VM）
+// --- Constants & State ---
 const TOUR_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';

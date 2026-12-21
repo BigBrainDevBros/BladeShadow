@@ -1,10 +1,7 @@
-// ======================= 侠客说明：中文 → 英文 =======================
-// 选人页（BP）右边的侠客说明、招式卡：被动、技能、绝技、大招、每一招的名字和说明。
-// 写法和 30-ui-copy chunks 一样（{ 中文原文: 英文译文 }），只是这批全是侠客数据里的长句，单独放一个文件；
-// 改了 src/data/heroes/ 里的中文，这里对应的那一行也要跟着改，不然那一句会退回中文。
-// 找 bug 提示：英文界面里某句侠客说明还是中文，多半是 src/data/heroes/ 里的中文改过、这里的键没跟着改。
+/** @module src/data/31-hero-copy.js — 31 Hero Copy module. */
+
+// --- Module Execution ---
 Object.assign(UI_COPY_EN, {
-  // 青锋
   "剑意": "Sword Intent",
   "剑意流转，聚气比常人快 10%。体量身法均称（1.02），剑气与疾风斩攻守自如。": "Sword intent flows freely: builds meter 10% faster than others. Balanced build and footwork (1.02), equally at home attacking or defending with Sword Qi and Gale Slash.",
   "一步居合，身随刀走，直穿敌身；锋刃掠过处施加【居合斩穴】强定身（0.65 秒），并立即重置瞬步冲刺冷却。途中若遇墨阵，一刀两断。": "A single iaido step: the body follows the blade straight through the enemy. The edge applies [Iaido Pressure Point], a hard root (0.65s), and instantly resets the dash cooldown. Any Ink Trap in the way is cut in two.",
@@ -37,7 +34,6 @@ Object.assign(UI_COPY_EN, {
   "突进": "Dash",
   "远距": "Long Range",
   "居合绝技": "Iaido Ultimate",
-  // 绯影
   "身轻": "Featherweight",
   "身法最快、出手最疾，体格轻巧（0.82）且气血充实（800）。架势耐力韧性提升（95/9%微伤），身手矫捷，唯有以疾速、背刺与影遁分身取胜。": "Fastest movement and quickest strikes, light frame (0.82) with solid health (800). Tougher guard (95 / 9% chip). Agile, and wins only through speed, backstabs and Shadow Blink decoys.",
   "结印 0.3 秒后入影（结印时站着不动），影子 0.15 秒跨层掠到对手背后施展十字绞杀（只伤血，不让对手僵直）。此后 1.5 秒内，下一击威力暴涨 50%。": "Form a hand seal for 0.3s (standing still), then sink into shadow and reach the enemy's back across layers in 0.15s for a cross strike (damage only, no stagger). For 1.5s afterward, your next hit deals 50% more.",
@@ -69,7 +65,6 @@ Object.assign(UI_COPY_EN, {
   "闪身突进": "Blink Dash",
   "远距暗器": "Ranged Projectile",
   "近身绝杀": "Close-Range Execution",
-  // 铁山
   "霸体": "Super Armor",
   "玄铁重甲冠绝群雄，气血深厚（900），体量威严（1.35）。重斩与蓄力斩自带霸体减伤20%，巨刃沉身格挡稳健（115架势/8%微伤），刚猛沉稳。": "Unmatched black-iron armor, deep health (900), imposing build (1.35). Heavy and charged slashes have super armor with 20% damage reduction; the great blade gives a steady guard (115 guard / 8% chip). Fierce and steady.",
   "双手擎刀，怒砸大地，地裂冲击波范围大增（扩大35%）。起手带霸体（抵挡1次攻击），砸地直击施加【撼地重震】（0.45 秒脑震荡），把人掀上云霄。唯腾空者不受地裂所侵。": "Grip the blade with both hands and smash the ground; the shockwave area is 35% larger. Super armor on startup (absorbs 1 hit). A direct hit applies [Earthshaker Stun] (0.45s concussion) and launches the target sky-high. Only airborne enemies avoid the fissure.",
@@ -100,7 +95,6 @@ Object.assign(UI_COPY_EN, {
   "中距重震": "Mid-Range Quake",
   "突进冲阵": "Charge",
   "全屏撼地": "Full-Screen Quake",
-  // 凌霜
   "枪尖": "Spear Tip",
   "枪走一线：枪尖命中增伤 25% 且一挑冲天。枪长步稳（1.05体量），枪旋可拨开暗器并保持中线绝对压制。": "The spear travels in a line: tip hits deal 25% more damage and launch. Long spear, steady stance (1.05 build); Spear Whirl knocks away projectiles and keeps total control of the center line.",
   "先退一步让开身位，再回身一枪极远距离直取咽喉（判定延伸至 235 像素）。枪尖极远端挑中触发【枪尖穿心】（同一目标最多连挑 3 次，第 4 记强力震飞脱离）；枪旋余劲立时回转。": "Step back to make space, then turn and thrust at extreme range for the throat (reach extends to 235 px). A tip hit at max range triggers [Heart Pierce] (up to 3 launches on the same target; the 4th knocks them away hard). Spear Whirl's cooldown comes back right away.",
@@ -133,7 +127,6 @@ Object.assign(UI_COPY_EN, {
   "中距突刺": "Mid-Range Lunge",
   "近战枪旋": "Melee Whirl",
   "全域刹那": "Global Time Freeze",
-  // 流云
   "御风": "Wind Rider",
   "御风而行，三段跳与开扇疾冲来去自如；龙卷自平地而起卷敌浮空。折扇迎风架势大幅强化（112架势/7%微穿透），身法飘忽制胜。": "Rides the wind: triple jump and Fan Flourish dashes go anywhere, and tornadoes lift enemies off the ground. The folding fan greatly strengthens guard (112 guard / 7% chip); wins with elusive movement.",
   "挥扇生风，一次扇出上下两道风刃（每道 28 伤害）。此招【无长硬直】，附带风暴推力（360 像素击退）；连飞羽轻镖也一并吹散。": "A sweep of the fan sends out two wind blades, high and low (28 damage each). [No long stagger], with a strong storm push (360 px knockback); it also blows away Feather Darts.",
@@ -166,7 +159,6 @@ Object.assign(UI_COPY_EN, {
   "远距风刃": "Long-Range Wind Blade",
   "中距退扇": "Mid-Range Fan Dash",
   "全域龙卷": "Global Tornado",
-  // 雷鸣
   "连环": "Chain Fists",
   "六连重拳如惊雷，金刚体魄筋骨强横（885血/1.22体量）；架势耐力深厚且回涌较快（32/秒），金刚雷铠御守引雷反击，防守沉稳转守为攻。": "Six thunderous heavy punches and a vajra body (885 HP / 1.22 build); deep guard that recovers quickly (32/s). Vajra Armor blocks and calls down lightning to counter, turning defense into offense.",
   "身化雷光贴地疾冲。一拳贯穿附带【触电麻痹】（0.38 秒电击瘫痪硬直），起手片刻后化为雷光霸体。": "Become a bolt of lightning and dash along the ground. The punch pierces through and applies [Electrified] (0.38s paralysis stun), gaining lightning super armor shortly after startup.",
@@ -198,7 +190,6 @@ Object.assign(UI_COPY_EN, {
   "电光突进": "Lightning Dash",
   "反震雷铠": "Counter Armor",
   "全域天雷": "Global Thunder",
-  // 墨羽
   "笔锋": "Brush Tip",
   "墨韵宗师宗风深沉（1.10体量），墨阵定身强行封锁走位；墨水屏障加持架势耐力（115），蓄力挥洒自如，更有【墨韵护体】减免重创，专破铁山等钝重武夫。": "Deep and steady ink master (1.10 build); Ink Traps root and lock down movement. The ink barrier boosts guard (115); charged strokes flow freely, and [Ink Ward] reduces heavy hits. Built to break slow brawlers like Tie Shan.",
   "提笔画出一池宽 115 像素的墨阵。踏入者陷入【深墨禁锢】（0.48 秒定身 + 2.8 秒迟缓）；再按 Q 可随时引爆。": "Paint an ink pool 115 px wide. Anyone who steps in suffers [Deep Ink Bind] (0.48s root + 2.8s slow); press Q again to detonate it at any time.",
@@ -231,7 +222,6 @@ Object.assign(UI_COPY_EN, {
   "中距阵地": "Mid-Range Zone",
   "远距墨符": "Long-Range Talisman",
   "全图绝杀": "Map-Wide Finisher",
-  // 月华
   "月镜格开近战必出反斩锁定惩罚；体态仙灵（0.92体量/780血），自带月魄神罡（110架势/6%微透伤）与脱战自愈，以静制动。": "Moon Mirror parries melee attacks and always counters with a locking slash; graceful frame (0.92 build / 780 HP) with moon-spirit guard (110 guard / 6% chip) and out-of-combat healing. Waits, then strikes.",
   "举月轮如镜护胸，凝立 0.45 秒。近身来犯者被格开，随之而来的反斩施加【太阴绝罚】（95 伤害、1.05 秒超长硬直）与【禁身锁定】，无从闪避！": "Raise the moon disc like a mirror and stand still for 0.45s. Close attackers are parried, and the counter slash applies [Lunar Judgment] (95 damage, 1.05s long stun) and [Body Lock], leaving no way to dodge!",
   "双月刃体积增大，脱手去程仅为快速轻削（无挑空）；自背后折返的一记附带【背袭破防】（0.78 秒强力击飞与晕眩），专破死守前方的架势。": "Bigger twin moon blades. The outward throw is only a quick light cut (no launch); the return from behind brings [Back Guard Break] (0.78s strong launch and stun), made to break a guard that only faces forward.",
@@ -260,7 +250,6 @@ Object.assign(UI_COPY_EN, {
   "月光幻化身法退后，脱离危险贴身缠斗。": "Moonlight shifts the body backward, out of a dangerous close fight.",
   "反制月镜": "Counter Mirror",
   "中距折返": "Mid-Range Return",
-  // 燕翎
   "御空": "Sky Rider",
   "一飞冲天，羽翼轻捷（0.84体量）；空中回避地面冲击，但空战格挡抗性偏低（85架势），一旦被重兵器挑中需速用腾空闪化解。": "Soars into the sky on light wings (0.84 build); dodges ground shockwaves in the air, but air guard is weaker (85 guard). If a heavy weapon catches you, use Air Dodge quickly.",
   "猎鹰收翼斜下俯冲。命中施加【鹰击钉地】（0.40 秒压制硬直）；自空中出手可借力回升并刷新技能。": "The falcon folds its wings and dives diagonally. A hit applies [Falcon Pin] (0.40s pinned stun); using it from the air bounces you back up and refreshes the skill.",
@@ -294,7 +283,6 @@ Object.assign(UI_COPY_EN, {
   "中距鹰击": "Mid-Range Dive",
   "远距翎羽": "Long-Range Feathers",
   "全域天怒": "Global Wrath",
-  // 玉箫
   "宫商": "Five Notes",
   "以箫为刃，以音为兵。普攻每命中一次积攒一枚音律，不出手时每 2.5 秒也会自己攒一枚（最多 3 枚），清音会把音律一次吹尽：音律越满，音波越大、越快、越重，三律齐鸣时音波可穿透、挑空并令对手失律迟缓。身形清瘦（0.86 体量/775 血），被近身缠斗时要靠回音壁脱身。": "The flute is the blade and sound is the weapon. Each basic hit stores a note, and one also builds on its own every 2.5s while you hold off attacking (up to 3). Clear Tone spends all notes at once: the more notes, the bigger, faster and heavier the sound wave; with all three it pierces, launches and throws the enemy off rhythm (slow). Slim build (0.86 build / 775 HP); escape close fights with Echo Barrier.",
   "横箫一吹，放出一道音波。普攻攒下的音律会一次吹尽：每枚音律让音波更大、更快、伤害 +20；三律齐鸣时音波穿透、挑空、不可斩散，并让对手陷入【绕梁 · 失律】（2.2 秒迟缓）。": "Blow across the flute to release a sound wave, spending every stored note: each note makes the wave bigger, faster and +20 damage. With all three notes the wave pierces, launches, cannot be cut apart, and inflicts [Lingering Tune · Off Rhythm] (2.2s slow).",
@@ -325,7 +313,6 @@ Object.assign(UI_COPY_EN, {
   "远距音波": "Long-Range Wave",
   "中距回音": "Mid-Range Echo",
   "全域绝响": "Global Final Note",
-  // 醉翁
   "酒": "Wine",
   "腰间一壶酒。放任何技能都能添 30 酒（大招也算），打中人 +4（酒 0 到 100，每秒缓慢消退），每点酒增伤 0.5%（满壶 +50%）；酒过半壶就东倒西歪，有两成几率闪开近身攻击。与民同乐至少要半壶酒，并会把酒全部倒光。拳脚短（0.86 臂展）。": "A gourd of wine at the hip. Every skill adds 30 wine (the ultimate too), and each hit +4 (wine runs 0 to 100 and slowly fades). Each point of wine adds 0.5% damage (+50% when full). Past half a gourd you stagger about with a 20% chance to dodge melee attacks. Wine Feast needs at least half a gourd and pours out all of it. Short reach (0.86).",
   "把对手当作客人留下：一座醉翁亭从对手头顶砸落（出手约 0.5 秒落地，射程约 720），罩住了就把人禁锢在亭中 1.5 秒，期间无法移动，但可以用腾空闪脱困；也可以随便打（被打不会飞出亭子）。落地前走开就罩不住。霸体能硬扛。": "Keep the enemy as a guest: a drunken pavilion drops onto their head (lands about 0.5s after casting, range about 720). If it covers them, they are trapped inside for 1.5s and cannot move, but can escape with Air Dodge; they are still free to be hit (hits do not knock them out). Walk away before it lands and it misses. Super armor can tank it.",
@@ -353,7 +340,6 @@ Object.assign(UI_COPY_EN, {
   "中距禁锢": "Mid-Range Bind",
   "远距掷坛": "Long-Range Jar Throw",
   "全图墨染": "Map-Wide Ink",
-  // 勾陈
   "震魄": "Shock",
   "一条铁链拴着一柄方锤，走路时锤子在身边晃荡，出手时整条链子甩出去。飞锤砸中会扯链把对手拽到身前，被锤中的 1.2 秒内对手承受的伤害提高 25%；旋锤抡圆了能连砸带甩。链长（1.25 臂展），但霸体能硬吃飞锤。": "A square hammer on an iron chain swings at the side while walking, and the whole chain whips out to attack. Chain Hook yanks the enemy in on hit, and for 1.2s after being hammered they take 25% more damage; Hammer Whirl spins for repeated smashes and a final throw. Long chain (1.25 reach), but super armor can tank Chain Hook.",
   "把链锤朝对手甩出去（射程约 495），锤头砸中就扯链把对手拽到身前，并施加【震魄】：1.2 秒内对手受到的伤害提高 25%。被格挡或被霸体吃掉时带不动。": "Throw the chain hammer at the enemy (range about 495). On hit the chain yanks them right in front of you and applies [Shock]: 25% more damage taken for 1.2s. It cannot pull a target who blocks or tanks it with super armor.",
@@ -385,7 +371,6 @@ Object.assign(UI_COPY_EN, {
   "远距飞锤": "Long-Range Hook",
   "中距旋锤": "Mid-Range Whirl",
   "全图巨锤": "Map-Wide Hammer",
-  // 凌雀
   "凌雀": "Ling Que",
   "飞梭游侠": "Shuttle Wanderer",
   "雀芒": "Sparrow Mark",
@@ -421,7 +406,6 @@ Object.assign(UI_COPY_EN, {
   "远距飞梭": "Long-Range Shuttle",
   "追踪换影": "Homing Swap",
   "全域悬丝": "Global Threads",
-  // 招式标签前面的 emoji 在页面上会换成印章字，剩下的文字单独查表
   "击飞浮空": "Launch",
   "挑空击倒": "Launch Knockdown",
   "斩穴定身 0.65s": "Pressure Point Root 0.65s",
@@ -488,7 +472,6 @@ Object.assign(UI_COPY_EN, {
   "雀芒印记 5s": "Sparrow Mark 5s",
   "雀芒引爆": "Mark Detonation",
   "悬丝脱困": "Thread Escape",
-  // 招式卡演示动画（画布）上的招式名和标签
   "起奏": "Opening Note",
   "音律 +3": "Notes +3",
   "按住蓄力": "Hold to Charge",
@@ -549,7 +532,6 @@ Object.assign(UI_COPY_EN, {
   "展翼空战": "Wing Air Combat",
   "鹰击钉地": "Falcon Pin",
   "🪶 凌霄破虚": "🪶 Sky Breaker",
-  // ---- 英雄页招式区（src/game/05-ui/18-codex-content/）：标签、被动简介、进阶技巧、趣味台词、宿命篇章、列传 ----
   "左键 · 连击": "Left Click · Combo",
   "按住左键 · 蓄力": "Hold Left Click · Charge",
   "满蓄破防 · 打倒": "Full charge breaks guard · Knockdown",
@@ -566,7 +548,6 @@ Object.assign(UI_COPY_EN, {
   "· 专属皮肤：无": "· Exclusive skin: none",
   "读这条列传": "Read this tale",
   "宿敌": "Nemesis",
-  // 被动简介
   "攒气快 10% · 攻守均衡(870血)": "Meter +10% faster · Balanced (870 HP)",
   "最快移速出手 · 身轻体巧(800血)": "Fastest movement · Light and nimble (800 HP)",
   "重斩蓄力霸体 · 气血冠绝(900血)": "Super armor while charging · Highest HP (900 HP)",
@@ -580,7 +561,6 @@ Object.assign(UI_COPY_EN, {
   "醉意增伤，半醉可闪避近身攻击(885血)": "Drunkenness adds damage; half-drunk dodges melee (885 HP)",
   "被锤中的人 1.2 秒内受伤 +25%(835血)": "Targets hit by the hammer take +25% damage for 1.2 s (835 HP)",
   "子母梭挂雀芒，换影穿刺引爆重置(790血)": "Twin shuttles mark targets; Shadow Pierce detonates and resets (790 HP)",
-  // 进阶技巧
   "疾风斩直击穿身，立时重置剑气冷却": "A direct Gale Slash hit passes through and instantly resets Sword Qi",
   "1.5 秒内再按 Q 瞬回原位": "Press Q again within 1.5 s to snap back to where you were",
   "震地直击得手，回涌 30 架势并减铁壁冲冷却": "A direct Earthquake hit restores 30 guard and cuts the Iron Wall Charge cooldown",
@@ -594,7 +574,6 @@ Object.assign(UI_COPY_EN, {
   "酒过半壶可闪避近战，并可掷坛与民同乐回春": "Past half a jug you dodge melee, and can throw the jug for a shared heal",
   "飞锤拽到身前，接旋锤": "Pull them in with the flying hammer, then follow with the spin",
   "雀芒印记配合换影穿刺，瞬发引爆清空冷却": "Shadow Pierce on a Sparrow Mark detonates it at once and clears cooldowns",
-  // 守关章节
   "竹林": "Bamboo Grove",
   "铁关": "Iron Pass",
   "古寺": "Old Temple",
@@ -608,7 +587,6 @@ Object.assign(UI_COPY_EN, {
   "月宫": "Moon Palace",
   "墨渊": "Ink Abyss",
   "织锦谷": "Brocade Valley",
-  // 列传标题和结局
   "断剑问心": "The Broken Sword",
   "影楼最后一单": "The Shadow House's Last Job",
   "守关人": "The Gatekeeper",
@@ -647,7 +625,6 @@ Object.assign(UI_COPY_EN, {
   "赏金猎人": "Bounty Hunter",
   "千针图": "A Thousand Stitches",
   "一根线": "A Single Thread",
-  // 趣味台词（英雄页每张招式卡下面那行，外面的引号由模板加）
   "师父说他悟性一般，攒气倒是一绝。": "His master says he's an average student, but a genius at building meter.",
   "五剑连刺，每一剑都在心里喊招式名。": "Five thrusts, and he shouts every move name in his head.",
   "憋了半天就为这一下，憋不住就是普通一刀。": "All that holding for one swing. Let go early and it's just a normal cut.",
@@ -752,7 +729,6 @@ Object.assign(UI_COPY_EN, {
   "印记一亮，瞬身穿刺直接清空CD！": "When the mark lights up, a blink pierce clears every cooldown!",
   "万线归宗，漫天悬丝罗网避无可避。": "Thousand Threads: a net of hanging silk with nowhere to hide.",
   "悬丝一荡，人已在数丈之外。": "One swing on the thread, and she's dozens of feet away.",
-  // ---- 守关挑战（src/data/heroes/ 的 forest 故事）：标题、简介、关名、开场和每波台词；结算页 forestEnd ----
   "竹海断剑": "The Broken Sword in the Bamboo Sea",
   "师父殒命前留下半截断剑与剑冢密语。青锋踏入妖雾弥漫的苍竹林，一路斩尽拦路刀鬼与弓妖，寻回断剑遗落的剑魂。": "Before he died, Qing Feng's master left half a broken sword and a secret about the Sword Tomb. Qing Feng walks into the demon-fogged bamboo forest, cutting down every blade ghoul and bow fiend in the way to recover the broken sword's lost soul.",
   "剑冢石门已开！吞噬三侠绝技的融魂魔首，把师门遗落的气魄还来！": "The Sword Tomb's stone gate is open! Fused demon who devoured three heroes' arts, give back what my school lost!",
@@ -909,7 +885,6 @@ Object.assign(UI_COPY_EN, {
   "同袍结阵如经纬交织，看我们合力拿下这幕后魔首！": "Comrades, form up like warp and weft. Together we take down the demon behind it all!",
   "八章四十关，天下豪杰尽数折服！": "Eight chapters, forty stages. Every hero under heaven bows to you!",
   "2 : 0 三星，2 : 1 两星": "2 : 0 is three stars, 2 : 1 is two",
-  // 离影
   "离影": "Li Ying",
   "离魂刀客": "Soul-Parted Blade",
   "离魂": "Parted Soul",
@@ -993,7 +968,6 @@ Object.assign(UI_COPY_EN, {
   "师父是自己走进雾里的。": "Her master walked into the mist on his own.",
   "影归": "The Shadow Returns",
   "守雾": "Keeping the Mist",
-  // 磁仙
   "磁仙": "Ci Xian",
   "两极方士": "Two-Pole Adept",
   "磁极": "Magnet Poles",
@@ -1072,7 +1046,6 @@ Object.assign(UI_COPY_EN, {
   "⊕ 正极": "⊕ Positive",
   "⊖ 负极": "⊖ Negative",
   "天地磁合 · 夹成肉饼": "Heaven-Earth Clamp · Meat Patty",
-  // 千机
   "机关傀客": "Puppet Mechanist",
   "机栝动能": "Clockwork Momentum",
   "战场唯一天工傀丸由金丝约束在有限距离内持续往返。普攻与蓄力可以击打傀丸、改变方向并短暂加速。R 穿丝急袭令傀丸沿朝向高速穿击，且可在受击硬直或浮空时强制解控；E 机轮三穿让傀丸横穿战场三次，每名敌人最多承受 120 点伤害，随后收回并刷新 Q。": "A single masterwork puppet ball, held by golden silk, keeps swinging back and forth within a set range. Normal and charged attacks can strike the ball to change its direction and briefly speed it up. R Tether Lash fires the ball forward at high speed and can break you out of hitstun or a launch. E Gearwheel Triple Pass sends the ball across the battlefield three times, dealing at most 120 damage to each enemy, then recalls it and refreshes Q.",
@@ -1128,7 +1101,6 @@ Object.assign(UI_COPY_EN, {
   "千机：「融魂魔首，窃我天工图谱，纳天地生灵为偶。今日看我千机破阵！」": "Qian Ji: \"Fused Demon Lord, you stole our master blueprints to turn living things into puppets. Today I break your formation!\"",
   "千机传 · 金丝引": "Tale of Qian Ji · Golden Silk Thread",
   "金丝引": "Golden Silk Thread",
-  // 4 位新侠客（炽霄、幽篁、玄机、破浪）与 3 套主题套装
   "炽霄": "Chi Xiao",
   "烈焰突刺": "Ember Thrust",
   "炎轮扫荡": "Blazing Ring",
@@ -1147,7 +1119,6 @@ Object.assign(UI_COPY_EN, {
   "星陨": "Starfall",
   "丹青": "Cinnabar Ink",
   "沧澜": "Stormtide",
-  // 新侠客图鉴与列传
   "巡火人": "Fire Warden",
   "三齿火耙": "Three-Tine Fire Rake",
   "炽霄曾在百炉坊烧饼，现在带街坊巡火。她说话像报更，句句要人答应；每救出一个人，就在火耙柄上刻一道线。": "Chi Xiao baked flatbread in Kiln Row before taking charge of its fire watch. She barks instructions and waits for an answer. For every life saved, she cuts a notch in her rake.",

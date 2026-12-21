@@ -1,4 +1,5 @@
-// 玄武：这一位侠客的全部数据（字段说明在 src/data/00-heroes.js）。
+/** @module src/data/heroes/19-xuanwu.js — 19 Xuanwu module. */
+
 defHero({
   id: 'xuanwu', skin: 'xw', en: 'Xuan Wu', archetype: 'tank',
   bal: { normal: 0.91, skill: 0.94, ult: 0.94, cd: 1.0, hp: 0.97 },

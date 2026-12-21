@@ -1,9 +1,7 @@
-// ======================= 页面、模式与境界控制 =======================
-// 本文件：showScreen（切换页面的唯一入口）、选模式、电脑境界（难度）选择条、习武大厅和任务页的分页按钮。
-// ======================= 界面按钮 =======================
-let pickMode = 'net', pickLevel = 'normal';   // 可选境界：入门 寻常 劲敌 绝顶 天道（宿敌只留给万仞剑阁内部用）
-// ======================= 页面生命周期与共享组件管理 (Page Lifecycle Manager) =======================
-// 所有 26 个页面（.scr）的统一注册表：显式声明顶栏可见性、页面分组、进入/离开钩子，确保页面切换时自动清理浮层、弹窗与临时状态。
+/** @module src/game/05-ui/21-buttons-01-screen-controls.js — 21 Buttons 01 Screen Controls module. */
+
+// --- Constants & State ---
+let pickMode = 'net', pickLevel = 'normal';
 const SCREEN_IDS = [
   'menu', 'pause', 'end', 'replays', 'bp', 'mapBriefing', 'buffDraft',
   'acc', 'lb', 'single', 'netp', 'help', 'codex', 'settings', 'community',
@@ -11,6 +9,7 @@ const SCREEN_IDS = [
   'towerModal', 'tournament', 'langPrompt', 'gboss', 'sagaTalk'
 ];
 
+// --- Internal Helpers ---
 function clearAllHumanInputs() {
   if (typeof human !== 'undefined' && Array.isArray(human)) {
     for (const h of human) {
@@ -28,7 +27,6 @@ function isInMatchOverlayScreen(id) {
 }
 
 function cleanupTransientOverlays(targetId) {
-  // 1. 关闭跨页可能残留的弹窗与浮层（仅保留目标页自身的合法元素）
   if (typeof closeAllUiModals === 'function') {
     closeAllUiModals();
   } else {
@@ -69,7 +67,6 @@ function cleanupTransientOverlays(targetId) {
     const tourImportBox = $id('tourImportBox');
     if (tourImportBox) tourImportBox.classList.add('hidden');
   }
-  // 2. 当切到任意非对局页面（targetId != null）时，立即收起对局内专属工具栏与 HUD，防止穿透到菜单页
   if (targetId) {
     if (typeof teamCmdClose === 'function' && typeof teamCmdOpen === 'function' && teamCmdOpen()) teamCmdClose();
     if (typeof dummyBarShow === 'function' && typeof dummyBarOn === 'function' && dummyBarOn()) dummyBarShow(false);
@@ -87,6 +84,7 @@ function cleanupTransientOverlays(targetId) {
   }
 }
 
+// --- Constants & State ---
 const SCREEN_LIFECYCLE = {
   menu: {
     onEnter(prev) {
@@ -182,6 +180,7 @@ const SCREEN_LIFECYCLE = {
   }
 };
 
+// --- Internal Helpers ---
 function showScreen(id) {
   if (!menuTransitionCompleting && currentScreen === 'menu' && id !== 'menu' && document.body.classList.contains('menu-handoff')) {
     const mEl = $id('menu');
@@ -199,7 +198,7 @@ function showScreen(id) {
     const el = document.getElementById(s);
     if (el) el.classList.toggle('on', s === id);
   }
-  if (id && $id(id)) $id(id).classList.add('scr-seen');   // 打开过的面板才排版，见 style.css 的 .scr-seen
+  if (id && $id(id)) $id(id).classList.add('scr-seen');
   if (id !== 'settings' && typeof cancelKeyRebind === 'function') cancelKeyRebind();
   cleanupTransientOverlays(id);
 
@@ -209,12 +208,11 @@ function showScreen(id) {
   if (topNavEl) topNavEl.classList.toggle('hidden', !nav);
   document.body.classList.toggle('has-nav', nav);
   if (document.documentElement) document.documentElement.classList.toggle('boot-en', false);
-  // 顶栏已展示完整账号名片与墨锭，避免 #accBar 与 #topNav 在右上角重叠
   const accBarEl = $id('accBar');
   if (accBarEl) accBarEl.classList.toggle('hidden', nav || !MENU_SCREENS.includes(id) || inMatchOverlay);
   if (nav) {
     for (const b of document.querySelectorAll('#topNav .tn-tabs [data-nav]')) b.classList.toggle('sel', b.dataset.nav === id);
-    for (const g of document.querySelectorAll('#topNav .tn-group')) { const gb = g.querySelector('.tn-gbtn'); if (gb) gb.classList.toggle('tn-has-sel', !!g.querySelector(`[data-nav="${id}"]`)); }   // 当前页在哪一组，组按钮就亮
+    for (const g of document.querySelectorAll('#topNav .tn-group')) { const gb = g.querySelector('.tn-gbtn'); if (gb) gb.classList.toggle('tn-has-sel', !!g.querySelector(`[data-nav="${id}"]`)); }
     if (typeof renderTopNav === 'function') renderTopNav();
   }
 
@@ -237,12 +235,12 @@ function selectMode(mode) {
   pickMode = mode;
   if (mode === 'net') { menuCam.tx = MENU_SPOT.netp; menuCam.tz = 1.9; showScreen('netp'); }
 }
-// ---------- 电脑境界：对电脑的各模式共用一条 ----------
-// 论剑、3v3 车轮战、2v2、天机乱斗、通天神决、山河异境都用 pickLevel，选了记在 localStorage。
-// 守关、列传、问剑密卷、开放世界、全服肉鸽有自己的难度曲线，不看它。
-// 栏只有一条（#levels）：平时在单人页顶上，2v2 弹窗开着时挪进弹窗（levelBarTo）
+
+// --- Constants & State ---
 const AI_LEVEL_KEY = 'renying-ai-level', AI_LEVEL_IDS = ['easy', 'normal', 'hard', 'impossible', 'god'];
 const AI_LEVEL_MODES = ['cpu', 'tag3', 'chaos', 'mayhem', 'maps', '2v2', 'bastion'];
+
+// --- Internal Helpers ---
 function setPickLevel(lv, save = true) {
   if (!AI_LEVEL_IDS.includes(lv)) return;
   pickLevel = lv;
@@ -251,7 +249,6 @@ function setPickLevel(lv, save = true) {
   updateAIBrief();
   if (typeof updateXiwuSummary === 'function') updateXiwuSummary();
 }
-// 打开网页时读回来。以前各模式的境界各记各的、关掉网页就忘了；第一次用新版时，从最近一场对电脑的录像里取当时的境界
 function loadPickLevel() {
   let lv = null;
   try { lv = localStorage.getItem(AI_LEVEL_KEY); } catch (e) {}
@@ -263,15 +260,21 @@ function loadPickLevel() {
   }
   setPickLevel(lv || 'normal', !!lv);
 }
-// 以前每个模式各有一个境界变量，现在都是 pickLevel 的别名：老代码和测试照样能读能写
+
+// --- Module Execution ---
 for (const k of ['tag3Level', 'chaosLevel', 'mayhemLevel', 'mapsLevel', 'm2Level']) Object.defineProperty(globalThis, k, { get: () => pickLevel, set: v => setPickLevel(v), configurable: true });
-// 把那一条栏放进 host（null 放回单人页顶上）
+
+// --- Internal Helpers ---
 function levelBarTo(host) {
   const bar = $id('levels'), home = $id('aiLvBar'); if (!bar || !home) return;
   const to = host || home;
   if (bar.parentNode !== to) to.appendChild(bar);
 }
+
+// --- Constants & State ---
 const levelsEl = document.getElementById('levels');
+
+// --- Module Execution ---
 if (levelsEl) {
   levelsEl.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !b.dataset.lv) return;
@@ -280,7 +283,11 @@ if (levelsEl) {
   });
 }
 loadPickLevel();
+
+// --- Constants & State ---
 const xiwuCatTabsEl = document.getElementById('xiwuCatTabs');
+
+// --- Module Execution ---
 if (xiwuCatTabsEl) {
   xiwuCatTabsEl.addEventListener('click', e => {
     const b = e.target.closest('button[data-cat]');
@@ -301,31 +308,41 @@ if (xiwuCatTabsEl) {
   });
 }
 
+// --- Constants & State ---
 const xiwuMutatorEl = $id('mutatorPills');
+
+// --- Module Execution ---
 if (xiwuMutatorEl) xiwuMutatorEl.addEventListener('click', e => {
   const b = e.target.closest('button[data-mut]'); if (!b) return;
   SFX.slice();
   teamMutator = b.dataset.mut === 'mayhem' ? 'mayhem' : 'normal';
   singleSec(currentSingleTab || 'cpu');
 });
+
+// --- Constants & State ---
 const singleTabsEl = document.getElementById('singleTabs');
+
+// --- Module Execution ---
 if (singleTabsEl) {
   singleTabsEl.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
     SFX.slice();
-    // 不在大厅里打开面板的几格：开放世界、全服肉鸽开各自的弹窗，联机对战去对战页
     if (b.dataset.act === 'world') { openWorldModal(); return; }
     if (b.dataset.act === 'rouge') { openRougeModal(); return; }
     if (b.dataset.act === 'netp') { navTo('netp'); return; }
     if (!b.dataset.tab) return;
     singleSec(b.dataset.tab);
     if (b.dataset.tab === 'watch2v2') render2v2Inline();
-    const pane = document.querySelector(`#single [data-sec~="${b.dataset.tab}"]`);   // 面板在格子下面：滚过去让人看见
+    const pane = document.querySelector(`#single [data-sec~="${b.dataset.tab}"]`);
     if (pane && pane.scrollIntoView) try { pane.scrollIntoView({ block: 'nearest', behavior: prefersReduced() ? 'auto' : 'smooth' }); } catch (err) {}
   });
 }
+
+// --- Constants & State ---
 const taskTabsEl = document.getElementById('taskTabs');
+
+// --- Module Execution ---
 if (taskTabsEl) {
   taskTabsEl.addEventListener('click', e => {
     const b = e.target.closest('button');
@@ -341,4 +358,3 @@ if (taskTabsEl) {
   });
 }
 
-// 已移除随机对手即刻开战，所有对战统一经由点将台自主选人

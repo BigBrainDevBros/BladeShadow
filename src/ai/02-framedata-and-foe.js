@@ -1,5 +1,6 @@
-// ---------- 3. 打法基因 ----------
-// 每个角色一组，取值范围 [最小, 最大, 默认]。训练时在范围里变异，挑胜率最高的留下。
+/** @module src/ai/02-framedata-and-foe.js — 02 Framedata And Foe module. */
+
+// --- Constants & State ---
 const AI_GENE_DEF = {
   range: [0.7, 1.35, 1],      // 立回站位：相对“我够得着、对手够不着”的理想距离的倍率
   aggr: [0.15, 1, 0.6],       // 立回时主动出手的倾向
@@ -22,20 +23,25 @@ const AI_GENE_DEF = {
   adapt: [0, 1.5, 1],         // 针对打法的力度（按双方角色特性调整，0 = 不针对）
 };
 const AI_GENE_KEYS = Object.keys(AI_GENE_DEF);
+
+// --- Internal Helpers ---
 function aiDefaultGenes() { const g = {}; for (const k of AI_GENE_KEYS) g[k] = AI_GENE_DEF[k][2]; return g; }
-// 训练好的数据：打包时写进 window.RENYING_AI_BRAIN；训练工具运行时会用 aiTuneReload 换一套
+
+// --- Constants & State ---
 let AI_BRAIN = null;
+
+// --- Internal Helpers ---
 function aiTuneReload() { AI_BRAIN = (typeof window !== 'undefined' && (window.RENYING_AI_TUNE || window.RENYING_AI_BRAIN)) || {}; }
 function aiBrainData() { if (!AI_BRAIN) aiTuneReload(); return AI_BRAIN; }
-// lvGenes：某个难度单独训练过的角色（比如天道的铁山）在共用基因上再改几项
 function aiGenes(heroId, lv) {
   const B = aiBrainData(), g = B.genes && B.genes[heroId], o = lv && B.lvGenes && B.lvGenes[lv] && B.lvGenes[lv][heroId];
   return Object.assign(aiDefaultGenes(), g || {}, o || {});
 }
 
-// ---------- 4. 打击数据 ----------
-// 每招：min/max 打得到的距离（对手身宽为 1 时），hit 按键到打中的秒数，dur 打空后多久能再动，blockable 能否格挡，adv 被挡后自己比对手早动多少秒
+// --- Constants & State ---
 const AI_FRAME_DEFAULT = { min: 0, max: 0, hit: 0.3, dmg: 0, dur: 0.6, move: 0, blockable: true, adv: -0.2 };
+
+// --- Internal Helpers ---
 function aiFrame(f, key) {
   const t = aiBrainData().frames;
   if ((key === 'skill' || key === 'skill2') && f && f.bossSkills && f.ch) {
@@ -48,11 +54,9 @@ function aiFrame(f, key) {
   }
   const F = t && t[f.ch.id];
   if (F && F[key]) return F[key];
-  // 没测过（比如直接打开 src）：普攻按招式表估算，技能当作打不到
   if (key === 'l1' || key === 'dl') { const m = f.moves[key]; return { min: 0, max: m.box[2] + 18, hit: m.su, dmg: m.dmg, dur: m.su + m.ac + m.rc, blockable: true, adv: -0.13 }; }
   return AI_FRAME_DEFAULT;
 }
-// 在距离 d 上按下这一招，几秒后打中（按实测表插值；没有表就用中位数）
 function aiHitTime(F, d) {
   const h = F && F.ht;
   if (!h) return F ? F.hit : 0.3;
@@ -61,18 +65,15 @@ function aiHitTime(F, d) {
   for (let k = 1; k < 6; k++) { if (h[i - k]) return h[i - k]; if (h[i + k]) return h[i + k]; }
   return F.hit;
 }
-// 这一招打在对手的架势上会削掉多少（和 applyHit 的算法一致）
 function aiGuardLoss(att, def, dmg, gbMul) {
   const mr = Math.max(0.45, Math.min(2.5, ((att.ch.stat && att.ch.stat.weight) || 1) / ((def.ch.stat && def.ch.stat.weight) || 1)));
   return dmg * 1.5 * Math.sqrt(mr) * (gbMul || 1) / ((def.ch.stat && def.ch.stat.guardStab) || 1);
 }
-// 这一招在当前距离上打不打得到（按对手体型修正身宽）
 function aiInRange(F, d, foe, slack = 0) {
   if (!F || F.max <= 0) return false;
   const w = 18 * ((foe && foe.size) || 1) - 18;
   return d >= F.min - slack && d <= F.max + w + slack;
 }
-// 预测 t 秒后这个人在哪：地面挨打 / 被挡时按摩擦减速滑行，空中按抛物线（被挑飞时重力小，和 09-actions.js 的算法一致）
 function aiPredict(f, t) {
   if (f.onGround()) {
     const sliding = !['walk', 'idle', 'dash', 'attack', 'charge'].includes(f.state);
@@ -84,22 +85,20 @@ function aiPredict(f, t) {
   else if (f.flying || f.airHover > 0) g = 0;
   return { x: clamp(f.x + f.vx * t, WALL, STAGE_W - WALL), y: Math.min(0, f.y + f.vy * t + 0.5 * g * t * t) };
 }
-// 空中的人还要多久落地
 function aiLandTime(f) {
   if (f.onGround()) return 0;
   for (let t = 0.05; t < 2; t += 0.05) if (aiPredict(f, t).y >= 0) return t;
   return 2;
 }
 
-// ---------- 5. 对手习惯 ----------
 class FoeModel {
   constructor() {
-    this.escHits = 3; this.escN = 0;        // 对手平均被连到第几下用腾空闪
-    this.escRate = 0.5;                       // 被连时腾空闪的几率
-    this.wake = { block: 1, attack: 1, escape: 1, skill: 1 };   // 起身选择次数
-    this.blockRate = 0.5;                     // 我出手时对手挡住的比例
-    this.jumpRate = 0.2;                      // 立回时对手跳的频率
-    this.aggr = 0.5;                          // 对手主动出手的频率
+    this.escHits = 3; this.escN = 0;
+    this.escRate = 0.5;
+    this.wake = { block: 1, attack: 1, escape: 1, skill: 1 };
+    this.blockRate = 0.5;
+    this.jumpRate = 0.2;
+    this.aggr = 0.5;
     this.projRate = 0.3;
   }
   ema(k, v, a = 0.15) { this[k] += (v - this[k]) * a; }

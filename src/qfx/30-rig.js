@@ -1,6 +1,6 @@
-/* ---------------- 程序化建模：蒙皮网格、手绘面容、兵器 ---------------- */
-// 本文件：程序化建模：网格构建器 MB、手绘面容贴图、兵器（makeWeapon）、人形骨架（makeHumanoid）和它的动画（animHuman），妖狼（makeWolf）。
-// 找 bug 提示：动作别扭先看 HA（每个动作的关节目标）和 locomotion（走跑的步态）。
+/** @module src/qfx/30-rig.js — 30 Rig module. */
+
+// --- Constants & State ---
 const DOWN = new V3(0, -1, 0), UP = new V3(0, 1, 0);
 const POSE0 = { hipY: 0, hipRX: 0, hipRY: 0, hipRZ: 0, torRX: 0, torRY: 0, torRZ: 0, headRX: 0, headRY: 0, LaX: 0, LaZ: .14, LfX: -.2, RaX: 0, RaZ: -.14, RfX: -.2, LlX: 0, LlZ: .04, LsX: 0, RlX: 0, RlZ: -.04, RsX: 0, hx: -.34, hy: .95, hz: .1, dx: -.2, dy: -.6, dz: .75 };
 const PKEYS = Object.keys(POSE0);
@@ -13,9 +13,10 @@ const SWORD_TIERS = [
 ];
 const _ik = { S: new V3(), T: new V3(), E: new V3(), d: new V3(), pole: new V3(), v: new V3(), W: new V3(), p: new V3(), sc: new V3(), qi: new T.Quaternion(), qt: new T.Quaternion(), q1: new T.Quaternion(), q2: new T.Quaternion() };
 const _mv = new V3(), _f1 = new V3(), _f2 = new V3(), _f3 = new V3();
+
+// --- Internal Helpers ---
 const KC = srgbCol, shade = (c, k) => c.clone().multiplyScalar(k);
 
-/* 网格构建器：环形管、椭球、路径管、布片；可带骨骼权重，四个材质组（布 / 纹边 / 光泽 / 金属） */
 class MB {
   constructor(skin, ng = 4) { this.skin = skin; this.P = []; this.C = []; this.U = []; this.SI = []; this.SW = []; this.I = Array.from({ length: ng }, () => []); this.W = []; this.m = null; this.n = 0; }
   T(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) { this.m = new T.Matrix4().compose(new V3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new V3(s, s, s)); return this; }
@@ -70,8 +71,10 @@ class MB {
 const yr = (y, rx, rz, col, w, cx = 0, cz = 0, ex) => Object.assign({ c: [cx, y, cz], u: [rx, 0, 0], v: [0, 0, rz], col, w }, ex);
 const zr = (z, rx, ry, col, w, cy = 0, cx = 0) => ({ c: [cx, cy, z], u: [rx, 0, 0], v: [0, ry, 0], col, w });
 
-/* 贴图：织纹法线、回纹镶边、札甲法线、面容 */
+// --- Constants & State ---
 const TEX = {};
+
+// --- Internal Helpers ---
 function texWeaveN() { if (TEX.wv) return TEX.wv; const c = makeCanvas(64, 64), g = c.getContext('2d'), im = g.createImageData(64, 64); for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const h = .5 + .25 * Math.sin(x * TAU / 8) * (y % 16 < 8 ? 1 : -1) + .25 * Math.sin(y * TAU / 8), i = (y * 64 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = h * 255; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); const t = canvasTex(normalFromCanvas(c, 1.2), false); t.wrapS = t.wrapT = T.RepeatWrapping; return TEX.wv = t; }
 function texTrim() {
   if (TEX.tr) return TEX.tr; const c = makeCanvas(256, 64), g = c.getContext('2d'); g.fillStyle = '#a9a9a9'; g.fillRect(0, 0, 256, 64); g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.lineJoin = 'miter';
@@ -99,10 +102,8 @@ function faceTex(f) {
     rad(X - 62, 140, 40, 'rgba(60,30,24,.18)'); rad(X + 62, 140, 40, 'rgba(60,30,24,.18)'); rad(X, 138, 9, 'rgba(255,240,225,.2)');
     if (f.beard) { g.fillStyle = f.beardCol || 'rgba(22,16,14,.9)'; g.beginPath(); g.moveTo(X - 58, 150); g.quadraticCurveTo(X - 46, 176, X - 16, 172); g.lineTo(X - 13, 160); g.lineTo(X + 13, 160); g.lineTo(X + 16, 172); g.quadraticCurveTo(X + 46, 176, X + 58, 150); g.lineTo(X + 64, 200); g.quadraticCurveTo(X, 246, X - 64, 200); g.closePath(); g.fill(); }
     if (f.stubble) { g.fillStyle = 'rgba(30,22,20,.5)'; const r = mulberry(5); for (let i = 0; i < 520; i++) { const a = r() * PI, d = 20 + r() * 34; g.fillRect(X + Math.cos(a) * d * 1.25, 156 + Math.sin(a) * d * .9, .9, .9); } }
-    // 鼻
     g.strokeStyle = 'rgba(70,36,28,.3)'; g.lineWidth = 1.3; g.lineCap = 'round'; g.beginPath(); g.moveTo(X + 3.5, 122); g.quadraticCurveTo(X + 5.5, 136, X + 4.5, 143); g.stroke();
     g.fillStyle = 'rgba(50,24,20,.42)'; g.beginPath(); g.ellipse(X - 4.2, 146.5, 2.3, 1.2, 0, 0, TAU); g.fill(); g.beginPath(); g.ellipse(X + 4.2, 146.5, 2.3, 1.2, 0, 0, TAU); g.fill();
-    // 口
     const my = 164, fr = f.frown || 0; g.fillStyle = f.lip || 'rgba(168,84,80,.55)'; g.beginPath(); g.moveTo(X - 9.5, my); g.quadraticCurveTo(X - 4, my - 3.4, X, my - 1.8); g.quadraticCurveTo(X + 4, my - 3.4, X + 9.5, my); g.quadraticCurveTo(X, my + 5.6, X - 9.5, my); g.fill();
     g.strokeStyle = 'rgba(70,28,26,.85)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(X - 10.5, my + fr * 2); g.quadraticCurveTo(X, my + 1.4 - fr * 2.5, X + 10.5, my + fr * 2); g.stroke();
     rad(X, 173, 9, 'rgba(60,30,24,.14)');
@@ -130,7 +131,11 @@ function faceTex(f) {
   g.restore();
   const out = { map: canvasTex(c), emap: em ? canvasTex(em) : null }; return TEX[key] = out;
 }
+
+// --- Constants & State ---
 const _hg = {};
+
+// --- Internal Helpers ---
 function headData(jaw) {
   const key = 'h' + jaw; if (_hg[key]) return _hg[key];
   const g = new T.SphereGeometry(1, 36, 26), p = g.attributes.position, n = p.count, dir = new Float32Array(n * 3), G = (x, y, z, cx, cy, cz, s) => Math.exp(-((x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz)) / (2 * s * s));
@@ -149,7 +154,6 @@ function headData(jaw) {
   for (let r = 0; r <= 26; r++) { const a = r * 37, b = r * 37 + 36; _f1.set(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize(); N.setXYZ(a, _f1.x, _f1.y, _f1.z); N.setXYZ(b, _f1.x, _f1.y, _f1.z); }
   return _hg[key] = { geo: g, dir };
 }
-/* 从雕刻过的头型上切出一片壳（发际线以上的头发、兜帽等） */
 function shellInto(mb, jaw, keep, sc, col, w, g, oy) {
   const hd = headData(jaw), p = hd.geo.attributes.position, d = hd.dir, ix = hd.geo.index.array, map = new Int32Array(p.count).fill(-1), ok = new Uint8Array(p.count);
   for (let i = 0; i < p.count; i++) ok[i] = keep(d[i * 3], d[i * 3 + 1], d[i * 3 + 2]) ? 1 : 0;
@@ -169,7 +173,6 @@ function rigBase(rig) {
   rig.setOpacity = a => { for (const m of rig.mats) { m.transparent = a < 1 || !!m.userData.tr; m.opacity = a * (m.userData.op0 || 1); m.depthWrite = a > .5; } };
   rig.finish = () => { rig.root.traverse(o => { if (o.isMesh) { o.castShadow = !rig.ghost; o.receiveShadow = false; if (o.isSkinnedMesh) o.frustumCulled = false; } }); };
   rig.dispose = () => { for (const m of rig.mats) m.dispose(); rig.root.traverse(o => { if (o.isSkinnedMesh) { o.geometry.dispose(); if (o.skeleton && o.skeleton.boneTexture) o.skeleton.boneTexture.dispose(); } else if (o.isMesh && o.userData.own) o.geometry.dispose(); }); };
-  /* 四组蒙皮材质：布 / 纹边 / 光泽（皮、发、革）/ 金属 */
   rig.skinMats = () => [
     rig.M(0xffffff, { vc: true, rough: .88, side: T.DoubleSide, normalMap: texWeaveN(), ns: .16, skin: true }),
     rig.M(0xffffff, { vc: true, rough: .7, side: T.DoubleSide, map: texTrim(), skin: true }),
@@ -180,7 +183,6 @@ function rigBase(rig) {
 }
 const partMesh = (mb, mat, parent) => { const m = new T.Mesh(mb.build(), mat); m.userData.own = true; if (parent) parent.add(m); return m; };
 
-/* ---------------- 兵器 ---------------- */
 function bladeInto(mb, prof, col) { mb.tube(prof.map(q => ({ c: [q[3] || 0, q[0], 0], u: [Math.max(.0008, q[1] / 2), 0, 0], v: [0, 0, Math.max(.0008, q[2] / 2)], col, w: 0 })), 4, {}); }
 function makeWeapon(type, rig) {
   const g = new T.Group(), M = rig.M, W = KC(0xffffff); let len = 1, base = .2;
@@ -231,12 +233,14 @@ function makeWeapon(type, rig) {
   return { group: g, len, base };
 }
 
-/* ---------------- 人形 ---------------- */
+// --- Constants & State ---
 const FACES = {
   knot: { brow: -.3, browK: .9, tilt: -.1 }, cap: {}, band: { brow: -.46, browK: 1.35, stubble: 1, scar: 1, frown: 1 }, hat: { brow: -.34, browK: 1.1, frown: .5 },
   helmet: { brow: -.38, browK: 1.25, mustache: 1, frown: .8 }, mask: { brow: -.55, browK: 1.7, glow: '#ffb020', dark: 1, paint: 'rgba(150,30,24,.9)', frown: 1.5, lip: 'rgba(60,50,56,.7)' },
   hood: { void: 1, glow: '#b46cff' }, warlord: { brow: -.52, browK: 1.7, beard: 1, scar: 1, frown: 1.2 }, demon: { brow: -.5, browK: .8, glow: '#ff2a1a', dark: 1, pale: 1, lip: 'rgba(70,20,30,.85)', lash: 2.8, paint: 'rgba(120,16,20,.85)' },
 };
+
+// --- Internal Helpers ---
 function makeHumanoid(o) {
   const rig = { kind: 'human', P: Object.assign({}, POSE0), C: Object.assign({}, POSE0), phase: rand(TAU), ik: o.weapon !== 'none', stance: o.stance || null, ghost: !!o.ghost, bones: [] };
   rigBase(rig); const c = o.colors, b = o.bulk || 1, bz = 1 + (b - 1) * .6, ba = 1 + (b - 1) * .8, hs = o.head || 'cap';
@@ -250,7 +254,6 @@ function makeHumanoid(o) {
   for (const [k, sd] of [['L', 1], ['R', -1]]) { const arm = rig['arm' + k] = BN(sd * .218 * b, .46, 0, torso), fore = rig['fore' + k] = BN(0, -.28, 0, arm); rig['hand' + k] = BN(0, -.28, 0, fore); const leg = rig['leg' + k] = BN(sd * .092 * b, -.04, 0, hips); rig['shin' + k] = BN(0, -.44, 0, leg); }
   const mb = new MB(true), sides = [['L', 1], ['R', -1]];
 
-  /* 腿、靴 */
   if (!o.ghost) for (const [k, sd] of sides) {
     const x = sd * .092 * b, L = rig['leg' + k], S = rig['shin' + k], bag = o.wrap ? 0 : 1, bl = 1 + (b - 1) * .7, lw = y => W2(L, S, sstep(.56, .36, y));
     mb.tube([[.95, .086], [.86, .092], [.66, bag ? .09 : .08], [.47, bag ? .086 : .067], [.36, bag ? .09 : .066], [.31, bag ? .072 : .058], [.28, .056]].map(([y, r]) => yr(y, r * bl, r * bl, y < .47 && o.wrap ? shade(trim, 1.25) : pants, lw(y), x, 0)), 10, { capA: 1, ur: 5, vr: 10 });
@@ -258,7 +261,6 @@ function makeHumanoid(o) {
     mb.tube([[.325, .074], [.31, .076], [.29, .07], [.12, .058], [.06, .06], [.03, .058]].map(([y, r], i) => yr(y, r * bl, r * bl, i < 2 ? shade(boot, 1.6) : boot, I(S), x, i > 3 ? .01 : 0)), 10, { g: 2 });
     mb.ell([x, .05, .062], [.055 * bl, .05, .128], boot, I(S), 2, 6, 10); mb.ell([x, .017, .062], [.059 * bl, .018, .134], shade(boot, .45), I(S), 2, 4, 10); mb.ell([x, .078, .178], [.037, .032, .04], boot, I(S), 2, 5, 8);
   }
-  /* 躯干 */
   const TR = [[.83, .02, .02, 0], [.86, .125, .1, 0], [.92, .152, .118, 0], [.99, .143, .108, 0], [1.06, .127, .096, 0], [1.15, .138, .102, .005], [1.27, .16, .114, .012], [1.38, .168, .112, .008], [1.45, .158, .1, 0], [1.5, .112, .082, -.005], [1.535, .068, .064, -.008], [1.6, .054, .056, -.004], [1.67, .05, .052, 0]].map(q => [q[0], q[1] * (q[0] < 1.52 ? b : ba), q[2] * (q[0] < 1.52 ? bz : ba), q[3]]);
   const tor = y => { let i = 0; while (i < TR.length - 2 && TR[i + 1][0] < y) i++; const a = TR[i], d = TR[i + 1], t = sat((y - a[0]) / (d[0] - a[0])); return [lerp(a[1], d[1], t), lerp(a[2], d[2], t), lerp(a[3], d[3], t)]; };
   const surf = (x, y) => { const q = tor(y); return q[2] + q[1] * Math.sqrt(Math.max(0, 1 - (x / q[0]) * (x / q[0]))); };
@@ -266,17 +268,14 @@ function makeHumanoid(o) {
   const shW = (th, x, y) => { const f = sstep(.08 * b, .17 * b, Math.abs(x)) * .45; return f < .01 ? I(torso) : [[I(torso), 1 - f], [I(x > 0 ? rig.armL : rig.armR), f]]; };
   const torCol = o.bare ? skin : o.vest ? trim : robe;
   mb.tube(TR.map(q => yr(q[0], q[1], q[2], q[0] > 1.51 ? skin : q[0] < .95 && !o.bare ? pants : torCol, q[0] > 1.34 && q[0] < 1.52 ? shW : tw(q[0]), 0, q[3])), 18, { capA: 1, g: o.bare ? 2 : 0, ur: 10, vr: 12 });
-  /* 腰带、结、垂绦 */
   mb.tube([1.0, 1.03, 1.075, 1.105].map((y, i) => { const q = tor(y); return yr(y, q[0] + .013, q[1] + .013, sash, tw(y), 0, q[2], { t: i / 3 }); }), 18, { g: 1, ur: 6 });
   mb.ell([.035, 1.052, surf(.035, 1.05) + .018], [.036, .03, .02], shade(sash, 1.15), tw(1.05), 0, 5, 8);
   { const st = LB(.04, .1, .13 * bz, hips, .02, -.5, .1, 2.2); for (const [dx, ln] of [[0, .38], [.045, .29]]) mb.sheet(5, 2, (i, j, ti) => ({ p: [.02 + dx + (j - .5) * .038, 1.03 - ti * ln, surf(.04, 1.03) + .012 + ti * .02], col: shade(sash, 1 - ti * .15), w: I(st) })); }
-  /* 领 */
   if (!o.bare) {
     mb.tube([[1.5, .078, .072], [1.535, .068, .064], [1.572, .061, .059]].map((q, i) => yr(q[0], q[1] * ba, q[2] * ba, trim, I(torso), 0, -.006, { t: i / 2 })), 14, { g: 1, ur: 9 });
     const lap = (x0, x1, y0, y1, n) => { const pts = []; for (let i = 0; i <= n; i++) { const t = i / n, x = lerp(x0, x1, t), y = lerp(y0, y1, t); pts.push([x, y, surf(x, y) + .008]); } mb.path(pts, [.027, .0075], 6, trim, (t, i, p) => tw(p.y), 1, new V3(0, 0, 1), { ut: 3, ur: 1 }); };
     lap(-.064, -.004, 1.548, 1.4, 4); lap(.064, -.1 * b, 1.548, 1.105, 9);
   }
-  /* 臂、袖、手 */
   for (const [k, sd] of sides) {
     const x = sd * .218 * b, A = rig['arm' + k], F = rig['fore' + k], Hn = rig['hand' + k], aw = y => W2(A, F, sstep(1.25, 1.09, y)), slv = o.sleeves, sc = slv === true ? (o.vest ? robe : robe) : skin;
     const topW = (th, px) => [[I(A), .7], [I(torso), .3]];
@@ -294,7 +293,6 @@ function makeHumanoid(o) {
     if ((k === 'R' && o.weapon !== 'none' && o.weapon !== 'bow') || (k === 'L' && o.weapon === 'bow')) { mb.ell([x, .888, .004], [.031 * hb, .043 * hb, .038 * hb], skin, I(Hn), 2, 6, 10); mb.ell([x - sd * .024 * hb, .9, .03], [.014 * hb, .028 * hb, .016 * hb], skin, I(Hn), 2, 4, 6); }
     else { mb.ell([x, .845, .003], [.019 * hb, .085 * hb, .036 * hb], skin, I(Hn), 2, 7, 10); mb.ell([x - sd * .004, .86, .04], [.012 * hb, .03 * hb, .013 * hb], skin, I(Hn), 2, 4, 6); }
   }
-  /* 袍摆 */
   const skL = o.skirt === undefined ? .6 : o.skirt;
   if (skL > 0) {
     const y0 = 1.005, y1 = y0 - skL, gh = o.ghost, tl1 = gh ? LB(0, -.45, 0, hips, .1, .8, .18, 1.6) : null, tl2 = gh ? LB(0, -.36, 0, tl1, .05, .5, .2, 2.1) : null, hemT = gh ? 0 : Math.min(.25, .075 / skL), phs = rand(TAU);
@@ -307,7 +305,6 @@ function makeHumanoid(o) {
     if (hemT) mb.tube([ring(1 - hemT, .004, trim, 0), ring(1, .005, trim, 1)], 40, { g: 1, ur: 10 });
     if (!o.bare && !gh && skL > .35) { const th0 = 2.02; mb.sheet(7, 2, (i, j, ti) => { const r = ring(ti * (1 - hemT), .007, trim), th = th0 + (j - .5) * .1, p = r.pos(th); return { p, col: trim, w: r.w(th, p[0], p[1]), u: ti * 4, v: j }; }, 1); }
   }
-  /* 甲 */
   if (o.armor) {
     mb.tube([1.1, 1.16, 1.27, 1.38, 1.45, 1.485].map(y => { const q = tor(y); return yr(y, q[0] + .022, q[1] + .022, steel, y > 1.34 ? shW : tw(y), 0, q[2]); }), 18, { g: 3, ur: 9, vr: 4 });
     mb.ell([0, 1.3, surf(0, 1.3) + .012], [.06, .06, .02], gold, I(torso), 3, 5, 10);
@@ -317,18 +314,15 @@ function makeHumanoid(o) {
   if (o.fur) for (let i = 0; i < 60; i++) { const a = i / 60 * TAU + rand(.1), y = 1.5 + rand(-.03, .02), q = tor(1.45), x = Math.cos(a) * (q[0] + .03), z = Math.sin(a) * (q[1] + .045); mb.cone([x * .9, y, z * .9], [x * 1.1 + rand(-.015, .015), y - .035 + rand(-.02, .03), z * 1.16], .02, shade(KC(0x5a4230), rand(.6, 1.2)), Math.abs(x) > .11 ? [[I(torso), .6], [I(x > 0 ? rig.armL : rig.armR), .4]] : I(torso), 0, 4); }
   if (o.strap) { const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8, x = lerp(.16 * b, -.15 * b, t), y = lerp(1.47, 1.09, t); pts.push([x, y, surf(x, y) + .014]); } mb.path(pts, [.026, .008], 6, KC(0x2a1c14), (t, i, p) => tw(p.y), 2); mb.ell([-.02, 1.3, surf(-.02, 1.3) + .022], [.022, .022, .008], gold, I(torso), 3, 4, 8); }
   if (o.beads) for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, q = tor(1.42), y = 1.43 - .11 * Math.max(0, Math.sin(a)); mb.ell([Math.cos(a) * (q[0] * .72), y, Math.sin(a) * (q[1] + .02) + q[2]], [.03, .03, .03], i % 4 ? KC(0x5a2a1c) : bone, I(torso), 2, 4, 6); }
-  /* 披风 */
   if (o.cape) {
     const cc = KC(o.cape), cp = [LB(0, .5, -.15 * bz, torso, .13, .9, .1, 1.8)]; cp.push(LB(0, -.38, 0, cp[0], .05, .5, .12, 2.3)); cp.push(LB(0, -.38, 0, cp[1], .04, .45, .14, 2.7)); const rg = o.capeRag ? mulberry(7) : null;
     mb.sheet(9, 7, (i, j, ti, tj) => { const w = lerp(.19, .34, Math.pow(ti, .8)) * b, x = (tj - .5) * 2 * w, edge = rg && i === 8 ? rg() * .2 : 0; return { p: [x, 1.5 - ti * 1.18 + edge - (i === 0 ? Math.abs(x) * .25 : 0), -.15 * bz - .05 * Math.cos(tj * PI * 2) * ti - (1 - Math.abs(tj - .5) * 2) * .03 + (i === 0 ? Math.abs(x) * .45 : 0)], col: shade(cc, 1 - .25 * Math.abs(Math.sin(tj * PI * 3)) * ti), w: i === 0 ? I(torso) : chainW(cp, ti * 3.1 - .35) }; });
     mb.ell([-.13 * b, 1.49, .02], [.03, .03, .02], gold, I(torso), 3, 4, 6); mb.ell([.13 * b, 1.49, .02], [.03, .03, .02], gold, I(torso), 3, 4, 6);
   }
-  /* 佩饰 */
   if (o.scabbard) { mb.path([[.17 * b, 1.06, .04], [.215, .86, -.1], [.27, .6, -.3], [.3, .5, -.38]], t => [.03 - t * .008, .017 - t * .004], 8, KC(0x18242a), I(hips), 2); for (const [p, r] of [[[.172 * b, 1.04, .03], .034], [[.228, .8, -.14], .03], [[.296, .51, -.37], .027]]) mb.ell(p, [r, .014, r * .7], gold, I(hips), 3, 4, 8); }
   if (o.jade) { const jb = LB(-.1, .08, .125 * bz, hips, 0, -.7, .14, 2.8), X = -.1, Z = surf(-.1, 1.0) + .02; mb.path([[X, 1.01, Z], [X, .91, Z]], .004, 4, accent, I(jb)); mb.tube([zr(Z - .005, .03, .03, KC(0x8fe0c0), I(jb), .875, X), zr(Z + .005, .03, .03, KC(0x8fe0c0), I(jb), .875, X)], 12, { g: 2, capA: 1, capB: 1 }); mb.ell([X, .84, Z], [.011, .012, .011], accent, I(jb)); mb.path([[X, .83, Z], [X, .76, Z], [X, .68, Z]], t => .015 * (1 - t * .55), 6, accent, I(jb)); }
   if (o.quiver) { mb.path([[-.14, 1.12, -.15 * bz - .03], [.0, 1.36, -.16 * bz - .04], [.07, 1.5, -.17 * bz - .04]], [.052, .04], 8, KC(0x4a3526), I(torso), 2); for (let i = 0; i < 4; i++) { const ox = i * .022 - .03, oz = (i % 2) * .03 - .015; mb.path([[.07 + ox, 1.5, -.2 * bz + oz], [.12 + ox, 1.62, -.21 * bz + oz]], .006, 4, KC(0xcbb89a), I(torso), 2); mb.ell([.125 + ox, 1.63, -.21 * bz + oz], [.016, .03, .006], i % 2 ? accent : KC(0xe8e0d0), I(torso)); } }
 
-  /* 头：面容贴图 + 发、冠、盔 */
   const fcfg = Object.assign({ skin: c.skin }, FACES[hs] || {}, o.face || {}), ft = faceTex(fcfg), jaw = o.jaw || 0, hsz = o.headSize || 1;
   const hm = new T.Mesh(headData(jaw).geo, rig.M(0xffffff, Object.assign({ map: ft.map, rough: .62 }, ft.emap ? { emap: ft.emap, emissive: 0xffffff, ei: 2.4 } : {}))); hm.position.set(0, .12, 0); hm.scale.setScalar(hsz); head.add(hm);
   const HY = 1.71, hw = I(head), hl = (x, y, z) => y > (z > 0 ? lerp(.02, .44, sstep(0, .5, z)) + .1 * Math.abs(x) * Math.max(0, z) : lerp(.02, -.5, sstep(0, .7, -z))), HK = .91, hsc = (x, y, z) => (1.06 + .04 * Math.max(0, y) + .04 * Math.max(0, -z)) / HK;
@@ -382,7 +376,6 @@ function makeHumanoid(o) {
   return rig;
 }
 
-/* 人形骨架的通用方法：右臂 IK、剑锋取点、姿势复位与插值 */
 function humanMethods(rig) {
   rig.solveIK = function () {
     const C = this.C, s = this.root.scale.x, a = .28 * s, bb = .28 * s, K = _ik;
@@ -410,8 +403,11 @@ function humanMethods(rig) {
     for (const l of this.lag) { const tg = l.rest + mv * l.amp + Math.sin(t * l.w + this.phase) * l.sway; l.o.rotation.x = damp(l.o.rotation.x, tg, 7, dt); }
   };
 }
+
+// --- Constants & State ---
 const _e = new T.Euler();
 
+// --- Internal Helpers ---
 function locomotion(rig, P, sp, dt, t) {
   if (sp > .04) rig.phase += dt * (3.5 + sp * 7.2);
   const ph = rig.phase, A = Math.min(1, sp) * (.56 + .22 * Math.max(0, sp - 1)), sn = Math.sin(ph), cs = Math.cos(ph);
@@ -423,7 +419,7 @@ function setHand(P, x, y, z, dx, dy, dz) { P.hx = x; P.hy = y; P.hz = z; P.dx = 
 function arcHand(P, th, el, r, y, lag) { const tb = th - lag, ce = Math.cos(el); P.hx = Math.sin(th) * r; P.hz = Math.cos(th) * r + .06; P.hy = y; P.dx = Math.sin(tb) * ce; P.dy = Math.sin(el); P.dz = Math.cos(tb) * ce; }
 function vertHand(P, phi, y0, r, x) { P.hx = x; P.hy = y0 + Math.cos(phi) * r; P.hz = .12 + Math.sin(phi) * r; P.dx = 0; P.dy = Math.cos(phi); P.dz = Math.sin(phi); }
 
-/* 动作库：u ∈ [0,1] 为整段进度，w 为蓄势结束点，a 为出手结束点 */
+// --- Constants & State ---
 const HA = {
   sweepRL(P, u, w, a) {
     let th, el, y, lag = 0;
@@ -498,19 +494,16 @@ const HA = {
     else if (u < a) { const k = (u - w) / (a - w); vertHand(P, lerp(-1.0, 2.1, easeIn(k)), 1.45, .38, -.14); P.torRX = lerp(-.3, .55, k); P.LlX = -.9; P.LsX = 1.3; P.RlX = .2; P.RsX = 1.2; P.LaX = -2.4 + 1.6 * k; }
     else { vertHand(P, 2.1, 1.4, .36, -.14); P.torRX = .5; P.hipY = -.32; P.LlX = -.8; P.LsX = 1.0; P.RlX = .5; P.RsX = .7; }
   },
-  // 弹反：剑横胸前，剑尖斜指左上，护住中门
   parry(P, u) {
     const k = u < .6 ? smooth(u / .12) : 1 - smooth((u - .6) / .4);
     setHand(P, lerp(-.36, -.12, k), lerp(.93, 1.24, k), lerp(.14, .4, k), lerp(-.28, .62, k), lerp(-.52, .66, k), lerp(.8, .3, k));
     P.torRY = -.32 * k; P.torRX = .06 * k; P.hipY = -.12 * k; P.LlX = -.45 * k; P.LsX = .5 * k; P.RlX = .35 * k; P.RsX = .2 * k; P.LaX = .25 * k; P.LaZ = .14 + .45 * k; P.LfX = -.2 - .8 * k;
   },
-  // 卸剑：从架势向外一拨，剑尖甩向右前，再收回
   deflect(P, u) {
     const k = easeOut(sat(u / .4)), r = u < .55 ? 0 : smooth((u - .55) / .45), b = 1 - r;
     setHand(P, lerp(lerp(-.12, -.56, k), -.36, r), lerp(lerp(1.24, 1.14, k), .93, r), lerp(lerp(.4, .34, k), .14, r), lerp(lerp(.62, -.72, k), -.28, r), lerp(lerp(.66, .16, k), -.52, r), lerp(lerp(.3, .66, k), .8, r));
     P.torRY = lerp(-.32, .42, k) * b; P.hipY = -.12 * b; P.LlX = -.45 * b; P.LsX = .5 * b; P.RlX = .35 * b; P.LaX = .3 * b; P.LaZ = .14 + .5 * b; P.LfX = -.2 - .7 * b;
   },
-  // 处决：贴身一刺贯穿，拧腕抽剑，振剑甩血
   exec(P, u) {
     if (u < .2) { const k = smooth(u / .2); setHand(P, -.32, lerp(1.0, 1.18, k), lerp(.1, -.28, k), 0, .05, 1); P.torRY = -.7 * k; P.hipY = -.18 * k; P.torRX = .1 * k; }
     else if (u < .44) { const k = easeOut((u - .2) / .24); setHand(P, lerp(-.32, -.04, k), lerp(1.18, 1.26, k), lerp(-.28, .98, k), 0, 0, 1); P.torRY = lerp(-.7, .45, k); P.torRX = lerp(.1, .36, k); P.hipY = lerp(-.18, -.3, k); }
@@ -519,7 +512,6 @@ const HA = {
     else { const k = smooth((u - .8) / .2); setHand(P, lerp(-.78, -.38, k), lerp(1.18, .95, k), lerp(.28, .16, k), lerp(-.92, -.3, k), lerp(.1, -.82, k), lerp(.3, .45, k)); P.torRY = lerp(-.45, 0, k); P.torRX = lerp(.18, .05, k); P.hipY = lerp(-.2, -.06, k); }
     const s = u < .8 ? 1 : 1 - smooth((u - .8) / .2); P.LlX = -.9 * s; P.LsX = .9 * s; P.RlX = .7 * s; P.RsX = .25 * s; P.LaX = .9 * s; P.LaZ = .14 + .4 * s; P.LfX = -.3;
   },
-  // 蓄力：剑自身前举过头顶落到肩后，沉身聚劲；蓄满后剑身微颤
   charge(P, u, w, a, rig, t) {
     const k = smooth(u), tr = u >= 1 ? Math.sin(t * 46) * .012 : 0; vertHand(P, lerp(1.4, -1.15, k) + tr, 1.42, .36, -.14);
     P.torRX = -.22 * k; P.torRY = -.35 * k; P.hipY = -.2 * k; P.LlX = -.55 * k; P.LsX = .75 * k; P.RlX = .45 * k; P.RsX = .3 * k; P.LaX = -.9 * k; P.LaZ = .35; P.LfX = -.6;
@@ -527,6 +519,7 @@ const HA = {
   roar(P, u) { const k = Math.sin(PI * sat(u)); P.torRX = -.35 * k; P.headRX = -.4 * k; P.LaZ = .14 + 1.2 * k; P.LaX = -.3 * k; setHand(P, -.7, 1.0 + .6 * k, .1, -.6, .7, .2); P.hipY = -.12 * k; P.LlZ = .2; P.RlZ = -.2; },
 };
 
+// --- Internal Helpers ---
 function animHuman(rig, dt, t, st) {
   const P = rig.reset(); locomotion(rig, P, st.speed || 0, dt, t);
   if (st.pose) st.pose(P);
@@ -537,8 +530,6 @@ function animHuman(rig, dt, t, st) {
   rig.apply(dt, st.rate || 14, t, (st.speed || 0) + (st.action ? .5 : 0));
 }
 
-
-/* ---------------- 妖狼 ---------------- */
 function makeWolf(o) {
   const rig = { kind: 'wolf', phase: rand(TAU), bones: [] }; rigBase(rig);
   const fur = KC(o.fur || 0x2b2731), fur2 = KC(o.fur2 || 0x5c5466), dark = KC(0x141218), tooth = KC(0xe8e0d0);
@@ -547,7 +538,6 @@ function makeWolf(o) {
   const body = rig.body = BN(0, .66, 0, inner), neck = rig.neck = BN(0, .14, .52, body), head = rig.headG = BN(0, .16, .26, neck), jaw = rig.jaw = BN(0, -.07, .12, head);
   const tail = rig.tail = BN(0, .1, -.56, body), tail2 = rig.tail2 = BN(0, 0, -.26, tail), tail3 = rig.tail3 = BN(0, 0, -.24, tail2); rig.legs = [];
   const mb = new MB(true), belly = (i, th) => Math.sin(th) < -.35 ? fur2 : fur;
-  /* 躯干—颈—头 */
   const sp = [[-.66, .03, .03, .74], [-.58, .15, .17, .7], [-.42, .2, .22, .68], [-.2, .165, .185, .685], [.05, .19, .23, .645], [.3, .22, .27, .64], [.47, .19, .245, .7], [.6, .145, .18, .79], [.72, .12, .14, .9], [.8, .128, .128, .97], [.9, .124, .116, .985], [.99, .094, .09, .965], [1.08, .062, .06, .945], [1.2, .05, .047, .932], [1.27, .034, .036, .93], [1.3, .012, .014, .93]];
   const bw = z => z < .44 ? I(body) : z < .62 ? W2(body, neck, sstep(.44, .62, z)) : z < .8 ? W2(neck, head, sstep(.62, .8, z)) : I(head);
   mb.tube(sp.map(([z, rx, ry, cy]) => zr(z, rx, ry, fur, bw(z), cy)), 16, { capA: 1, capB: 1, col: (i, th) => sp[i][0] > 1.24 ? dark : sp[i][0] > 1.0 && Math.sin(th) < .2 ? fur2 : belly(i, th), ur: 6, vr: 10 });
@@ -557,17 +547,14 @@ function makeWolf(o) {
     for (const z of [1.14, 1.2]) mb.cone([sd * .03, .925, z], [sd * .032, .868, z + .008], .011, tooth, I(head), 2, 4); mb.cone([sd * .024, .9, 1.17], [sd * .026, .94, 1.175], .009, tooth, I(jaw), 2, 4);
     for (let i = 0; i < 3; i++) mb.cone([sd * .11, .93 - i * .03, .84], [sd * .2, .9 - i * .05, .74 - i * .02], .035, fur2, I(head), 0, 5);
   }
-  /* 鬃毛与背刺 */
   for (let i = 0; i < 12; i++) { const a = -.5 + i / 11 * (PI + 1), x = Math.cos(a) * .17, y = .78 + Math.sin(a) * .2; mb.cone([x * .8, y, .56], [x * 1.5, y + Math.sin(a) * .1 + .05, .36 + (i % 2) * .05], .06, i % 3 ? fur : fur2, W2(body, neck, .5), 0, 5); }
   for (let i = 0; i < 10; i++) { const z = .42 - i * .1, y = .9 - Math.abs(z + .05) * .12; mb.cone([0, y - .04, z], [(i % 2 - .5) * .05, y + .13 - i * .006, z - .13], .055, i % 2 ? fur : shade(fur, .7), I(body), 0, 5); }
-  /* 四肢 */
   for (const [x, z, f] of [[.16, .34, 1], [-.16, .34, 1], [.15, -.42, 0], [-.15, -.42, 0]]) {
     const up = BN(x, -.08, z, body), lo = BN(0, -.32, 0, up); rig.legs.push({ up, lo, f }); const lw = y => W2(up, lo, sstep(.34, .2, y)), k = f ? 1 : 1.3, zo = f ? 0 : -.035;
     mb.tube([[.7, .074 * k, 0], [.58, .07 * k, 0], [.44, .05 * k, zo], [.32, .037, zo * 2], [.25, .033, zo * 2.2], [.12, .027, zo], [.05, .028, 0]].map(([y, r, dz]) => yr(y, r * .85, r * 1.1, y < .2 ? fur2 : fur, y > .6 ? [[I(up), .5], [I(body), .5]] : lw(y), x, z + dz)), 9, { capA: 1 });
     mb.ell([x, .034, z + .035], [.05, .034, .07], fur2, I(lo), 0, 5, 8); for (let i = -1; i <= 1; i++) mb.cone([x + i * .028, .03, z + .09], [x + i * .034, .004, z + .135], .011, tooth, I(lo), 2, 4);
     mb.cone([x, .36, z - .05], [x, .28, z - .16], .04, fur2, I(up), 0, 5);
   }
-  /* 尾 */
   const tw = z => z > -.84 ? W2(tail, tail2, sstep(-.62, -.84, z)) : W2(tail2, tail3, sstep(-.84, -1.08, z));
   mb.tube([[-.56, .05, .74], [-.66, .075, .755], [-.82, .1, .76], [-1.0, .105, .75], [-1.16, .08, .735], [-1.28, .04, .72], [-1.34, .008, .715]].map(([z, r, cy]) => Object.assign(zr(z, r, r, z < -1.1 ? fur2 : fur, tw(z), cy), { mod: th => 1 + .16 * Math.sin(th * 7 + z * 9) })), 12, { capB: 1 });
   rig.bind(mb, rig.skinMats());

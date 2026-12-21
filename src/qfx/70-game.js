@@ -1,6 +1,9 @@
-/* ---------------- 灵气珠 / 飞行物 / 成长 / 机缘 / 剑庐 ---------------- */
-// 本文件：灵气珠（Orbs）、飞行物（发射、反弹、命中）、经验和升级（gainXp）、机缘卡（PERKS / offerCards / takeCard）、剑庐商店 SHOP。
+/** @module src/qfx/70-game.js — 70 Game module. */
+
+// --- Constants & State ---
 const Orbs = { list: [], mesh: null, m4: new T.Matrix4(), col: [new T.Color(.35, 1, .88), new T.Color(1, .78, .25), new T.Color(1, .3, .25)] };
+
+// --- Internal Helpers ---
 function initOrbs(scene) { const m = Orbs.mesh = new T.InstancedMesh(new T.IcosahedronGeometry(.1, 0), new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), 500); m.count = 0; m.frustumCulled = false; m.setColorAt(0, Orbs.col[0]); scene.add(m); }
 function spawnOrb(p, type, val) { if (Orbs.list.length >= 500) { collectOrb(Orbs.list.shift()); } const a = rand(TAU), s = rand(1.5, 5); Orbs.list.push({ x: p.x, y: rand(.8, 1.6), z: p.z, vx: Math.cos(a) * s, vy: rand(3, 7), vz: Math.sin(a) * s, type, val, age: 0 }); }
 function collectOrb(o) { if (o.type === 0) gainXp(o.val); else if (o.type === 1) { Pl.gold += o.val; } else healPlayer(o.val); }
@@ -17,7 +20,10 @@ function updateOrbs(dt, t) {
   if (snd & 2) Snd.coin(); else if (snd) Snd.pick();
 }
 
+// --- Constants & State ---
 const PM = {};
+
+// --- Internal Helpers ---
 function projMesh(kind) {
   const tr = swordTier();
   if (kind === 'wave' || kind === 'ewave') { const m = new T.Mesh(sectorGeo(1.7, .72), slashMat(kind === 'wave' ? tr.trail : 0xff3a22, 2)); m.material.uniforms.uStatic.value = 1; m.frustumCulled = false; m.renderOrder = 8; m.userData.own = true; return m; }
@@ -31,8 +37,11 @@ function projMesh(kind) {
 function spawnProj(o) { const p = Object.assign({ t: 0, hit: new Set(), vx: 0, vy: 0, vz: 0, y: 1.2 }, o); p.mesh = projMesh(p.kind); GFX.scene.add(p.mesh); G.projs.push(p); return p; }
 function spawnWave(yaw, mult) { mult *= 1 + .25 * pk('jiangang') + (reso('qi') >= 3 ? .3 : 0); spawnProj({ kind: 'wave', x: Pl.pos.x + Math.sin(yaw) * .6, y: 1.15, z: Pl.pos.z + Math.cos(yaw) * .6, vx: Math.sin(yaw) * 28, vz: Math.cos(yaw) * 28, yaw, roll: rand(-.35, .35), life: .78, dmg: mult }); }
 function killProj(p) { GFX.scene.remove(p.mesh); if (p.mesh.userData.own) p.mesh.material.dispose(); if (p.mesh.userData.mat) p.mesh.userData.mat.dispose(); }
+
+// --- Constants & State ---
 const _pd = new V3();
-/* 弹反飞物：掉头飞回出手者（不在了就找最近的敌人），化作自己的剑气 */
+
+// --- Internal Helpers ---
 function reflectProj(p) {
   const tg = p.src && p.src.state !== 'dead' ? p.src : nearestEnemy(p.x, p.z, 30), sp = Math.max(18, Math.hypot(p.vx, p.vz) * 1.6), a = tg ? Math.atan2(tg.pos.x - p.x, tg.pos.z - p.z) : Math.atan2(-p.vx, -p.vz);
   p.vx = Math.sin(a) * sp; p.vz = Math.cos(a) * sp; p.yaw = a; p.reflect = true; p.done = false; p.enemy = false; p.t = 0; p.life = 1.8; p.target = tg; p.turn = 6; p.dmg = (1.6 + (p.kind === 'ewave' ? .8 : 0)) * (1 + pk('jieli'));
@@ -91,7 +100,6 @@ function updateProjs(dt, t) {
   }
 }
 
-/* ---- 成长 ---- */
 function gainXp(v) {
   Pl.xp += v * (1 + .0 * 1);
   while (Pl.xp >= Pl.xpNeed) {
@@ -100,8 +108,7 @@ function gainXp(v) {
   }
 }
 
-/* ---- 机缘 ---- */
-/* s 流派：qi 剑气 · lei 雷火 · shen 身法 · yi 剑意 · gen 根基；同派机缘合计三重、六重各有共鸣 */
+// --- Constants & State ---
 const PERKS = [
   { id: 'atk', s: 'gen', n: '锋锐', r: 1, max: 6, d: '剑锋加锐，攻击提高 15%。' }, { id: 'aspd', s: 'qi', n: '疾风', r: 1, max: 5, d: '剑走疾风，出剑速度提高 10%。' }, { id: 'crit', s: 'lei', n: '洞察', r: 1, max: 5, d: '目察破绽，暴击几率提高 8%。' },
   { id: 'critd', s: 'lei', n: '破军', r: 2, max: 4, d: '一击破军，暴击伤害提高 35%。' }, { id: 'hp', s: 'gen', n: '金钟', r: 1, max: 6, d: '身如金钟，生命上限 +30，并回复等量生命。' }, { id: 'leech', s: 'gen', n: '汲魂', r: 2, max: 3, d: '剑饮敌血，造成伤害的 2.5% 化为生命。' },
@@ -123,9 +130,10 @@ const SCHOOLS = {
   yi: { n: '剑意', c: '#dcae55', r3: '格挡不再掉血', r6: '弹反时震出一圈剑气' },
   gen: { n: '根基', c: '#c9b48a', r3: '生命上限 +15%', r6: '每章一次，濒死回魂' },
 };
+
+// --- Internal Helpers ---
 function reso(s) { let n = 0; for (const p of PERKS) if (p.s === s) n += pk(p.id); return n; }
 const cardW = r => [0, 55, 32, 14][r];
-/* 破境三选一：机缘、剑谱、绝学混在一起。有空槽时前几次破境必出一张剑谱 */
 function offerCards() {
   const pool = PERKS.filter(p => pk(p.id) < p.max && (!p.need || skLv(p.need))).map(p => ({ k: 'perk', p, w: cardW(p.r) }));
   const empty = Pl.slots.includes(null), skills = [];
@@ -145,6 +153,8 @@ function takeCard(c) {
   if (s0 < 3 && s1 >= 3) UI.toast(`${S.n}共鸣 · 三重：${S.r3}`, 3.2); else if (s0 < 6 && s1 >= 6) UI.toast(`${S.n}共鸣 · 六重：${S.r6}`, 3.2);
 }
 function takePerk(p) { Pl.perks[p.id] = pk(p.id) + 1; const hp0 = Pl.maxHp; recalc(); Pl.hp = Math.min(Pl.maxHp, Pl.hp + Math.max(0, Pl.maxHp - hp0)); if (p.id === 'mp') Pl.mp = Pl.maxMp; if (p.id === 'shield') { Pl.shield = 1; } Snd.ui(); }
+
+// --- Constants & State ---
 const SHOP = [
   { id: 'sword', n: () => '锻剑 · ' + cnNum(Pl.swordLv + 1) + '重', cost: () => Math.round(55 * Math.pow(1.5, Pl.swordLv)), max: () => Pl.swordLv >= 9, d: () => { const nt = SWORD_TIERS[Math.min(4, Math.floor((Pl.swordLv + 1) / 2))]; return '攻击 +13%。' + (nt !== swordTier() ? `剑身一振，蜕作「${nt.name}」。` : `手中仍是「${swordTier().name}」`); }, buy: () => { Pl.swordLv++; recalc(); setSwordTier(); Snd.forge(); } },
   { id: 'body', n: () => '淬体', cost: () => Math.round(45 * Math.pow(1.38, Pl.bodyLv)), max: () => Pl.bodyLv >= 10, d: () => '筋强骨壮，生命上限 +28，并回复三成生命。', buy: () => { Pl.bodyLv++; recalc(); healPlayer(Pl.maxHp * .3 + 28); Snd.ui(); } },

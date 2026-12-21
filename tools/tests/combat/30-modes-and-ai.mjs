@@ -1,6 +1,6 @@
-// 战斗测试第 30 组：空中招式、各模式和电脑难度的对应、观战和暂停、2v2 的各种组队与胜负、AI 打击数据。
-// 由 tools/tests/combat-test.mjs 按文件名顺序载入；每项 { name, fn }，fn 是在沙盒里执行的代码字符串，返回 { pass, error }。
-// 找 bug 提示：测试失败时报的是 name，在本文件里搜这个 name 就能找到它的代码。
+/** @module tools/tests/combat/30-modes-and-ai.mjs — 30 Modes And Ai module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: 'Martial shortcuts use the normal attack and physics paths',

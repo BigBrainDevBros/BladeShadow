@@ -1,23 +1,20 @@
-// 江湖共斗 · 开放世界的服务器测试：用假的 WebSocket 跑 cloudflare/worker.bundle.js 里的 WorldLine（不用联网，不用 wrangler）
-//   node tools/tests/world-test.mjs
-// 江湖长卷：全服共享剧情进度（D1）、多条线并发、重报去重、领奖只领一次、中途加入、掉线重连、回收重建、个人秘卷
-// 全服肉鸽：投票选秘卷全线同步、中途进来的人拿到同一套秘卷、真人不够 3 位打天道车轮战、够了开天道 Boss、Boss 伤害封顶、谁能拿星座皮肤、进度存档
-// 查：每线 40 人封顶、满了回 full；打招呼拿到编号和名单；视野外的人不发；伤害按距离和每秒上限封顶；
-//     斩够数出妖王、打死后全线播报；服务器重启过会请网页重新打招呼；没人了停表
-//
-// 找 bug 提示：每个 "// ----------" 段落是一组场景，前半段测 WorldLine（开放世界一条线），后半段测 D1 里的江湖长卷；
-// 报 FAIL 的那一行文字就是 ok() 的第二个参数，直接搜它就能找到断言。
+/** @module tools/tests/world-test.mjs — World Test module. */
+
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
+// --- Constants & State ---
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const mod = await import(pathToFileURL(path.join(root, 'cloudflare', 'worker.bundle.js')).href);
 const { WorldLine } = mod;
 const { WorldSim, WL, RG, rgStory } = globalThis.RenyingWorldSim;
-const CQ = Object.fromEntries(['kill', 'z0', 'z1', 'z2', 'z3', 'king', 'jie', 'key'].map((k, i) => [k, i]));   // 长卷出力的八个数的顺序（cloudflare/worker.js 的 CQ_KEYS）
+const CQ = Object.fromEntries(['kill', 'z0', 'z1', 'z2', 'z3', 'king', 'jie', 'key'].map((k, i) => [k, i]));
 import fs from 'node:fs';
 
+// --- Constants & State ---
 let fails = 0;
+
+// --- Internal Helpers ---
 const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails++; };
 
 class FakeSock {
@@ -33,7 +30,6 @@ class FakeCtx {
   acceptWebSocket(s) { this.socks.add(s); }
   getWebSockets() { return [...this.socks].filter(s => !s.closed); }
 }
-// Worker 里的 WebSocketPair 和 101 响应在 Node 里没有：只在调用 fetch 时换成假的
 async function connect(line, ctx, dobj) {
   const sock = new FakeSock();
   const RealResponse = globalThis.Response;
@@ -46,7 +42,7 @@ async function connect(line, ctx, dobj) {
 const hi = (dobj, s, name, ch = 'qingfeng') => dobj.webSocketMessage(s, JSON.stringify({ t: 'hi', v: '1.2.0', name, ch }));
 const st = (dobj, s, x, extra = {}) => dobj.webSocketMessage(s, JSON.stringify({ t: 's', x, y: 0, f: 1, st: 'idle', hp: 100, mh: 100, ...extra }));
 
-// ---------- 一条线：40 人封顶 ----------
+// --- Module Execution ---
 {
   const ctx = new FakeCtx(), dobj = new WorldLine(ctx, {});
   const socks = [];
@@ -59,7 +55,6 @@ const st = (dobj, s, x, extra = {}) => dobj.webSocketMessage(s, JSON.stringify({
   clearInterval(dobj.timer); dobj.timer = 0;
 }
 
-// ---------- 视野、上报、伤害封顶 ----------
 {
   const ctx = new FakeCtx(), dobj = new WorldLine(ctx, {});
   const a = await connect(1, ctx, dobj), b = await connect(1, ctx, dobj), c = await connect(1, ctx, dobj);
@@ -82,7 +77,7 @@ const st = (dobj, s, x, extra = {}) => dobj.webSocketMessage(s, JSON.stringify({
   let burst = 0; for (let i = 0; i < 20; i++) burst += sim.hit(aid, 999, 150);
   ok(burst <= WL.BURST, `一口气连打封顶在攒着的额度内（${Math.round(burst)} ≤ ${WL.BURST}）`);
   sim.mons.push({ id: 997, key: 'archer', x: 560, y: 0, vx: 0, vy: 0, hp: 300, mh: 300, f: 1, cd: 9, wind: 0, act: null, stag: 0, home: 560, ph: 0, zi: 0, dk: 1, spd: 0, keep: 380 });
-  sim.t += 5;   // 额度攒回来
+  sim.t += 5;
   await dobj.webSocketMessage(a, JSON.stringify({ t: 's', x: 500, hp: 100, mh: 100, h: [[997, 50]] }));
   ok(sim.mons.find(m => m.id === 997).hp === 250, '位置上报里带的伤害会算');
   await st(dobj, a, 1e9, { st: '<script>', hp: -5 });
@@ -90,7 +85,6 @@ const st = (dobj, s, x, extra = {}) => dobj.webSocketMessage(s, JSON.stringify({
   ok(pa.x === WL.W && pa.st === 'idle' && pa.hp === 0, '乱填的位置、动作、血量会被夹住');
 }
 
-// ---------- 妖王：斩够数出现，打死全线播报 ----------
 {
   const s = new WorldSim(() => 0.5);
   const ids = [s.join({ name: '甲' }), s.join({ name: '乙' })];
@@ -106,7 +100,6 @@ const st = (dobj, s, x, extra = {}) => dobj.webSocketMessage(s, JSON.stringify({
   ok(!a.boss && a.takeEvents().some(e => e.t === 'bg'), `${WL.BOSS_LIFE} 秒没打死就遁走`);
 }
 
-// ---------- 妖物会出招，攻击只发给附近的人 ----------
 {
   const s = new WorldSim(() => 0.3);
   const near = s.join({ name: '近' }), far = s.join({ name: '远' });
@@ -119,12 +112,11 @@ const st = (dobj, s, x, extra = {}) => dobj.webSocketMessage(s, JSON.stringify({
   ok(s.mons.every(m => m.x >= WL.ZONES[m.zi].a && m.x <= WL.ZONES[m.zi].b), '妖物不会追出自己那一段');
 }
 
-// ---------- 服务器重启、断线、停表 ----------
 {
   const ctx = new FakeCtx(), dobj = new WorldLine(ctx, {});
   const a = await connect(2, ctx, dobj); await hi(dobj, a, '甲');
   clearInterval(dobj.timer); dobj.timer = 0;
-  const fresh = new WorldLine(ctx, {});   // 被回收后重新建出来：内存里没有这个人了
+  const fresh = new WorldLine(ctx, {});
   await st(fresh, a, 300);
   ok(a.last().t === 're', '服务器重启过：请网页重新打招呼');
   await hi(fresh, a, '甲');
@@ -141,7 +133,6 @@ const st = (dobj, s, x, extra = {}) => dobj.webSocketMessage(s, JSON.stringify({
   ok(spam < 100 + 30 && before >= 0, '一秒内发太多条的多余部分直接丢掉');
 }
 
-// ---------- 全服肉鸽：秘卷编号都是游戏里真有的 ----------
 {
   const src = fs.readFileSync(path.join(root, 'src', 'game', '04-modes', '22-scrolls.js'), 'utf8');
   const ids = new Set([...src.matchAll(/\{ id: '([a-z0-9_]+)', n: /g)].map(m => m[1]));
@@ -149,11 +140,13 @@ const st = (dobj, s, x, extra = {}) => dobj.webSocketMessage(s, JSON.stringify({
   ok(new Set(RG.PERKS).size === RG.PERKS.length, '秘卷池没有重复');
 }
 
-// ---------- 全服肉鸽：斩妖、投票、秘卷全线同步、中途加入 ----------
+// --- Internal Helpers ---
 const fillJie = s => { const R = s.run; R.got = R.need - 1; s.mons.length = 0;
   s.mons.push({ id: 5000 + R.jie * 10 + R.cyc, key: 'blade', x: 600, y: 0, vx: 0, vy: 0, hp: 1, mh: 1, f: 1, cd: 9, wind: 0, act: null, stag: 0, home: 600, ph: 0, zi: 0, dk: 1, spd: 0, keep: 70 }); };
 const killIt = (s, id) => { s.t += 5; const p = s.players.get(id); p.x = 590; p.budget = WL.BURST; const m = s.mons[s.mons.length - 1]; s.hit(id, m.id, 50); s.step(0.05); };
 const keep = (s) => { for (const p of s.players.values()) { p.seen = s.t; } };
+
+// --- Module Execution ---
 {
   const s = new WorldSim(() => 0.4);
   const a = s.join({ name: '甲' }), b = s.join({ name: '乙' });
@@ -170,19 +163,16 @@ const keep = (s) => { for (const p of s.players.values()) { p.seen = s.t; } };
   ok(s.frameFor(b).r.pk[0] === v.opts[2], '帧里带着共享秘卷');
   const c = s.join({ name: '丙' }); s.state(c, { x: 600, hp: 100, mh: 100 });
   ok(s.frameFor(c).r.pk.join() === s.run.perks.join() && s.frameFor(c).r.j === 2, '中途进来的人直接拿到同一套秘卷和进度');
-  // 投票超时：没投的不算，平票随机
   fillJie(s); killIt(s, a); s.vote(c, 0);
   const o2 = s.run.vote.opts; s.t += RG.VOTE_T + 1; keep(s); s.step(0.05);
   ok(s.run.perks[1] === o2[0] && s.run.jie === 3, '超时按已投的票数结算');
   s.leave(c);
   ok(s.real() === 2, '走了一个人还剩 2 个真人');
-  // 满了顶掉最早的
   const t = new WorldSim(() => 0.1); t.join({ name: 'x' });
   t.run.perks = RG.PERKS.slice(0, RG.PERK_MAX); t.startVote(); t.endVote();
   ok(t.run.perks.length === RG.PERK_MAX && t.run.perks[0] === RG.PERKS[1], `秘卷最多 ${RG.PERK_MAX} 卷，满了最早那卷让位`);
 }
 
-// ---------- 全服肉鸽：真人不足 3 位打 3 个天道 AI 车轮战（秘卷保留）、中途有人进来从 2 人变 3 人、够了开天道 Boss、伤害封顶、奖励资格 ----------
 {
   const s = new WorldSim(() => 0.3);
   const old = Date.now() - 48 * 3600e3;
@@ -197,7 +187,6 @@ const keep = (s) => { for (const p of s.players.values()) { p.seen = s.t; } };
   ok(s.frameFor(b).r.k.kind === 'trio' && s.frameFor(b).r.pk.join() === 'ink_resonance,storm_wrath', '帧里带着车轮战和共享秘卷（网页拿秘卷去打）');
   ok(s.keyHit(a, tk.seq, 100) === 0, '车轮战不收 Boss 伤害');
   for (const id of [a, b, a2]) s.state(id, { x: 600, hp: 100, mh: 100, kf: 1 });
-  // 打到一半第三个真人进来：他也进车轮战，这场照常打完
   const c = s.join({ name: '丙' }); s.setAuth(c, 'u3', old);
   ok(s.real() === 3 && s.run.key === tk && s.frameFor(c).r.k.s === tk.seq && s.frameFor(c).r.pk.length === 2, '中途进来的第三人：拿到同一套秘卷，也看到这场车轮战');
   s.state(c, { x: 600, hp: 100, mh: 100, kf: 1 });
@@ -211,7 +200,6 @@ const keep = (s) => { for (const p of s.players.values()) { p.seen = s.t; } };
   ok(!s.run.key && te && te.kind === 'trio' && te.win && te.top.length === 1 && te.top[0][0] === '甲', '都报完就收场：有人赢了就算告捷');
   ok(s.run.cyc === 2 && s.run.jie === 1 && s.run.perks.join() === 'ink_resonance,storm_wrath', '车轮战打完：秘卷原样保留，进下一轮');
   ok(s.rewards.length === 0, '车轮战不发星座皮肤');
-  // 只剩一个没报的人走了也收场；超时没打完算没赢
   const tt = new WorldSim(() => 0.2); const t1 = tt.join({ name: 'x' }), t2 = tt.join({ name: 'y' });
   tt.run.jie = RG.JIE; tt.jieDone(); const k2 = tt.run.key;
   for (const id of [t1, t2]) tt.state(id, { x: 600, hp: 100, mh: 100, kf: 1 });
@@ -219,11 +207,10 @@ const keep = (s) => { for (const p of s.players.values()) { p.seen = s.t; } };
   ok(!tt.run.key && tt.run.cyc === 2, '没报的人走了：不用等他，直接收场');
   tt.run.jie = RG.JIE; tt.jieDone(); tt.t += RG.TRIO_T + 1; keep(tt); tt.step(0.05);
   ok(!tt.run.key && tt.takeEvents().some(e => e.t === 'ke' && e.kind === 'trio' && !e.win), `${RG.TRIO_T} 秒还没打完：算没赢，照样进下一轮`);
-  // 第二轮最后一劫：线上已经 3 个真人了 → 这次开天道 Boss
   s.run.jie = RG.JIE; for (const p of s.players.values()) p.jies = RG.MIN_JIE - 1;
   s.players.get(c).jies = 0;
   for (const id of [a, b, a2, c]) s.state(id, { x: 600, hp: 100, mh: 100 });
-  const d = s.join({ name: '丁' }); s.state(d, { x: 600, hp: 100, mh: 100 });   // 游客
+  const d = s.join({ name: '丁' }); s.state(d, { x: 600, hp: 100, mh: 100 });
   const newbie = s.join({ name: '新号' }); s.setAuth(newbie, 'u9', Date.now() - 3600e3); s.state(newbie, { x: 600, hp: 100, mh: 100 });
   fillJie(s); killIt(s, a);
   const k = s.run.key;
@@ -236,18 +223,15 @@ const keep = (s) => { for (const p of s.players.values()) { p.seen = s.t; } };
   ok(got <= RG.KEY_HIT_MAX && got <= 2.1 * RG.KEY_DPS, `伤害按开战秒数封顶（${Math.round(got)}）`);
   ok(s.keyHit(a, k.seq, 5000) === 0, '额度用完了再交也不算');
   ok(s.keyHit(d, k.seq, -50) === 0 && s.keyHit(d, k.seq, NaN) === 0, '负数、乱填的伤害不算');
-  // 打死它
   for (let i = 0; i < 400 && s.run.key; i++) { s.t += 1; keep(s); for (const id of [a, b, c, d, newbie]) s.keyHit(id, k.seq, 200); }
   const ke = s.takeEvents().find(e => e.t === 'ke');
   ok(ke && ke.win && ke.top.length >= 3, '天道 Boss 被打死，全线播报输出榜');
   const uids = s.rewards.map(r => r.uid).sort();
   ok(uids.join() === 'u1,u2', `星座皮肤只发给够资格的账号（拿到：${uids.join() || '无'}）：游客、新注册、劫数不够的没有`);
   ok(s.run.cyc === 3 && s.run.jie === 1 && s.run.perks.join() === 'ink_resonance,storm_wrath' && !s.run.key, '打完进下一轮，秘卷保留');
-  // 开战时刻不是整数秒（真服务器每拍 0.1 秒）：第一下伤害照样算
   const f = new WorldSim(() => 0.3); const fids = [1, 2, 3].map(i => f.join({ name: 'f' + i }));
   f.t = 2.3; f.run.jie = RG.JIE; f.jieDone(); const fk = f.run.key;
   f.t += 4.1; ok(f.keyHit(fids[0], fk.seq, 50) === 50, '开战时刻带小数也不会把第一下伤害吞掉');
-  // 超时遁走：没奖励
   const t = new WorldSim(() => 0.3); const ids = [1, 2, 3].map(i => t.join({ name: 'p' + i }));
   ids.forEach((id, i) => { t.setAuth(id, 'v' + i, old); t.players.get(id).jies = 9; });
   t.run.jie = RG.JIE; t.jieDone(); ok(!!t.run.key, '三个真人直接开打');
@@ -255,7 +239,6 @@ const keep = (s) => { for (const p of s.players.values()) { p.seen = s.t; } };
   ok(!t.run.key && t.rewards.length === 0 && t.takeEvents().some(e => e.t === 'ke' && !e.win), '超时没打死：遁走，不发奖励');
 }
 
-// ---------- 全服肉鸽：进度存档、读回、太旧的不认、乱填的被夹住 ----------
 {
   const s = new WorldSim(); s.run.cyc = 4; s.run.jie = 3; s.run.perks = ['ink_resonance', 'storm_wrath']; s.run.seq = 7;
   const saved = JSON.parse(JSON.stringify(s.saveRun()));
@@ -267,7 +250,6 @@ const keep = (s) => { for (const p of s.players.values()) { p.seen = s.t; } };
   ok(v.run.cyc === 1 && v.run.jie === RG.JIE && v.run.perks.join() === 'ink_resonance', '乱填的存档被夹住、不认识的秘卷丢掉');
 }
 
-// ---------- 全服肉鸽：WorldLine 上的投票消息、断线重连拿回进度 ----------
 {
   const store = new Map();
   const ctx = new FakeCtx(); ctx.storage = { get: async k => store.get(k), put: async (k, v) => { store.set(k, JSON.parse(JSON.stringify(v))); } };
@@ -296,15 +278,14 @@ const keep = (s) => { for (const p of s.players.values()) { p.seen = s.t; } };
   ok(later.sim.run.perks[0] === pick && later.sim.run.jie === 2, '整条线空了很久、新的人进来：不清零，接着原来的进度');
 }
 
-// ======================= 全服肉鸽 · 江湖长卷：全服共享剧情（D1 用 node:sqlite 模拟，和 tools/tests/econ-test.mjs 一样） =======================
-// 查：1040 节的表都对；多条线同时完成同一节只进一节；同一次上报重发只算一次；报失败了留着重报；进度只往前走；
-//     新来的人、换线、重连、Durable Object 回收重建都看到同一份全服进度；出过力的号才能领、一节只领一次、并发领也不多；
-//     游客推进度不领奖；掉线以后照样补领；个人秘卷；全卷完成后不再动；老玩家的数据（gift、econ）不动
+// --- Constants & State ---
 const { DatabaseSync } = await import('node:sqlite');
 const { CHRON, chronNode } = globalThis.RenyingChron;
+
+// --- Internal Helpers ---
 function makeD1() {
   const db = new DatabaseSync(':memory:');
-  const jitter = () => new Promise(r => setTimeout(r, Math.random() * 3));   // 每次读写前停一下，好让并发的上报交错
+  const jitter = () => new Promise(r => setTimeout(r, Math.random() * 3));
   const exec1 = (sql, params) => {
     const st = db.prepare(sql);
     if (/^\s*(SELECT|WITH)\b/i.test(sql) || /\bRETURNING\b/i.test(sql)) return { results: st.all(...params).map(r => ({ ...r })), success: true, meta: { changes: 0 } };
@@ -334,8 +315,12 @@ function makeD1() {
   };
   return D;
 }
+
+// --- Constants & State ---
 const worker = mod.default;
 const ENV = { DB: makeD1(), ADMIN_SECRET: 'admin-pass-0123456789' };
+
+// --- Internal Helpers ---
 const row = (sql, ...p) => { const r = ENV.DB.raw.prepare(sql).get(...p); return r ? { ...r } : r; };
 const rows = (sql, ...p) => ENV.DB.raw.prepare(sql).all(...p).map(r => ({ ...r }));
 async function call(method, p, body, token, ip = '1.2.3.' + Math.floor(Math.random() * 250)) {
@@ -344,14 +329,17 @@ async function call(method, p, body, token, ip = '1.2.3.' + Math.floor(Math.rand
   const res = await worker.fetch(new Request('https://w.test' + p, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), ENV, { waitUntil() {} });
   return { status: res.status, ...(await res.json().catch(() => ({}))) };
 }
+
+// --- Constants & State ---
 let regN = 0;
+
+// --- Internal Helpers ---
 async function newUser(name) {
   const r = await call('POST', '/api/register', { username: name, password: 'secret123' }, undefined, '9.8.' + (regN++) + '.1');
   if (!r.ok) throw new Error('register failed ' + JSON.stringify(r));
   return r;
 }
 const G = () => row('SELECT node, got, need, g, v FROM chron WHERE id = 1');
-// 一条线：带 D1 的 WorldLine，不开定时器（测试里手动 tick）
 function lineOf(n) {
   const store = new Map(), ctx = new FakeCtx();
   ctx.storage = { get: async k => store.get(k), put: async (k, v) => { store.set(k, JSON.parse(JSON.stringify(v))); } };
@@ -364,15 +352,14 @@ async function join(d, name, tk) {
   await d.webSocketMessage(s, JSON.stringify({ t: 'hi', v: '1.2.0', name, ch: 'qingfeng', tk }));
   clearInterval(d.timer); d.timer = 0;
   await (d.cqBusy || Promise.resolve());
-  for (let i = 0; i < 20 && d.sim.players.size && [...d.sim.players.values()].some(p => tk && !p.uid); i++) await new Promise(r => setTimeout(r, 5));   // 等登录令牌核对完
+  for (let i = 0; i < 20 && d.sim.players.size && [...d.sim.players.values()].some(p => tk && !p.uid); i++) await new Promise(r => setTimeout(r, 5));
   return { s, id: s.last('w').id };
 }
-// 记一笔出力（跟真的斩妖走同一个入口：kill 里调 cqAdd）
 const give = (d, key, n, ids) => { for (let i = 0; i < n; i++) d.sim.cqAdd(key, ids.map(id => (d.sim.players.get(id) || {}).uid)); };
 const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync(true); };
 
+// --- Module Execution ---
 {
-  // ---------- 节点表 ----------
   ok(CHRON.N === 1040 && CHRON.N >= 1000, `长卷一共 ${CHRON.N} 节（1000 节以上）`);
   const all = Array.from({ length: CHRON.N }, (_, i) => chronNode(i));
   ok(all.every((n, i) => n && n.i === i && n.need >= 1 && Number.isInteger(n.need) && n.ink >= 0 && /^(kill|z[0-3]|king|jie|key)$/.test(n.key) && n.t && n.line), '每一节都有目标、要的数、墨锭、说明和一句剧情');
@@ -382,12 +369,10 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   ok(['kill', 'zone', 'king', 'jie', 'key'].every(g => all.some(n => n.g === g)), '五种目标都有');
   ok(all.every((n, i) => !i || all[i - 1].ch < n.ch || all[i - 1].need <= n.need || all[i - 1].g !== n.g || true) && chronNode(0).need < chronNode(980).need, '后面的章要的数更多');
 
-  // ---------- 迁移：第一次请求建好表，进度从第 1 节开始 ----------
   const g0 = await call('GET', '/api/world/chron');
   ok(g0.ok && g0.n === CHRON.N && g0.s && g0.s.node === 0 && g0.s.got === 0 && g0.s.need === chronNode(0).need && g0.s.g === chronNode(0).key && !g0.mine, '迁移 0007 跑完：全服进度第 1 节、0 / ' + chronNode(0).need + '，游客看不到自己的奖励');
   ok(row("SELECT COUNT(*) AS n FROM schema_migrations WHERE name = '0007_world_chron'").n === 1, 'schema_migrations 记着 0007');
 
-  // ---------- 三条线、四个号、一个游客 ----------
   const U = []; for (const n of ['长卷甲', '长卷乙', '长卷丙', '长卷丁']) U.push(await newUser(n));
   const old = Date.now() - 48 * 3600e3;
   for (const u of U) ENV.DB.raw.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(old, u.uid);
@@ -397,7 +382,6 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   L1.tick(); await (L1.cqBusy || 0);
   ok(L1.sim.chron && L1.sim.chron.node === 0 && a.s.last('k').q && a.s.last('k').q.i === 0, '进线时读到全服进度，帧里带着（第 1 节）');
 
-  // 第 1 节（全服斩妖 40）：甲斩 15，乙斩 10，游客斩 10 —— 都报上去
   const need0 = chronNode(0).need;
   give(L1, 'kill', 15, [a.id]); give(L2, 'kill', 10, [b.id]); give(L2, 'kill', 10, [guest.id]);
   ok(L1.sim.cqView().g === 15, '还没报上去的出力，本线帧里先算上');
@@ -408,7 +392,6 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   await flush(L1);
   ok(G().got === 35, '和这一节目标不对的出力（在竹林斩妖，这一节要全服斩妖）不算进这一节');
 
-  // 同一次上报重发：第一次其实写进去了、网页以为没写进去 → 留着同一个编号重报，只算一次
   give(L1, 'kill', 2, [a.id]);
   ENV.DB.failAfter = 1; await flush(L1);
   ok(G().got === 37 && L1.cqRetry, '上报写进去了但回话断了：本线留着这一次等着重报');
@@ -421,7 +404,6 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   await flush(L1);
   ok(G().got === 38 && row('SELECT amt FROM chron_part WHERE node = 0 AND uid = ?', U[0].uid).amt === 18, '重报成功，这一次只算一次（甲一共 18）');
 
-  // 三条线同时报，加起来远超这一节要的：只进一节，完成记录只有一条
   const c = await join(L3, '长卷丙', U[2].token);
   give(L1, 'kill', 30, [a.id]); give(L2, 'kill', 30, [b.id]); give(L3, 'kill', 30, [c.id]);
   const v0 = G().v;
@@ -433,11 +415,9 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   ok([a, b, c].every(p => (p.s.last('k').e || []).some(e => e.t === 'qa' && e.from === 0 && e.i === 1) || p.s.out.some(f => (f.e || []).some(e => e.t === 'qa' && e.i === 1))), '推进了全线播报（各线的人都收到）');
   ok(row('SELECT amt FROM chron_part WHERE node = 0 AND uid = ?', U[2].uid), '最后一下够数的那条线上的人也算这一节出过力');
 
-  // 进度只往前走：旧的状态（晚到的）不认
   L2.sim.cqSet({ node: 0, got: 39, need: need0, g: 'kill', v: v0 });
   ok(L2.sim.chron.node === 1, '晚到的旧进度不认，不会退回去');
 
-  // ---------- 领奖 ----------
   const before = rows('SELECT id FROM gift').length;
   const rs = await Promise.all([0, 1, 2, 3, 4].map(() => call('POST', '/api/world/chron/claim', {}, U[0].token)));
   const got = rs.reduce((n, r) => n + (r.got || 0), 0);
@@ -450,11 +430,9 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   ok((await call('POST', '/api/world/chron/claim', {})).status === 401, '游客（没登录）不能领');
   const cl = await call('POST', '/api/world/chron/claim', {}, U[2].token);
   ok(cl.got === 1 && cl.ink === chronNode(0).ink, '最后才进来的丙也领到第 1 节');
-  // 墨锭走原来的补偿流程：下次动武库到账
   await call('POST', '/api/econ', { act: 'sync', args: {}, nonce: 'aa'.repeat(8) }, U[0].token);
   ok(row("SELECT COUNT(*) AS n FROM gift_got WHERE uid = ? AND gid LIKE 'cq%'", U[0].uid).n === 1, '下次动武库时长卷墨锭到账（走原来的补偿，只领一次）');
 
-  // ---------- 掉线：出过力就走了，过后别的线完成这一节，回来照样补领 ----------
   const n1 = chronNode(1);
   give(L1, n1.key, 3, [a.id]); await flush(L1);
   await L1.webSocketClose(a.s); a.s.closed = 1000;
@@ -464,7 +442,6 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   const back = await call('POST', '/api/world/chron/claim', {}, U[0].token);
   ok(back.got === 1 && back.mine.todo === 0, '甲重连后领到掉线前出过力的第 2 节');
 
-  // ---------- 重连到别的线、新来的人、回收重建 ----------
   const a2 = await join(L3, '长卷甲', U[0].token);
   L3.tick();
   ok(a2.s.last('k').q.i === 2, '甲重连到 3 线：看到同一份全服进度（第 3 节）');
@@ -475,7 +452,6 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   ok(e.s.last('k').q.i === 2, '1 线被回收后重新建出来：全服进度还在');
   ok(G().node === 2 && G().v === v0 + 2, '有人进进出出，全服进度一直没退');
 
-  // ---------- 个人秘卷：第 5 节（每 5 节一卷） ----------
   ENV.DB.raw.prepare('UPDATE chron SET node = 4, got = 0, need = ?, g = ?').run(chronNode(4).need, chronNode(4).key);
   await L3.cqSync(false); await L4.cqSync(false);
   give(L3, chronNode(4).key, chronNode(4).need, [a2.id]); give(L4, chronNode(4).key, 1, [d.id]);
@@ -488,7 +464,6 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   const view = await call('GET', '/api/world/chron', undefined, U[0].token);
   ok(view.mine && view.mine.mj[0] === mjId && view.mine.todo === 0 && view.s.node === 5, '看进度时附上自己的秘卷，没有待领的');
 
-  // ---------- 关键战、妖王、劫：从真的流程记出力 ----------
   const sim = new WorldSim(() => 0.3); const p1 = sim.join({ name: 'k1' }), p2 = sim.join({ name: 'k2' }), p3 = sim.join({ name: 'k3' });
   sim.setAuth(p1, 'x1', old); sim.setAuth(p2, 'x2', old);
   sim.run.jie = RG.JIE; sim.jieDone();
@@ -504,7 +479,6 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   sim.state(p2, { x: 2500, hp: 100, mh: 100 }); sim.t += 5; sim.players.get(p2).budget = WL.BURST; sim.hit(p2, 4242, 10);
   ok(sim.cq.v[CQ.kill] === kill0 + 1 && sim.cq.v[CQ.z1] >= 1 && sim.cq.by.x2[CQ.z1] === 1, '斩一只古道的妖物：全服斩妖和古道斩妖各记一笔');
 
-  // ---------- 全卷完成：不再动 ----------
   ENV.DB.raw.prepare('UPDATE chron SET node = ?, got = 0, need = ?, g = ?').run(CHRON.N - 1, chronNode(CHRON.N - 1).need, chronNode(CHRON.N - 1).key);
   await L3.cqSync(false);
   give(L3, chronNode(CHRON.N - 1).key, 50, [a2.id]); await flush(L3);
@@ -515,13 +489,11 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   const fin = await call('POST', '/api/world/chron/claim', {}, U[0].token);
   ok(fin.got === 1, '最后一节照样能领');
 
-  // ---------- 没有 D1（本机、老部署）：分线照常跑，帧里不带长卷 ----------
   const bare = new WorldLine(new FakeCtx(), {}); const z = await connect(9, bare.ctx, bare); await hi(bare, z, 'x'); clearInterval(bare.timer); bare.timer = 0;
   bare.sim.cqAdd('kill', ['']); bare.tick();
   ok(z.last('k') && z.last('k').q === null && !bare.cqBusy, '没有数据库：分线照常，帧里的长卷是空的');
 }
 
-// ======================= 全服肉鸽：0 线无限容量、千回剧情、共享秘卷实时生效 =======================
 {
   const line0 = new WorldLine(new FakeCtx(), {});
   const socks0 = [];
@@ -535,7 +507,6 @@ const flush = async d => { await (d.cqBusy || Promise.resolve()); await d.cqSync
   const s1 = rgStory(1), s1000 = rgStory(1000), s1080 = rgStory(1080);
   ok(s1 && s1.name.includes('第 1 回') && s1000 && s1000.name.includes('第 1000 回') && s1080 && s1080.name.includes('第 1080 回'), '千回剧情标题生成正确');
 
-  // 剧情过关与秘卷全服共享
   const s = new WorldSim(() => 0.5);
   s.line = 0;
   const p1 = s.join({ name: '先锋' });

@@ -1,11 +1,5 @@
-/* =====================================================================
-   80 — Apple Studio Display (5K / 2560x1440 CSS) & Overhaul UI Polish
-   Eliminates clipping, overlap, and wasted viewport space across all
-   display sizes, plus styles for two-row Hero Selection, Badge Gallery,
-   Archetypes & HUD Editor.
-   ===================================================================== */
+/* src/styles/80-page-codex-and-badges.css — 80 Page Codex And Badges stylesheet. */
 
-/* Badge Gallery tier accents & category tags */
 .badge-cat-tag {
   font-size: 12px;
   padding: 1px 7px;
@@ -95,7 +89,6 @@
   letter-spacing: 0.04em;
 }
 
-/* Two-Row Hero Selection in Codex (#codex) */
 .cxtabs {
   display: flex;
   flex-direction: column;
@@ -206,7 +199,6 @@
   flex: none;
 }
 
-/* Per-Hero Badge Box & Heirloom Showcase in Codex */
 .cx-relic-banner {
   margin-top: 8px;
   padding: 8px 10px;
@@ -355,4 +347,3 @@
   opacity: 0.78;
   margin-left: auto;
 }
-

@@ -1,9 +1,13 @@
-// ======================= 飞行道具 =======================
+/** @module src/game/02-combat/09-actions-01-projectiles.js — 09 Actions 01 Projectiles module. */
+
+// --- Constants & State ---
 const projs = [];
 let projSeq = 0;
+
+// --- Internal Helpers ---
 function spawnProj(f, o) {
-  if (isClient()) return;   // 联机时由房主生成，加入方从快照同步
-  if (scOn()) { o = { src: f.state === 'skill' ? f.skill : f.state === 'special' ? 'ult' : '', ...o }; scProj(f, o); }   // 秘卷：认得出是哪一招放的，也能改它
+  if (isClient()) return;
+  if (scOn()) { o = { src: f.state === 'skill' ? f.skill : f.state === 'special' ? 'ult' : '', ...o }; scProj(f, o); }
   if (mayhemOn()) {
     o = { ...o };
     if (o.dmg) o.dmg = Math.round(o.dmg * 2.5);
@@ -14,7 +18,6 @@ function spawnProj(f, o) {
   const skillProjectile = f.state === 'skill' || (f.state === 'special' && o.ult);
   if ((skillProjectile || o.isWave) && Number.isFinite(o.vx) && Math.abs(o.vx) > 1 && o.life < 1000) {
     if (skillProjectile && !o.noRangeBoost) o.life *= 1.15 * (typeof mapSkillReach === 'function' ? mapSkillReach(f) : 1);
-    // Ranged skills and Li Ying's shadow waves travel to the edge on every map, even when that map is wider than their old fixed lifetime.
     if (Number.isFinite(o.x) && Math.abs(o.vy || 0) < Math.abs(o.vx) * 0.45) {
       const edge = o.vx > 0 ? STAGE_W - WALL : WALL;
       const travel = Math.max(0, (edge - o.x) * Math.sign(o.vx));
@@ -45,10 +48,14 @@ function spawnProj(f, o) {
 }
 function projBox(p) { return [p.x - p.w / 2, p.y - p.h / 2, p.x + p.w / 2, p.y + p.h / 2]; }
 const ironBallInvulnerable = f => f.invul > 0 && !(f.onGround() && ['idle', 'walk', 'block', 'blockstun'].includes(f.state));
+
+// --- Constants & State ---
 const IRONBALL_BASE_SPD = 1450;
 const IRONBALL_NUM_LIMIT = 36000;
 const IRONBALL_HOLD_SEC = 2.0;
 const IRONBALL_DECAY_PER_SEC = 520;
+
+// --- Internal Helpers ---
 function ironBallCeilingY() {
   const top = typeof arenaTopY === 'function' ? arenaTopY() : 0;
   return Math.min(-680, top - 340);
@@ -94,7 +101,6 @@ function ironBallImpactFX(p, source) {
   const tier = p.speedTier || ironBallSyncKinetic(p);
   const thunder = tier >= 4 && (source === 'hit' || source === 'bat' || now - (p.lastThunderAt || -9) > 0.28);
   if (thunder) p.lastThunderAt = now;
-  // The timers are snapshotted; only the audiovisual output is skipped on replay.
   if (RESIM) return;
   const rgb = tier >= 4 ? '230,210,255' : tier === 3 ? '255,140,70' : tier === 2 ? '255,215,110' : '235,165,70';
   const rad = tier >= 4 ? 92 : tier === 3 ? 68 : tier === 2 ? 50 : 38;
@@ -125,7 +131,6 @@ function ironBallBoost(p, source, bonus) {
   const baseGain = source === 'lash' ? 400 : source === 'bat' ? 340 : source === 'ult' ? 300 : source === 'hit' ? 210 : source === 'wall' ? 165 : 120;
   const cornerMul = 1 + Math.min(0.45, (p.cornerChain || 0) * 0.09);
   const cur = Math.max(Number.isFinite(p.kineticSpd) ? p.kineticSpd : IRONBALL_BASE_SPD, Math.hypot(p.vx || 0, p.vy || 0));
-  // 高速段增益递减：主动击球/穿丝仍可拉升，但被动弹墙不再无限滚雪球
   const highDamp = cur > 5200 ? Math.max(0.35, 1 - (cur - 5200) / 14000) : 1;
   p.kineticSpd = clamp(cur + (baseGain + (bonus || 0)) * cornerMul * highDamp, IRONBALL_BASE_SPD, IRONBALL_NUM_LIMIT);
   p.kineticHoldT = (source === 'bat' || source === 'lash' || source === 'ult') ? IRONBALL_HOLD_SEC : Math.max(p.kineticHoldT || 0, 1.15);
@@ -156,7 +161,11 @@ function ironBallSegHitsBox(x0, y0, x1, y1, hw, hh, box) {
   }
   return t1 >= 0 && t0 <= 1;
 }
+
+// --- Constants & State ---
 const _ironSurfaces = [];
+
+// --- Internal Helpers ---
 function ironBallSurfaceList() {
   _ironSurfaces.length = 0;
   const ps = typeof mapPlats === 'function' ? mapPlats() : null;
@@ -171,7 +180,11 @@ function ironBallSurfaceList() {
   }
   return _ironSurfaces;
 }
+
+// --- Constants & State ---
 const _projCand = [];
+
+// --- Internal Helpers ---
 function resolveYoyoBallHits(p, owner, box, prevX, prevY) {
   if (!owner || !p.dmg) return;
   const hw = (p.w || 36) * 0.5, hh = (p.h || 36) * 0.5;
@@ -190,7 +203,6 @@ function resolveYoyoBallHits(p, owner, box, prevX, prevY) {
     if ((p.yoyoHitAt[foe.idx] || -99) + rehitGap > p.age) continue;
     const speed = Math.hypot(p.vx || 0, p.vy || 0);
     const excess = Math.max(0, speed - IRONBALL_BASE_SPD);
-    // 收益递减曲线：精准控线加速仍有明显增伤，但不出现超线性秒杀
     const speedDmg = Math.max(0.85, 0.85 + Math.min(1.15, excess / 4200) + Math.pow(excess / 3800, 0.62) * 0.65);
     const energy = Math.max(0, Math.round((excess / 5350) * 100));
     const hitDir = Math.sign(p.vx) || p.yoyoDir || owner.face;
@@ -237,7 +249,6 @@ function updateProjs() {
       }
     }
     if (p.delay > 0) { const gy = p.groundY !== undefined ? p.groundY : 0; p.delay -= STEP; if (p.delay <= 0 && p.kind === 'net') { shake = Math.max(shake, 18); dust(p.x, gy, 22); SFX.thud(); } if (p.delay <= 0 && p.kind === 'popcorn') { SFX.poof(); for (let k = 0; k < 9; k++) { const a = rand(0, 6.28), v = rand(80, 260); addP({ type: 'spark', x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.35, max: 0.35, rgb: k % 3 ? '255,240,200' : '255,200,90', w: 2.2, drag: 2 }); } } if (p.delay <= 0 && p.kind === 'bolt') { if (p.small) { dust(p.x, gy, 8); SFX.thunder(); flashA = Math.max(flashA, 0.1); flashRGB = '255,245,200'; } else boltFX(p); } continue; }
-    // Moving enemy projectiles bend gently in Ci Xian's magnetic field.
     if (p.vx && !p.fx) for (const f of allFighters()) {
       if (f.hidden || f.hp <= 0 || !f.ch || f.ch.passive !== 'magnet' || fighterTeam(f) === fighterTeam(fighterByIdx(p.owner))) continue;
       const dx = f.x - p.x, dy = f.y - 65 - p.y, d = Math.hypot(dx, dy);
@@ -281,7 +292,6 @@ function updateProjs() {
         const effSpd = clamp(Math.max(loopSpeed, p.kineticSpd || loopSpeed), loopSpeed, IRONBALL_NUM_LIMIT);
         p.spin = clamp((Number.isFinite(p.spin) ? p.spin : 0) * (1 - 0.55 * STEP), -48, 48);
         if (p.yoyoFreeT > 0) {
-          // Free 2D flight: responds dynamically to hero movement + Magnus curve from spin while preserving 100% kinetic speed.
           const curVx = p.vx || p.yoyoDir * effSpd, curVy = p.vy || 0;
           const curMag = Math.hypot(curVx, curVy) || effSpd;
           const magAccel = clamp((p.spin || 0) * 14, -620, 620);
@@ -290,7 +300,6 @@ function updateProjs() {
           ironBallSetVel(p, nvx, nvy, effSpd);
           if (Math.abs(p.vx) > 60) p.yoyoDir = Math.sign(p.vx);
         } else {
-          // Tethered loop: smoothly climbs/dives to match any hero height or arena layer and responds to vertical hero motion.
           const moveDir = p.yoyoLeg === 'return' ? (Math.sign(owner.x - p.x) || -p.yoyoDir) : p.yoyoDir;
           const desiredVy = clamp((owner.y - 58 - p.y) * 5.8 + ovy * 0.72, -effSpd * 0.85, effSpd * 0.85);
           const nvy = damp(p.vy || 0, desiredVy, 8, STEP);
@@ -320,7 +329,6 @@ function updateProjs() {
       }
       p.g = 0; p.resting = false; ironBallSyncKinetic(p);
       p.ang = (Number.isFinite(p.ang) ? p.ang : 0) + ((Number.isFinite(p.spin) && Math.abs(p.spin) > 0.5) ? p.spin : (p.vx || 0) * 0.015) * STEP;
-      // Bounded adaptive sub-stepping + swept segment-vs-AABB CCD: zero tunneling and O(1) cost even at extreme velocity.
       const stepDist = Math.hypot((p.vx || 0) * STEP, (p.vy || 0) * STEP);
       const subSteps = clamp(Math.ceil(stepDist / 16), 1, 24);
       const subDt = STEP / subSteps;
@@ -366,7 +374,6 @@ function updateProjs() {
           if (!p.fx && p.dmg > 0) { const box = projBox(p); resolveYoyoBallHits(p, owner, box, prevX, prevY); hitClones(box, p.owner, p.dmg); }
           break;
         }
-        // Platforms/decks: bounce cleanly off tops on descent (preserving 100% momentum + spin kick) while letting rising shots reach upper layers.
         if (p.vy > 0 && (p.yoyoFreeT > 0 || p.yoyoPhase === 'lash' || Math.abs(owner.y - p.y) < 110)) {
           for (let pi = 0; pi < surfaces.length; pi++) {
             const sf = surfaces[pi];
@@ -394,7 +401,6 @@ function updateProjs() {
       continue;
     } else if (p.g) p.vy += p.g * STEP;
     if (p.kind === 'ironball' && !p.yoyo) {
-      // 玄铁傀丸专属物理：永动反弹、金丝牵引回弹与传动加速
       if (p.recalling) {
         // 大招收球中：直线贯穿，不受重力与反弹限制
       } else {
@@ -402,7 +408,6 @@ function updateProjs() {
         if (p.y >= floorY) {
           p.y = floorY;
           const terrainMap = mapNow(), ballOwner = fighterByIdx(p.owner), ice = terrainMap && terrainMap.ice;
-          // 触地弹性高反弹，保持充沛动能
           const minVy = -260;
           if (p.vy > 60 || Math.abs(p.vy) > 80) {
             const eavesBonus = terrainMap === MAPS.pagoda && mapFavOn(ballOwner) && ballOwner.ch.id === 'qianji';
@@ -412,12 +417,10 @@ function updateProjs() {
             p.bounceCount = (p.bounceCount || 0) + 1;
             dust(p.x, 0, 7); ring(p.x, 0, 36, '235,165,70', 0.18); SFX.ballHit();
           } else {
-            // 贴地滚动时保留弹跳机能，受金丝牵拉轻微浮起
             p.vy = minVy * 0.6;
             p.vx *= ice ? (mapFavOn(ballOwner) && ballOwner.ch.id === 'qianji' ? 0.99 : 0.985) : 0.96;
           }
         }
-        // 墙壁弹性高反弹（保留 94% 水平动能并获得轻微上弹）
         if (p.x + p.vx * STEP <= WALL + 18) {
           p.x = WALL + 18;
           p.vx = Math.max(520, Math.abs(p.vx) * 0.94);
@@ -430,19 +433,15 @@ function updateProjs() {
           ring(p.x, p.y, 42, '235,165,70', 0.25); SFX.ballHit();
         }
 
-        // 天工金丝弹性牵引回弹机制（Golden Silk Tension Return）：
-        // 随着傀丸飞离主人，金丝产生轻柔弹簧牵引力将球拉回主人方向，便于主人连环击球形成对拉
         const owner = fighterByIdx(p.owner);
         if (owner && owner.hp > 0) {
           const dx = owner.x - p.x;
           const dist = Math.abs(dx);
           if (dist > 140) {
-            // 距离越远，金丝拉力适度增强；飞离主人时减速更快，返程时加速送回主人身前
             const pullDir = Math.sign(dx);
-            const springK = p.vx * pullDir < 0 ? 560 : 320; // 背向飞离拉力更明显
+            const springK = p.vx * pullDir < 0 ? 560 : 320;
             p.vx += pullDir * springK * STEP;
           }
-          // 速度极低时保持最低活跃动能，不轻易停滞
           if (Math.abs(p.vx) < 120) {
             p.vx = (Math.sign(dx) || 1) * 160;
           }
@@ -461,7 +460,7 @@ function updateProjs() {
     if (p.kind === 'ironball' && !p.recalling) {
       p.x = clamp(p.x, WALL + 18, STAGE_W - WALL - 18);
     }
-    mapWindProj(p);   // 竹海悬岩的风
+    mapWindProj(p);
     if (p.kind === 'ironball' && p.yoyo) {
       const owner = fighterByIdx(p.owner), range = p.yoyoRange || 600;
       const wallL = WALL + 18, wallR = STAGE_W - WALL - 18;
@@ -486,7 +485,6 @@ function updateProjs() {
     const owner = fighterByIdx(p.owner), box = projBox(p);
     if (p.kind === 'ironball' && p.yoyo) { resolveYoyoBallHits(p, owner, box); hitClones(box, p.owner, p.dmg); continue; }
     const candidates = (isMulti() && typeof spatialFoesInXRange === 'function') ? spatialFoesInXRange(owner, box[0] - 80, box[2] + 80, _projCand) : (isMulti() ? foesOf(owner) : [foeOf(owner)]);
-    // 斩弹：对手的刀砍中飞行道具就把它打散
     if (!p.unbreakable) {
       let cut = false;
       for (const ef of candidates) {
@@ -534,7 +532,7 @@ function updateProjs() {
       }
       if (foe.armorT > 0 && !p.ult && !p.pierce) {
         p.dead = true; ring(p.x, p.y, 50, '255,215,120', 0.25); SFX.block();
-        armorPerk(foe);   // 暗器被霸体挡住，回报同样按各自的侠客（10-hits-03-signatures.js）
+        armorPerk(foe);
         addP({ type: 'text', text: '霸体', x: foe.x, y: foe.y - 130, life: 0.6, max: 0.6, rgb: '255,215,120' });
         break;
       }
@@ -578,7 +576,6 @@ function updateProjs() {
         foe.state = 'hitstun'; foe.t = 0; foe.stun = Math.max(foe.stun || 0, 0.42); foe.hookedT = 1.2;
         dust(foe.x, foe.y, 6); SFX.heavy();
       }
-      // 连锁闪电传导（跨层跳电，适配雷系与大团战）
       if (p.chain > 0 && !isClient()) {
         let cur = foe;
         const chained = [foe.idx];
@@ -597,7 +594,6 @@ function updateProjs() {
           cur = next;
         }
       }
-      // 范围溅射（箭矢爆炸、陨火、寒冰裂片等）
       if (p.aoeR > 0 && !isClient()) {
         const splash = findTargetsInRadius(owner, hitPt[0], hitPt[1], p.aoeR, p.aoeY || p.aoeR * 0.85, { exclude: [foe.idx] });
         if (!RESIM) ring(hitPt[0], hitPt[1], p.aoeR, owner.look.slash || '255,210,120', 0.26);

@@ -1,5 +1,6 @@
-// 武库经济测试第 30 段：由 tools/tests/econ-test.mjs 按文件名顺序拼起来，和前面几段共用同一个本机 Worker 和数据库。
-// 找 bug 提示：失败时先看上面最近打印的 section 标题，在本文件里搜这个标题就是那一组断言。
+/** @module tools/tests/econ/30-accounts-and-economy-admin.mjs — 30 Accounts And Economy Admin module. */
+
+// --- Internal Helpers ---
 const adm = (method, path, body, tok = ADMIN, ip = '1.2.3.4') => call(method, path, body, tok, ip);
 const parseDetail = t => { try { return JSON.parse(t) || {}; } catch (e) { return {}; } };
 const legacyUser = (id, name, prof) => ENV.DB.raw.prepare('INSERT INTO users (id, username, password_hash, salt, profile_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -10,6 +11,7 @@ async function badInputs(path, base, cases) {   // 每一种乱填都要 400、�
   return out;
 }
 
+// --- Module Execution ---
 section('Dev 和普通玩家一样记账；dev、官方这类昵称别人注册不了；Dev 只能在管理后台建号、重设密码');
 {
   const names = ['dev', 'Dev', 'DEV', 'd e v', 'dev_master', 'admin', 'Administrator', 'GM', '官方', '管理员', '开发组', '刃影官方'];
@@ -31,7 +33,6 @@ section('Dev 和普通玩家一样记账；dev、官方这类昵称别人注册�
   const log0 = row("SELECT detail FROM econ_log WHERE uid = ? AND act = 'admin_pw'", mk.uid);
   ok(log0 && !log0.detail.includes('dev-pass') && JSON.parse(log0.detail).created === true, '流水记了建号，没记密码');
 
-  // Dev 和普通玩家一样：同步上来的墨锭、皮肤、武库库存都不认；要给它东西走管理后台
   const k = C.CS_KEYS[0], prof = profOf(mk.uid);
   await econ(dev.token, 'sync');
   const devInk0 = inkOf(mk.uid);
@@ -50,13 +51,11 @@ section('Dev 和普通玩家一样记账；dev、官方这类昵称别人注册�
   await econ(dev.token, 'sync');
   ok(!profOf(mk.uid).skins.includes(k) && !stateOf(mk.uid).inv.some(x => x.k === k), 'Dev 卖掉最后一件以后就穿不了了（和普通玩家一样）');
 
-  // 普通玩家同样这么报：一样都不认
   const norm = await newUser('notdev');
   await econ(norm.token, 'sync');
   const up2 = await call('POST', '/api/profile', { profile: { ...profOf(norm.uid), ink: 500000, skins: [...C.CS_KEYS], armory: { inv: [{ i: 1, k, st: -1, t: T, src: 'case' }], cases: { c1: 50 }, nid: 2 } }, ledger: { deltas: [], ev: 0 } }, norm.token);
   ok(up2.ok && inkOf(norm.uid) < 500000 && !stateOf(norm.uid).inv.length && !stateOf(norm.uid).cases.c1 && !profOf(norm.uid).skins.some(k => C.CS_KEYS.includes(k)), '普通玩家报同样的东西：墨锭、库存、武器箱、武库皮肤都不认', [inkOf(norm.uid), stateOf(norm.uid).inv.length]);
 
-  // 重设密码：旧的登录全部退出，旧密码不能用，新密码能用；输错太多被锁的也一起解开
   for (let i = 0; i < 8; i++) await call('POST', '/api/login', { username: 'Dev', password: 'guess-' + i }, undefined, '3.4.1.' + i);
   ok((await call('POST', '/api/login', { username: 'Dev', password: 'dev-pass-0123456789' }, undefined, '3.4.2.1')).status === 429, '有人猜 Dev 的密码 8 次：Dev 先锁住');
   const rp = await adm('POST', '/api/admin/password', { uid: mk.uid, password: 'dev-pass-new-9876543210', why: '密码可能泄露了' });
@@ -102,7 +101,7 @@ section('管理口令：没有、不对都不行；同一个 IP 试错 20 次锁
 section('管理员加减：墨锭、武器箱、货郎、改名标签、发饰品、收饰品；一次请求里的要么都改成、要么都不改');
 {
   const P = await newUser('patient');
-  await econ(P.token, 'gift');   // 新手礼：初刃武器箱 1 个、货郎 1 台
+  await econ(P.token, 'gift');
   const ink0 = inkOf(P.uid), ver = () => row('SELECT ver FROM econ WHERE uid = ?', P.uid).ver;
   const noWhy = await adm('POST', '/api/admin/adjust', { uid: P.uid, ink: 100 });
   ok(noWhy.status === 400 && /原因/.test(noWhy.error) && inkOf(P.uid) === ink0, '不写原因不让改', noWhy.error);
@@ -225,7 +224,7 @@ section('全服补偿：每个号只领一份，同时领也只领一份；发�
   ok(byId[g.id].got === 2 && byId[goff.id].off === 1 && byId[g.id].items.cases.c2 === 1 && byId[g.id].by === 'admin' && byId[g.id].uid === '*', '补偿列表：领了几个、停发了没有、内容、谁发的', byId[g.id]);
   const tagged = await adm('POST', '/api/admin/gift', { to: 'all', ink: 1, note: '<img src=x onerror=1>维护', why: '测试' });
   ok(tagged.ok && row('SELECT note FROM gift WHERE id = ?', tagged.id).note === 'img src=x onerror=1维护', '说明里的尖括号去掉（游戏里显示也不会出事）');
-  for (const id of [tagged.id, gn.id]) await adm('POST', '/api/admin/gift/off', { id, why: '测试完了' });   // 后面的测试不要再领到
+  for (const id of [tagged.id, gn.id]) await adm('POST', '/api/admin/gift/off', { id, why: '测试完了' });
 }
 
 section('兑换码：管理后台建、玩家在游戏的兑换框输入；每个号只领一次，领完、过期、停用都领不到；同时抢也不会多领；输错太多次先锁一小时');
@@ -328,10 +327,8 @@ section('全服通用全内容解锁码 RENYINGALL：新老玩家皆可领、无
   const promoCases = C.CASES.filter(c => !C.COLS[c].heirloom);
   const allBadgeIds = Object.keys(C.BADGES);
   const allPetIds = Object.keys(C.PETS);
-  // 管理员不能建同名的普通兑换码
   ok((await adm('POST', '/api/admin/code', { code: C.UNIVERSAL_PROMO_CODE, ink: 10, note: '冲突测试' })).status === 400, '管理后台不能新建与全服通用码同名的兑换码');
 
-  // 1. 新玩家兑换 RENYINGALL（大小写不敏感）
   const N1 = await newUser('promoNew1');
   await econ(N1.token, 'sync');
   const ni0 = inkOf(N1.uid);
@@ -343,11 +340,9 @@ section('全服通用全内容解锁码 RENYINGALL：新老玩家皆可领、无
   ok(allBadgeIds.every(b => ns1.badgeOwned[b] === 'purpgold') && allPetIds.every(p => ns1.petOwned[p] === 'immortal') && Object.keys(ns1.badgeEquip).length > 0, '全部徽记满阶紫金、全部灵宠满阶仙阶，且自动装配徽记');
   ok(C.HERO_IDS.every(h => np1.owned.includes(h) && (ns1.heroKOs[h] || 0) >= 300 && C.SKILL_SLOTS.every(sl => ns1.skillUnlocks[h][sl].includes('swift') && ns1.skillUnlocks[h][sl].includes('heavy'))), '全部侠客、二式架势与招式流派全部解锁');
   ok(row('SELECT 1 AS x FROM code_got WHERE code = ? AND uid = ?', C.UNIVERSAL_PROMO_CODE, N1.uid) && row("SELECT 1 AS x FROM econ_log WHERE uid = ? AND act = 'code_got'", N1.uid), '云端数据库已记录 code_got 与流水');
-  // 再次兑换：在没有新内容时提示已领过，不重复发资源或饰品
   const nrAgain = await claim(N1.token, 'RENYINGALL', '2.3.0.3');
   ok(nrAgain.status === 400 && nrAgain.error === '这个兑换码你已经领过了' && inkOf(N1.uid) === ni0 + C.UNIVERSAL_PROMO_INK && stateOf(N1.uid).inv.length === allItemKeys.length, '重复兑换不会重发资源或产生重复饰品', nrAgain);
 
-  // 2. 老玩家（已有部分饰品、徽记与自定义徽记装配）兑换 RENYINGALL
   const E1 = await newUser('promoOld1', { ink: 2000 });
   await econ(E1.token, 'sync');
   await adm('POST', '/api/admin/adjust', { uid: E1.uid, give: [{ k: 'qf_p1', st: 9 }, { k: 'gc_wolf', st: 3 }], why: '老玩家已有饰品' });
@@ -360,7 +355,6 @@ section('全服通用全内容解锁码 RENYINGALL：新老玩家皆可领、无
   ok(er1.ok && er1.code && er1.code.n === allItemKeys.length - 2 && es1.inv.length === allItemKeys.length, '老玩家只补发缺失的饰品，已有饰品不重复发放', [er1.code && er1.code.n, es1.inv.length]);
   ok(qfp1s.length === 1 && qfp1s[0].st === 9 && wolfs.length === 1 && wolfs[0].st === 3 && es1.badgeEquip.qingfeng === 'flowing' && es1.badgeOwned.flowing === 'purpgold' && inkOf(E1.uid) === ei0 + C.UNIVERSAL_PROMO_INK, '老玩家原有斩数饰品和自定义徽记装配完整保留，徽记升至紫金', [qfp1s[0], es1.badgeEquip]);
 
-  // 3. 未来新内容兼容 & 市场防刷取
   const soldTarget = es1.inv.find(x => x.k === 'ts_p1');
   const listRes = await econ(E1.token, 'list', { i: soldTarget.i, price: 500 });
   const buyer = await newUser('promoBuyer', { ink: 2000 });
@@ -368,7 +362,6 @@ section('全服通用全内容解锁码 RENYINGALL：新老玩家皆可领、无
   await econ(buyer.token, 'buy', { l: listRes.res.l, price: 500 });
   await econ(E1.token, 'sync');
   ok(!stateOf(E1.uid).inv.some(x => x.k === 'ts_p1'), '通过通用码获得后卖掉的饰品不会在 sync 时重复补发（防刷墨锭）');
-  // 模拟未来版本新增了一款饰品和一枚徽记（从 promoKeys 和 inv 中移除一枚饰品、删掉一枚徽记来模拟新内容上线）
   const simSt = stateOf(N1.uid);
   const removedKey = allItemKeys[0];
   simSt.inv = simSt.inv.filter(x => x.k !== removedKey);
@@ -380,7 +373,6 @@ section('全服通用全内容解锁码 RENYINGALL：新老玩家皆可领、无
   const ns2 = stateOf(N1.uid);
   ok(syncRes.ok && ns2.inv.some(x => x.k === removedKey) && ns2.badgeOwned[allBadgeIds[0]] === 'purpgold' && inkOf(N1.uid) === inkBeforeSync, '未来版本新增内容在 sync 时自动补齐且不重发一次性墨锭', [ns2.inv.length, inkOf(N1.uid) - inkBeforeSync]);
 
-  // 4. 本机/离线存档同样支持 RENYINGALL
   const locEnv = { now: T, rnd: Math.random, uid: 'local', ink: 500, skins: [], equip: {}, server: false };
   const locOk = C.run(C.blank(), 'claimCode', { code: 'RENYINGALL' }, locEnv);
   ok(locOk.res.ok && locOk.res.promoAll && locEnv.ink === 500 + C.UNIVERSAL_PROMO_INK && locOk.state.inv.length === allItemKeys.length && allBadgeIds.every(b => locOk.state.badgeOwned[b] === 'purpgold'), '本机与离线存档兑换 RENYINGALL 同样解锁全部内容', locOk.res);
@@ -447,7 +439,7 @@ section('排行榜：段位榜只列本赛季打满定级赛的，战绩榜按�
 {
   const mk = async (name, rk, w, l) => {
     const u = await newUser(name);
-    const r = await call('POST', '/api/profile', { profile: { ...profOf(u.uid), rk }, ledger: { deltas: [], ev: 0 }, prog: { deltas: [{ id: 'abcd' + Buffer.from(name).toString('hex').slice(0, 12), d: { netWins: w, netLosses: l } }] } }, u.token);   // 胜负场走增量账（绝对数不认）
+    const r = await call('POST', '/api/profile', { profile: { ...profOf(u.uid), rk }, ledger: { deltas: [], ev: 0 }, prog: { deltas: [{ id: 'abcd' + Buffer.from(name).toString('hex').slice(0, 12), d: { netWins: w, netLosses: l } }] } }, u.token);
     if (!r.ok) throw new Error('profile ' + JSON.stringify(r));
     return u;
   };
@@ -475,8 +467,8 @@ section('排行榜：段位榜只列本赛季打满定级赛的，战绩榜按�
   const again = await call('POST', '/api/profile', { profile: profOf(cheat.uid), ledger: { deltas: [], ev: 0 }, prog: { deltas: [{ id: 'beef00112233', d: { netWins: 5, netLosses: 3 } }] } }, cheat.token);
   ok(again.ok && profOf(cheat.uid).netWins === 60 && profOf(cheat.uid).netLosses === 0, '当天已经认满 60 场：再报也不加（编号照样划掉）', [profOf(cheat.uid).netWins, profOf(cheat.uid).netLosses]);
   const fake = (name, w, l) => { const u = row('SELECT id, profile_json FROM users WHERE username = ?', name); const p = JSON.parse(u.profile_json); p.netWins = w; p.netLosses = l; ENV.DB.raw.prepare('UPDATE users SET profile_json = ? WHERE id = ?').run(JSON.stringify(p), u.id); };
-  fake('lbBusy', 47, 35);   // 以前已经存进库里的正常战绩
-  await newUser('lbOld9999'); fake('lbOld9999', 9999, 0);   // 以前用改过的请求刷上去的
+  fake('lbBusy', 47, 35);
+  await newUser('lbOld9999'); fake('lbOld9999', 9999, 0);
   await newUser('lbOld1000'); fake('lbOld1000', 1000, 3);
   const wn2 = await call('GET', '/api/leaderboard?k=wins', undefined, undefined, '8.8.1.4');
   const wl2 = (wn2.list || []).map(r => r.name);
@@ -586,7 +578,6 @@ section('密码用 PBKDF2 存；老号照样能登录，登录成功时换成 PB
   await call('POST', '/api/login', { username: 'pbOff', password: 'secret123' }, undefined, '8.8.6.11');
   ok(urow('pbOff').password_algo === 'pbkdf2-sha256:' + PW_ITER, '再打开：下次登录就换');
 
-  // 线上的库是以前建的：users 表没有新加的两列。换一个全新的 Worker 实例（模块重新加载）接上这样的老库
   const env2 = { DB: makeD1(), ADMIN_SECRET: ADMIN };
   env2.DB.raw.exec('CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE, password_hash TEXT NOT NULL, salt TEXT NOT NULL, profile_json TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)');
   env2.DB.raw.prepare('INSERT INTO users (id, username, password_hash, salt, profile_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('u_legacy00000000a', 'legacyGuy', v1('legacy-pw-1', salt), salt, JSON.stringify({ name: 'legacyGuy', ink: 5 }), T, T);
@@ -687,7 +678,7 @@ section('短效令牌 + 续期令牌：30 分钟过期，续期令牌用一次�
   const pendingRace = await rf({ refresh: gap.refresh });
   ok(pendingRace.status === 409 && pendingRace.race, '续期令牌已轮换、旧令牌尚未记账时也返回 409', pendingRace);
   ok((await rf({ refresh: 'f'.repeat(64) })).status === 401 && (await rf({})).status === 401 && (await rf({ refresh: 'x'.repeat(200) })).status === 401, '乱填的、没填的、太长的：401');
-  const last = (p1.ok ? p1 : p2).refresh;   // 不拨时间（拨 31 天会顺手清掉后面要用的老令牌）：把到期时间改到现在之前
+  const last = (p1.ok ? p1 : p2).refresh;
   ENV.DB.raw.prepare('UPDATE devices SET expires_at = ? WHERE refresh = ?').run(T - 1, sha(last));
   ok((await rf({ refresh: last })).status === 401, '30 天没用：续期令牌过期');
   const up = await rf({}, old.token);
@@ -715,7 +706,7 @@ section('登录的设备：列出来、退出一台、退出全部；最近在�
     return res.json();
   };
   const A = await loginUA(UA.mac, '8.8.9.1'), B = await loginUA(UA.ph, '8.8.9.2'), Cw = await loginUA(UA.win, '8.8.9.3');
-  const old = await call('POST', '/api/login', { username: 'devUser', password: 'secret123' }, undefined, '8.8.9.4');   // 老网页：老式令牌
+  const old = await call('POST', '/api/login', { username: 'devUser', password: 'secret123' }, undefined, '8.8.9.4');
   const l = await call('GET', '/api/devices', undefined, A.token);
   const labels = (l.devices || []).map(d => d.label).sort();
   ok(l.ok && l.devices.length === 3 && labels.join('|') === ['Mac · Safari', 'iPhone · Safari', 'Windows · Chrome'].sort().join('|'), '三台设备，名字只有系统和浏览器', labels);
@@ -771,7 +762,7 @@ section('登录记录：注册、登录、失败、退出、改密码都记；IP
   const r2 = await adm('GET', '/api/admin/authlog?q=logUser&act=login');
   ok(r2.rows[0].ip !== r2.rows[1].ip, '设了 LOG_SALT 打乱的结果就不一样（别人拿着代码也算不出来）');
   T += 91 * 86400e3;
-  const rnd = Math.random; Math.random = () => 0;   // 清理是每个请求 2% 的机会顺手做：这次让它一定做
+  const rnd = Math.random; Math.random = () => 0;
   await call('GET', '/api/flags', undefined, undefined, '77.7.8.1');
   Math.random = rnd;
   await new Promise(r => setTimeout(r, 100));

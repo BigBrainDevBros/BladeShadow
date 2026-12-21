@@ -1,17 +1,25 @@
+/** @module cloudflare/admin/10-core-and-api.js — 10 Core And API module. */
+
+// --- Module Execution ---
 'use strict';
-const NAMES = /*@names*/null;   // 打包时填上：{ skins: { 皮肤 key: 名字 }, heroes: { 侠客 id: 名字 } }
+
+// --- Constants & State ---
+const NAMES = /*@names*/null;
 const SKIN = (NAMES && NAMES.skins) || {}, HERO = (NAMES && NAMES.heroes) || {};
+
+// --- Internal Helpers ---
 const $ = (sel, el = document) => el.querySelector(sel);
 
-/* ---------- 拼网页：H`…${值}…` 里的值一律转义，只有 H 拼出来的才原样放进去 ---------- */
+// --- Constants & State ---
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+// --- Internal Helpers ---
 const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ESC[c]);
 class Raw { constructor(s) { this.s = s; } }
 const put = v => v instanceof Raw ? v.s : Array.isArray(v) ? v.map(put).join('') : esc(v);
 const H = (strs, ...vals) => new Raw(strs.reduce((o, s, i) => o + s + (i < vals.length ? put(vals[i]) : ''), ''));
 const paint = (el, raw) => { el.innerHTML = put(raw); };
 
-/* ---------- 数字和时间 ---------- */
 const fmtN = n => Math.round(+n || 0).toLocaleString('zh-CN');
 const sign = n => (n > 0 ? '+' : '') + fmtN(n);
 const pad = n => String(n).padStart(2, '0');
@@ -31,7 +39,7 @@ function ago(ms) {
 }
 const parse = t => { try { const o = JSON.parse(t); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
 
-/* ---------- 登录令牌、请求 ---------- */
+// --- Constants & State ---
 const SESS_KEY = 'renying_adm_s';
 const S = {
   tok: '', who: '', role: '', exp: 0, expT: 0, timerT: 0, auto: false, autoT: 0,
@@ -42,8 +50,11 @@ const S = {
   flags: [], aq: '', aact: '', seq: 0, lostScan: null
 };
 const ROLE = { view: '只能看', econ: '经济', ban: '封禁和账号', all: '全部' };
-try { sessionStorage.removeItem('renying-admin'); } catch (e) {}   // 以前的版本把口令存在这里，清掉
 
+// --- Module Execution ---
+try { sessionStorage.removeItem('renying-admin'); } catch (e) {}
+
+// --- Internal Helpers ---
 function saveSession() {
   try {
     if (S.tok && S.exp) {
@@ -76,14 +87,15 @@ async function api(path, body) {
   catch (e) { throw new Error('连不上服务器，检查一下网络'); }
   let j = {};
   try { j = await r.json(); } catch (e) {}
-  // 401：管理登录过期了（1 小时、被停用、改了密码），重新登录；403 只是这个角色不能做这件事，提示一下就行
   if (r.status === 401 && S.who) { logout('管理登录过期了，请重新登录'); throw new Error('管理登录过期了'); }
   if (!r.ok || !j.ok) throw new Error(j.error || '出错了（' + r.status + '）');
   return j;
 }
 
-/* ---------- 武器箱、饰品、品质（登录后从服务器读一次） ---------- */
+// --- Constants & State ---
 const CAT = { items: {}, cols: {}, tiers: {}, order: [], caseIds: [], cfgInfo: [], heroes: [], badges: {}, pets: {}, skillVariants: {} };
+
+// --- Internal Helpers ---
 function useCat(c) {
   CAT.order = c.tiers.map(t => t.id);
   for (const t of c.tiers) CAT.tiers[t.id] = t;
@@ -104,6 +116,8 @@ const itemTag = (k, st) => H`<span class="it"><b>${itemName(k)}</b><i>${heroOf(k
 const cfgName = k => { const x = CAT.cfgInfo.find(r => r[0] === k); return x ? x[5] + '：' + x[6] : k; };
 const unit = (n, u) => H`${fmtN(n)}<small>${u}</small>`;
 const tile = (label, v, sub) => H`<div class="tile"><span>${label}</span><b>${typeof v === 'number' ? fmtN(v) : v}</b>${sub ? H`<i>${sub}</i>` : ''}</div>`;
+
+// --- Constants & State ---
 const SRC = { case: '开箱', term: '货郎', trade: '熔铸', supply: '补给', op: '星章兑换', admin: '管理员发的', restore: '找回的', market: '市场买的' };
 const ACT = {
   open: '开箱', openAll: '批量开箱', store: '商店', buyCase: '买武器箱', buyTerm: '买货郎', list: '挂单', buy: '买下', cancel: '撤单', trade: '熔铸', rename: '改名',
@@ -118,7 +132,7 @@ const ACT = {
 };
 const FLAG_MODE = { off: '关', dev: '只开 Dev 账号', all: '所有人开' };
 
-/* ---------- 流水里的详情写成人话 ---------- */
+// --- Internal Helpers ---
 function stuff(d) {   // 墨锭、武器箱、货郎、改名标签、送的饰品（调整、补偿共用）
   const out = [];
   if (d.ink) out.push('墨锭 ' + sign(d.ink));
@@ -193,7 +207,6 @@ function detailText(act, raw, withWho) {
   if (act === 'adm_login') return (withWho && d.by ? d.by + '｜' : '') + (d.how === 'secret' ? '用 ADMIN_SECRET 口令' : '用管理员账号') + '，角色：' + (ROLE[d.role] || d.role);
   if (act === 'adm_acct') return who + (d.created ? '新建 ' : '改 ') + d.name + '：角色 ' + (d.from && d.from !== d.role ? (ROLE[d.from] || d.from) + ' → ' : '') + (ROLE[d.role] || d.role) + (d.pw ? '，' + (d.created ? '设了密码' : '改了密码') : '') + (d.disabled ? '，停用' : '');
   if (act === 'flag') return d.k === '__banner__' ? who + '启动更新横幅：' + (d.title || '恢复默认') : who + d.k + '：' + (FLAG_MODE[d.from] || d.from) + ' → ' + (FLAG_MODE[d.to] || d.to);
-  // 玩家自己的操作：{ a: 参数, r: 结果, s: 这次结了几单 }
   const parts = [];
   if (d.r !== undefined && d.r !== '') parts.push(typeof d.r === 'number' ? fmtN(d.r) : itemRef(d.r));
   if (d.s) parts.push('结了 ' + d.s + ' 单');
@@ -210,7 +223,6 @@ const inkCell = r => r.ink0 === null || r.ink0 === undefined || r.ink1 === null 
   : r.ink1 === r.ink0 ? fmtN(r.ink1) : H`${fmtN(r.ink0)} → <b class="${r.ink1 > r.ink0 ? 'up' : 'down'}">${fmtN(r.ink1)}</b>`;
 const target = r => r.uid === '*' ? '全服' : r.username ? H`<button class="link" data-act="open" data-uid="${r.uid}">${r.username}</button>` : H`<span class="mono">${r.uid}</span>`;
 
-/* ---------- 确认框：每一笔修改先给你看要改什么，再写原因 ---------- */
 function ask({ title, lines = [], whyInit = '', ok = '确定', danger = false }) {
   whyInit = whyInit || ('管理操作：' + title).slice(0, 100);
   const d = $('#dlg');
@@ -234,7 +246,11 @@ function ask({ title, lines = [], whyInit = '', ok = '确定', danger = false })
     inp.focus();
   });
 }
+
+// --- Constants & State ---
 let toastT = 0;
+
+// --- Internal Helpers ---
 function toast(msg, err) {
   const t = $('#toast');
   t.textContent = msg;

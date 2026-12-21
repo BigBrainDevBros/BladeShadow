@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/lingshuang.js — Lingshuang module. */
+
 Object.assign(SKILLS, {
-  // ---- 凌霜 · Q：回马枪（backthrust） ----
   backthrust: { name: '回马枪', cd: 6, desc: '先退一步让开身位，再回身一枪极远距离直取咽喉（判定延伸至 235 像素）。枪尖极远端挑中触发【枪尖穿心】（同一目标最多连挑 3 次，第 4 记强力震飞脱离）；枪旋余劲立时回转。',
     start(f) { f.vx = -f.face * 540; f.vy = -420; f.y = Math.min(f.y, -1); },
     update(f, foe) {
@@ -31,14 +32,12 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['ls_stance', 24] : ['ls_thrust', 60],
     ai: (me, foe, d) => d < 120 },
-  // ---- 凌霜 · R（右键）：枪旋（spin） ----
   spin: { name: '枪旋', cd: 6, nofric: true, desc: '长枪急旋如风车，弹开半径扩大至 125 像素。旋转前段【无强控硬直】，末了第 8 记以乾坤大横扫（48 伤害）扫飞贴身之敌（对地面敌人仅平推硬直，仅浮空敌人会被击落地面）！',
     start(f) { f.vx = 0; f.spinN = 0; },
     update(f, foe) {
       const c = f.ctrl, dir = (c.held.right ? 1 : 0) - (c.held.left ? 1 : 0);
       f.vx = damp(f.vx, dir * wk(f) * 0.6, 10, STEP);
       if (dir !== 0) f.face = dir;
-      // 弹开前方常规飞行道具
       for (const p of projs) {
         if (p.owner === foe.idx && !p.dead && !p.unbreakable) {
           if (Math.abs(p.x - f.x) < 125 && Math.abs(p.y - (f.y - 65)) < 85) {

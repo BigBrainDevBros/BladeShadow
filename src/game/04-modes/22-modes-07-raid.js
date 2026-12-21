@@ -1,10 +1,12 @@
-// ======================= 同袍肉鸽 · 十三侠客斩妖列传（打小怪剧情 + 肉鸽秘卷 + 六技魔首合一多人模式） =======================
-// 本文件：同袍肉鸽（几位侠客一起打小怪剧情和魔首）：抽魔首、魔首的技能、开局、联机同步、下一波、组队弹窗；
-// 文件后半段还绑定了一批页面按钮（go / toMenu 等），搜按钮的 id 就能找到。
-let rougeSquadSize = 3;   // 固定三人一队（不再让玩家选两人还是三人）：本机 2P / 3P 随时按键接手，没人的位置电脑同袍顶上
+/** @module src/game/04-modes/22-modes-07-raid.js — 22 Modes 07 Raid module. */
+
+// --- Constants & State ---
+let rougeSquadSize = 3;
 let rougeStoryChapter = 0;
-let rougePhaseMode = 'story';   // 'story': 先打小怪剧情波次再战六技魔首；'boss': 直接迎战六技魔首
+let rougePhaseMode = 'story';
 let pendingRaidBoss = null;
+
+// --- Internal Helpers ---
 function rollRaidBoss(wave = 1, fixed = null) {   // fixed：指定三名侠客（全服肉鸽由服务器定，全线同一只）
   const pool = CHARS.map((_, i) => i);
   for (let i = pool.length - 1; i > 0; i--) {
@@ -36,7 +38,6 @@ function applyRaidBossToB() {
   const rb = M.raidBoss;
   const h1 = rb.heroes[0], h2 = rb.heroes[1], h3 = rb.heroes[2];
   B.setChar(h1);
-  // 浅拷贝 ch，不改动全局 CHARS（保证反作弊签名一致），挂载 3 名随机侠客的 6 项绝技
   B.ch = {
     ...CHARS[h1],
     skill: rb.skills[0],
@@ -48,7 +49,6 @@ function applyRaidBossToB() {
   B.bossUlts = [...rb.ults];
   B.bossSkillCursor = 0;
   B.bossRotTimer = 2.4;
-  // 三倍气血（波次递进额外微增）+ 1.25 倍伤害 + 霸王体魄
   const waveMul = 1 + ((M.raidWave || 1) - 1) * 0.15;
   B.maxHp = Math.round(B.maxHp * 3.0 * waveMul);
   B.hp = B.lagHp = B.maxHp;
@@ -83,7 +83,6 @@ function updateRaidMechanics(dt) {
   M.raidStaggerBreak = M.raidStaggerBreak || 0;
   M.raidPillars = M.raidPillars || [];
   M.raidPillarT = M.raidPillarT === undefined ? 9 : M.raidPillarT - dt;
-  // 1. 破防虚弱状态
   if (M.raidStaggerBreak > 0) {
     M.raidStaggerBreak = Math.max(0, M.raidStaggerBreak - dt);
     if (B.hp > 0 && B.state !== 'launched' && B.state !== 'knockdown') {
@@ -91,7 +90,6 @@ function updateRaidMechanics(dt) {
       B.stunT = Math.max(B.stunT || 0, 0.25);
     }
   }
-  // 2. 同袍阵亡留印，队友靠近站立 1.5 秒可救起
   const allies = sideFighters(0);
   const alive = allies.filter(f => f.hp > 0 && !f.hidden);
   for (const f of allies) {
@@ -113,7 +111,6 @@ function updateRaidMechanics(dt) {
       M.raidRevive[f.idx] = Math.max(0, M.raidRevive[f.idx] - dt * 0.5);
     }
   }
-  // 3. 魔首天罚墨柱：地面红线预警 1.15 秒后爆发
   if (M.raidPillarT <= 0 && alive.length && B.hp > 0) {
     M.raidPillarT = 11;
     for (let i = 0; i < Math.min(2, alive.length); i++) {
@@ -143,7 +140,6 @@ function updateRaidMechanics(dt) {
 function drawRaidMechanics() {
   if (!isRaid()) return;
   ctx.save();
-  // 同袍救治灵印
   if (M.raidRevive) {
     for (const f of sideFighters(0)) {
       if (f.hp > 0) continue;
@@ -162,7 +158,6 @@ function drawRaidMechanics() {
       ctx.fillText(cvT('靠近救起'), f.x, -88);
     }
   }
-  // 魔首破防条
   if (B.hp > 0) {
     const bw = 90, bx = B.x - bw / 2, by = B.y - 148;
     const pct = M.raidStaggerBreak > 0 ? M.raidStaggerBreak / 2.5 : clamp((M.raidStagger || 0) / 100, 0, 1);
@@ -170,7 +165,6 @@ function drawRaidMechanics() {
     ctx.fillStyle = M.raidStaggerBreak > 0 ? '#ff6446' : '#e9c46a';
     ctx.fillRect(bx, by, bw * pct, 6);
   }
-  // 天罚墨柱预警与爆发
   for (const p of (M.raidPillars || [])) {
     if (p.t > 0) {
       const a = 0.35 + 0.35 * Math.sin(clock * 24);
@@ -189,7 +183,6 @@ function drawRaidMechanics() {
   }
   ctx.restore();
 }
-// 魔首当前用哪两招、哪个大招：B.ch 不进回滚存档，所以每帧（和回滚恢复后）都按存档里的游标重新对上
 function raidBossSkills() {
   if (!B.bossSkills || B.bossSkills.length < 6 || !B.ch) return;
   const c = B.bossSkillCursor || 0;
@@ -217,7 +210,6 @@ function startRaidMatch(squadPicks, squadSize = 3, opts = null) {
   M.raidStory = story;
   M.raidBoss = pendingRaidBoss || rollRaidBoss(1);
   pendingRaidBoss = null;
-  // 开局即赠送 2 卷全队共享的随机秘卷，全员共享增益
   const initPerks = scDraw(CHARS[picks[0]].id, [], 2).map(s => s.id);
   M.towerPerks = initPerks;
   M.foeScrolls = ['bx_armor', 'bx_haste'];
@@ -233,7 +225,6 @@ function startRaidMatch(squadPicks, squadSize = 3, opts = null) {
   C.setChar(picks[1] !== undefined ? picks[1] : ((picks[0] + 1) % CHARS.length));
   if (sq >= 3) D.setChar(picks[2] !== undefined ? picks[2] : ((picks[0] + 2) % CHARS.length));
   A.ctrl = human[0];
-  // 2P / 3P 默认由高配合度天道同袍协战，本机第 2/3 名玩家随时按键即可无缝接管！
   C.ctrl = new AICtrl('god');
   D.ctrl = new AICtrl('god');
   B.ctrl = new AICtrl('god');
@@ -241,7 +232,6 @@ function startRaidMatch(squadPicks, squadSize = 3, opts = null) {
   human[0].clear(); human[1].clear(); human[2].clear(); human[3].clear();
   showScreen(null);
   if (opts && opts.storyWaves) {
-    // 先进入该侠客的斩妖剧情波次（2~3 人同屏打小怪 + 每波感悟共享肉鸽秘卷），清完小怪无缝迎战六技融魂魔首！
     const S = STAGE = stageInfo(validCh, 0);
     startRound();
     const initLine = (story.waveDialogues && story.waveDialogues[0]) || story.synopsis;
@@ -264,7 +254,6 @@ function startRaidMatch(squadPicks, squadSize = 3, opts = null) {
   const perkNames = initPerks.map(id => SC_BY[id] ? `「${SC_BY[id].n}」` : '').filter(Boolean).join('、');
   say(`${story.title} · 决战【${M.raidBoss.heroNames.join('·')}】`, 1.5, 'big', story.bossIntro || (perkNames ? `全队共享秘卷：${perkNames}` : '全员收益共享'));
 }
-// 联机同袍肉鸽：魔首是谁、开局送哪两卷秘卷，两边按同一个种子抽（各自的 Math.random 会抽得不一样）
 function netRaidSetup() {
   const rnd = Math.random; Math.random = grnd;
   try { M.raidBoss = rollRaidBoss(1); M.towerPerks = scDraw(A.ch.id, [], 2).map(s => s.id); } finally { Math.random = rnd; }
@@ -342,6 +331,8 @@ function closeRougeModal() {
   if (typeof closeUiModal === 'function') closeUiModal('modalRouge');
   else { const m = $id('modalRouge'); if (m) m.classList.add('hidden'); }
 }
+
+// --- Module Execution ---
 if ($id('modalRougeClose')) {
   $id('modalRougeClose').addEventListener('click', closeRougeModal);
 }
@@ -389,9 +380,12 @@ if ($id('btnRougeGoOnline')) {
   });
 }
 
+// --- Internal Helpers ---
 function go() {
   initAudio(); paused = false;
   if (mapVote) bpStart('maps', { level: pickLevel, isWatch: false });
   else bpStart('cpu');
 }
+
+// --- Module Execution ---
 document.getElementById('goBtn').addEventListener('click', go);

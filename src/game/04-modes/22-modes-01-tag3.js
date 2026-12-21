@@ -1,5 +1,6 @@
-// ======================= 3v3 门派车轮战 & 援护换阵（v1.3.0） =======================
-// 本文件：3v3 车轮战的模式卡、开局（startTag3Match）以及确定性援护登场（Bench Assist）与换阵连携（Hot-Tag Relay Swap）。
+/** @module src/game/04-modes/22-modes-01-tag3.js — 22 Modes 01 Tag3 module. */
+
+// --- Constants & State ---
 const TAG3_ASSIST_CD = 14.0;
 const TAG3_ASSIST_COST = 25;
 const TAG3_HOTTAG_COST = 35;
@@ -28,6 +29,7 @@ const TAG3_ASSIST_EFFECTS = {
   xuanwu:     { label: '玄壁镇岳', rgb: '130,215,195', dmg: 22, range: 280, effect: 'armor' },
 };
 
+// --- Internal Helpers ---
 function tag3AssistInit() {
   M.tag3Assist = { cd: [0, 0], tagLock: [0, 0], cameo: null };
   if (!M.tag3BenchHp) M.tag3BenchHp = [{}, {}];
@@ -68,7 +70,6 @@ function tryTag3Assist(f, foe, hotTag) {
   const st = M.tag3Assist;
   const benchCh = CHARS[bench.chIdx];
 
-  // 按住下键 + 援护键（或显式 hotTag）：3v3 车轮战中场换阵连携（Hot-Tag Relay Swap）
   if (hotTag && M.mode === 'tag3') {
     if (st.tagLock[side] > 0 || f.meter < TAG3_HOTTAG_COST) return false;
     if (['special', 'held', 'knockdown'].includes(f.state)) return false;
@@ -93,7 +94,6 @@ function tryTag3Assist(f, foe, hotTag) {
     st.tagLock[side] = TAG3_HOTTAG_LOCK;
     if (f.ctrl && typeof f.ctrl.updateTactic === 'function') f.ctrl.updateTactic(f, foe);
 
-    // 若对手近身或浮空，换阵进场带一记接力挑斩延长连段
     if (foe && foe.hp > 0 && Math.abs(foe.x - f.x) < 220 && Math.abs(foe.y - f.y) < 130 && foe.invul <= 0) {
       const defRating = (foe.ch && foe.ch.stat && foe.ch.stat.defRating) || 1;
       foe.hp = Math.max(foe.dummy ? 1 : 1, foe.hp - 18 / defRating);
@@ -109,7 +109,6 @@ function tryTag3Assist(f, foe, hotTag) {
     return true;
   }
 
-  // 点按援护键：召唤候补侠客释放一记招牌援护技（Bench Assist Cameo）
   if (st.cd[side] > 0 || f.meter < TAG3_ASSIST_COST) return false;
   const spec = TAG3_ASSIST_EFFECTS[benchCh.id] || TAG3_ASSIST_EFFECTS.qingfeng;
   f.meter = Math.max(0, f.meter - TAG3_ASSIST_COST);
@@ -198,8 +197,11 @@ function startTag3Match(pTeam, eTeam, lv, isWatch = false) {
   say(isWatch ? '3v3 门派车轮战 · AI 群英观战' : '3v3 门派车轮战', 1.4);
 }
 
+// --- Constants & State ---
 const tag3StartBtn = document.getElementById('tag3StartBtn');
 const tag3QuickBtn = document.getElementById('tag3QuickBtn');
+
+// --- Module Execution ---
 if (tag3QuickBtn) tag3QuickBtn.addEventListener('click', () => {
   initAudio();
   paused = false;

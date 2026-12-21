@@ -1,13 +1,9 @@
-// ======================= 电脑 AI =======================
-// 本文件：电脑 AI 的控制器和单机剧情玩法。
-//   1. 自适应难度（ADAPT）：按你最近的胜负微调电脑强度
-//   2. 斩妖列传（FOREST / 关卡 / 小怪）：选关、刷波、小怪出招、过关结算、画面和 HUD
-//   3. 木人桩的稻草人（DummyCtrl / DUMMY_JOBS）：按 src/data/14-dummy.js 的设定行动
-//   4. AICtrl：把 src/ai/ 的大脑接到一位侠客身上（每帧问大脑要按键）
-// 找 bug 提示：电脑行为不对，先在 src/ai/ 里找；这里只负责"把想法变成按键"。
-// 难度、打法和大脑都在 src/ai/
-// 个性化电脑：以困难为基础，按你对它的输赢自动调强弱；禁你胜率最高的角色，用你最常用的角色
+/** @module src/game/04-modes/07-ai/00-core.js — 00 Core module. */
+
+// --- Constants & State ---
 const ADAPT = { s: 1, use: {}, win: {} };
+
+// --- Internal Helpers ---
 function adaptKey() { return 'renying-adapt' + (ACC && ACC.name ? '-' + ACC.name : ''); }
 function adaptLoad() { try { Object.assign(ADAPT, { s: 1, use: {}, win: {} }, JSON.parse(localStorage.getItem(adaptKey()) || '{}')); } catch (e) {} adaptLevel(); }
 function adaptSave() { try { localStorage.setItem(adaptKey(), JSON.stringify(ADAPT)); } catch (e) {} }
@@ -33,7 +29,8 @@ function adaptRecord(won) {   // 每场打完：记录你用的角色和输赢�
   if (M.level === 'adaptive') ADAPT.s = clamp(ADAPT.s + (won ? 0.07 : -0.07), 0.55, 1.45);
   adaptSave(); adaptLevel();
 }
-// 进阶技巧：每个角色独有的实战招式联动与进阶操作
+
+// --- Constants & State ---
 const ADV = {
   qingfeng: '疾风斩直击穿身得手后，立时重置剑气冷却，可瞬间接出弧月剑气连招。',
   tieshan: '震地直击得手后，瞬时回涌 30 点架势耐力，并削减铁壁冲 2.5 秒冷却。',
@@ -52,6 +49,8 @@ const ADV = {
   cixian: 'Q 换极性会清零 R：正极 R 把人弹开，换成负极马上再 R 把人吸回来；负极普攻连到 15 下会消磁，停手 1 秒或换一下极性就好。',
   qianji: '金丝回环持续往返，普攻与蓄力可以改向加速；R 穿丝急袭选择球与对手同线时释放，也可受击解控；E 机轮三穿在对手受击、闪避冷却或残血时发动。',
 };
+
+// --- Internal Helpers ---
 function trySecondQ(f, foe) {
   if (f.skillCD <= 0 || M.phase !== 'fight' || !['idle', 'walk', 'air'].includes(f.state)) return false;
   const c = f.ctrl;
@@ -69,13 +68,14 @@ function trySecondQ(f, foe) {
   }
   return false;
 }
-// 木人桩：稻草人做什么（对手行为栏选的动作）加几项特性。动作表、特性表在 src/data/14-dummy.js，这里是每个动作怎么做。
-// dummyCfg 是栏里现在选的：act 动作、rep 一直做（false 只做一次）、gap 两次之间隔几秒，其余是特性开关
+
+// --- Constants & State ---
 let dummyCfg = { act: 'stand', rep: true, gap: 1, fixed: false, escape: false, infGuard: true, autoHeal: true };
 const DUMMY_BY = Object.fromEntries(DUMMY_ACTS.map(a => [a.id, a]));
-const DUMMY_RANDOM = DUMMY_ACTS.filter(a => a.k === 'do' && a.id !== 'random').map(a => a.id);   // 「随机」从这些里抽
+const DUMMY_RANDOM = DUMMY_ACTS.filter(a => a.k === 'do' && a.id !== 'random').map(a => a.id);
+
+// --- Internal Helpers ---
 const dummyActName = c => { const a = DUMMY_BY[c.act] || DUMMY_BY.stand; return a.k === 'do' && !c.rep ? `${a.n}（只做一次）` : a.n; };
-// 以前的写法（startMatch('train', 'stand') 和旧的 block / counter 开关）照样认
 function dummyNorm(o) {
   const c = { ...dummyCfg, ...(o && typeof o === 'object' ? o : {}) };
   if (typeof o === 'string') { if (o === 'fixed') c.fixed = true; else if (o === 'escape') c.escape = true; c.act = o === 'block' ? 'block' : 'stand'; }
@@ -85,7 +85,8 @@ function dummyNorm(o) {
   delete c.block; delete c.counter;
   return c;
 }
-// 一个动作拆成几步，每一步 (ctrl, me, foe, J) 做完返回 true 才走下一步；J.t 是这一步开始了多久
+
+// --- Constants & State ---
 const dj = {
   near: r => (c, me, foe, J) => {   // 走到对手身边（钉在原地就原地出手）
     const dx = foe.x - me.x;
@@ -95,7 +96,6 @@ const dj = {
   press: (a, prep) => (c, me, foe) => { if (prep) prep(me, foe); c.press(a); return true; },
   wait: d => (c, me, foe, J) => J.t >= d,
   idle: (c, me, foe, J) => J.t > 0.08 && (me.onGround() && ['idle', 'walk', 'block'].includes(me.state)) || J.t > 3,
-  // 远程：自己有飞行道具技能就放那一招（冷却直接转好），没有就甩一道风刃
   shoot: (c, me, foe) => {
     const proj = slot => { const id = slot === 2 ? me.ch.skill2 : me.ch.skill; return typeof AI_KIT !== 'undefined' && AI_KIT[id] && AI_KIT[id].role === 'proj'; };
     const slot = proj(1) ? 1 : proj(2) ? 2 : 0;
@@ -118,6 +118,7 @@ const DUMMY_JOBS = {
     dj.wait(0.2), dj.press('skill', me => { me.skillCD = 0; }), dj.idle],
 };
 
+// --- Internal Helpers ---
 class DummyCtrl extends Ctrl {
   constructor(modeOrCfg) {
     super();
@@ -125,7 +126,6 @@ class DummyCtrl extends Ctrl {
     this.mode = typeof modeOrCfg === 'string' ? modeOrCfg : 'custom';
     this.restart();
   }
-  // 换了动作（或者再选一次同一个）：从头来，稍等一下再出手，好看清
   restart() { this.job = null; this.step = 0; this.J = { t: 0 }; this.wait = 0.6; this.done = false; this.prev = ''; this.soon = false; this.walkT = 0; this.walkDir = 1; }
   setCfg(o) { this.cfg = dummyNorm(o); this.restart(); }
   think(me, foe) {
@@ -141,7 +141,6 @@ class DummyCtrl extends Ctrl {
     else if (a.k === 'do') this.doJob(me, foe, c);
     this.prev = me.state;
   }
-  // 看时机反应：只做一次的话，反应过一次就停
   react(me, foe, c) {
     if (this.done) return;
     let did = false;
@@ -149,7 +148,7 @@ class DummyCtrl extends Ctrl {
       const m = foe.state === 'attack' && foe.move;
       const soon = m && Math.abs(foe.x - me.x) < 260 && foe.t >= m.su - 0.06 && foe.t < m.su + m.ac;
       this.held.down = !!soon;
-      did = this.soon && !soon; this.soon = !!soon;   // 一招过去了算招架过一次
+      did = this.soon && !soon; this.soon = !!soon;
     } else if (c.act === 'counter') {   // 挨打、被格挡的硬直一结束就还手
       if ((this.prev === 'hitstun' || this.prev === 'blockstun') && me.state !== this.prev && me.hp > 0) { this.press('light'); did = true; }
     } else if (c.act === 'wakeup') {   // 起身那一下出刀（一直按着，起来的第一刻就出）
@@ -158,7 +157,6 @@ class DummyCtrl extends Ctrl {
     }
     if (did && !c.rep) this.done = true;
   }
-  // 每隔 gap 秒做一次（只做一次就做完停下）；正在挨打、在空中就先等
   doJob(me, foe, c) {
     if (!this.job) {
       if (this.done) return;
@@ -177,10 +175,13 @@ class DummyCtrl extends Ctrl {
     if (!c.rep) this.done = true;
   }
 }
+
+// --- Constants & State ---
 const TRAIN = { total: 0, hits: [], best: 0, bestDmg: 0, lastHitDmg: 0, maxHitDmg: 0, hitCount: 0, parries: 0, breaks: 0, events: [], lastBadgeT: -99, lastBadgeMsg: '', lastPetT: -99, lastStanceT: -99, labOpen: true, labTab: 'status', inspectHz: 120, inspectAcc: 0, inspectPaused: false };
 
-// 电脑：按键都由 src/ai/ 里的 AIBrain 决定，这里只是接到操作上；各侠客针对特定模式与变体的专属调优可注册进 HERO_AI_REGISTRY
 const HERO_AI_REGISTRY = {};
+
+// --- Internal Helpers ---
 function registerHeroAI(heroId, mode = '*', variant = '*', spec = {}) {
   HERO_AI_REGISTRY[`${heroId}:${mode}:${variant}`] = spec;
 }
@@ -202,8 +203,6 @@ class AICtrl extends Ctrl {
   constructor(level) { super(); this.level = level; this.brain = new AIBrain(this, level); this.L = this.brain.L; }
   updateTactic() { this.brain.newRound(); }
   think(me, foe) {
-    // 联机回滚时两边各跑一份电脑，必须掷出同样的骰子：想招这一下借用对局随机数（会进存档），想完换回来。
-    // 放联机录像时也一样，电脑才会想出和当时一模一样的招
     const run = () => {
       const ov = me && me.ch ? resolveHeroAI(me.ch.id, typeof M !== 'undefined' ? M.mode : '*', aiVariantNow()) : null;
       if (ov && typeof ov.onThink === 'function' && ov.onThink(this, me, foe)) return;

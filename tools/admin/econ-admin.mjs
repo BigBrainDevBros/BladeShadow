@@ -1,43 +1,14 @@
 #!/usr/bin/env node
-/**
- * 刃影 · 管理命令行（Cloudflare Worker 云端账号用；网页版在 Worker 的 /admin，能做的事一样）
- *
- * 用法（<号> 写昵称或者账号编号 u_…；每一笔修改都要用 --why 写原因，记进流水）：
- *   node tools/admin/econ-admin.mjs whoami                          口令对不对、流水里记成谁
- *   node tools/admin/econ-admin.mjs stats                           总览：注册数、全服墨锭、市场、封禁
- *   node tools/admin/econ-admin.mjs find [昵称开头]                  找账号；不填就列最近动过武库的
- *   node tools/admin/econ-admin.mjs log <号>                        武库存档、处罚记录、市场记录、最近 100 条流水
- *   node tools/admin/econ-admin.mjs adjust <号> <改动…> --why <原因>
- *        改动：ink=+500 或 ink=-200（墨锭）、c1=+2（武器箱 c1～c8）、term=+1（货郎）、tags=+1（改名标签）、
- *              give=qf_p1（发一件饰品）、give=gc_wolf@0（发斩数版，斩数从 0 开始）、take=12（收走库存里第 12 号）
- *   node tools/admin/econ-admin.mjs ban <号> <天数|perm> --why <原因>
- *   node tools/admin/econ-admin.mjs unban <号> --why <原因>
- *   node tools/admin/econ-admin.mjs password <号> [--create] --why <原因>  重设密码（随机生成，只显示一次），这个号在别处的登录都退出；
- *        加 --create 时没有这个号就新建（dev 这类保留的昵称只能这样建）
- *   node tools/admin/econ-admin.mjs gift <all|号> <内容…> --note <给玩家看的说明> [--days 14] [--new] [--why <原因>]
- *        内容：ink=500、c1=2、term=1、tags=1。all 只发给现在已经注册的号，加 --new 之后新注册的也能领
- *   node tools/admin/econ-admin.mjs gifts                           发过的补偿
- *   node tools/admin/econ-admin.mjs gift-off <补偿编号> --why <原因>   停发（已经领了的不收回）
- *   node tools/admin/econ-admin.mjs code [兑换码] <内容…> --note <给玩家看的说明> [--uses 100] [--days 14] [--why <原因>]
- *        建兑换码：玩家在游戏「任务 → 礼包兑换」里输入就领，每个号一次，最多 --uses 个号。不写兑换码就随机生成 10 位
- *   node tools/admin/econ-admin.mjs codes                           建过的兑换码、各领了多少
- *   node tools/admin/econ-admin.mjs code-off <兑换码> --why <原因>    停用（已经领了的不收回）
- *   node tools/admin/econ-admin.mjs cfg                             经济数值：现在用的、默认值、范围、最近改过的版本
- *   node tools/admin/econ-admin.mjs cfg-set <键=值…> --why <原因>    改经济数值；值写 default 就回到默认（键看 cfg 列出来的）
- *   node tools/admin/econ-admin.mjs cfg-undo <版本号|0> --why <原因>  退回到以前的一版，0 是全部回到默认值
- *   node tools/admin/econ-admin.mjs audit                           管理员做过的事
- *
- * 环境变量：
- *   ADMIN_SECRET       管理口令：Worker 上 ADMIN_SECRET 的值；写成「名字:口令」的，这里只填冒号后面那一段（至少 16 位）
- *   RENYING_CLOUD_API  服务器地址，不设就用 https://renying.evengao6688.workers.dev
- */
+/** @module tools/admin/econ-admin.mjs — Econ Admin module. */
+
 import process from 'node:process';
 import { randomBytes } from 'node:crypto';
 
+// --- Constants & State ---
 const API = (process.env.RENYING_CLOUD_API || 'https://renying.evengao6688.workers.dev').replace(/\/+$/, '');
 const [cmd, ...rest] = process.argv.slice(2);
 
-// ---------- 1. 连服务器：环境变量、口令、带签名的管理请求 ----------
+// --- Internal Helpers ---
 function die(msg) { console.error(msg); process.exit(1); }
 function need(name) { const v = process.env[name]; if (!v) die(`先设好环境变量 ${name}（和 Cloudflare Worker 上设的一样）`); return v; }
 function secret() { const v = need('ADMIN_SECRET').trim(); if (v.length < 16) die('ADMIN_SECRET 至少要 16 位，短的服务器不认（用 openssl rand -hex 24 生成一个）'); return v; }
@@ -53,8 +24,6 @@ async function admin(method, path, body) {
   return j;
 }
 
-// 参数：--why、--note、--days、--uses、--kind、--format 后面跟一个值（也可以写成 --why=…），--new、--create 不跟值；其余的按顺序放进 pos
-// ---------- 2. 命令行参数和显示用的小工具 ----------
 function parse(list) {
   const pos = [], o = {};
   for (let i = 0; i < list.length; i++) {
@@ -68,7 +37,11 @@ function parse(list) {
   }
   return { pos, o };
 }
+
+// --- Constants & State ---
 const { pos, o } = parse(rest);
+
+// --- Internal Helpers ---
 const why = () => { const w = String(o.why || '').trim(); if (w.length < 2) die('要用 --why 写上原因（至少 2 个字），会记进流水'); return w; };
 const int = (v, what) => { const n = Number(String(v).replace(/^\+/, '')); if (!Number.isInteger(n)) die(`${what} 要写整数：${v}`); return n; };
 const time = t => t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : '-';
@@ -77,7 +50,6 @@ const stuff = d => [d.ink ? `墨锭 ${d.ink > 0 ? '+' : ''}${d.ink}` : '', ...Ob
   d.term ? `货郎 ${d.term > 0 ? '+' : ''}${d.term}` : '', d.tags ? `改名标签 ${d.tags > 0 ? '+' : ''}${d.tags}` : '',
   d.sigils ? `徽记碎片 ${d.sigils > 0 ? '+' : ''}${d.sigils}` : '', d.unlockAll ? '一键全满配' : '',
   ...(d.skins || []).map(s => `${s.k}${s.st >= 0 ? `@${s.st}` : ''}`)].filter(Boolean).join('，');
-// 墨锭、武器箱、货郎、改名标签：ink=500 c1=2 term=1 tags=1（adjust 还认 give/take/sigils/badge/pet/badgeeq/peteq/stance/skill）
 function amounts(list, withItems) {
   const b = { ink: 0, cases: {}, term: 0, tags: 0, give: [], take: [] };
   for (const a of list) {
@@ -100,8 +72,7 @@ function amounts(list, withItems) {
   return b;
 }
 
-// ---------- 3. 各个子命令（和文件开头的用法表一一对应） ----------
-// 找 bug 提示：服务器回的错误会原样打印；本地报"先设好环境变量"说明 ADMIN_SECRET 没设或太短。
+// --- Module Execution ---
 if (cmd === 'whoami') {
   const j = await admin('GET', '/api/admin/whoami');
   console.log(`口令对了。流水里记成：${j.who}（服务器时间 ${time(j.now)}）`);
@@ -153,7 +124,7 @@ if (cmd === 'whoami') {
   console.log(j.perm ? `已永久封号 ${j.uid}` : `已封号 ${j.uid}，到 ${time(j.banUntil)}`);
 } else if (cmd === 'password') {
   if (!pos[0]) die('用法：node tools/admin/econ-admin.mjs password <号> [--create] --why <原因>');
-  const pw = randomBytes(15).toString('base64url');   // 20 位随机密码，只在这里显示一次
+  const pw = randomBytes(15).toString('base64url');
   const j = await admin('POST', '/api/admin/password', { uid: pos[0], password: pw, create: !!o.create, why: why() });
   console.log(`${j.created ? '建好了账号' : '重设好了'} ${j.username}（${j.uid}）。新密码：${pw}`);
   console.log('只显示这一次，先记下来。这个号在别处的登录都退出了。');

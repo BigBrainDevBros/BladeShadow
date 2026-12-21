@@ -1,12 +1,11 @@
+/** @module src/game/02-combat/04-ults/tieshan.js — Tieshan module. */
+
+// --- Module Execution ---
 Object.assign(ULTS, {
-  // ---- 铁山 · 大招 E：山崩（avalanche） ----
-  // 重做：蓄势冲霄跃升至五层战场穹顶之上，滞空锁敌蓄威后以陨星坠落之势贯通全部五层平台，
-  // 逐层崩裂引发独立冲击波、碎石飞溅、震地波与多目标打击，兼具 1v1 爆发与 8v8 跨层清场威势。
   avalanche: { name: '山崩', desc: '举巨刃蓄势冲霄，一跃直上五层战场穹顶之上！滞空期间可操控落点（按 S 极速下坠），随后以陨星之势贯通全部五层平台，逐层引爆冲击波、漫天碎石与震地裂浪（每层 185 伤害，不可格挡），击碎格挡与地面霸体！正中命中触发【怒意回涌】：震荡晕眩对手（0.9 秒），回满真气并重置震地与铁壁冲冷却；连放、擦边或砸中倒地目标回 50% 真气。',
     begin(f, foe) {
       f.sp = 'ascend'; f.plat = -1; f.dropT = 2.0;
       const topY = typeof arenaTopY === 'function' ? arenaTopY() : 0;
-      // 始终跃升至全场最高层之上至少 220 像素（五层战场 -528 -> -748），展现“凌驾五层”的磅礴气势
       f.avaApexY = Math.min(topY - 220, f.y - 360);
       f.vy = -2150;
       f.y = f.y - 2;
@@ -44,11 +43,9 @@ Object.assign(ULTS, {
           finalGround ? SFX.ko() : SFX.thud();
           if (!finalGround) addP({ type: 'text', text: '💥 裂层贯通!', x: f.x, y: layerY - 72, life: 0.72, max: 0.72, rgb: '255,215,120' });
         }
-        // 该层左右双向震地裂浪（严格锚定在 layerY，不误落底地面）
         for (const sd of [-1, 1]) {
           spawnProj(f, { kind: 'quake', x: f.x + sd * 46, y: layerY - 22, groundY: layerY, vx: sd * 580, w: 92, h: 48, life: 0.38, dmg: finalGround ? 36 : 28, kb: [sd * 220, -320], stun: 0.42, hs: 0.06, launch: true, ult: true, noScale: true, unbreakable: true, groundOnly: true, pierce: true, rehit: 0.5 });
         }
-        // 崩裂飞石
         const rockN = finalGround ? 3 : 2;
         for (const sd of [-1, 1]) for (let k = 0; k < rockN; k++) {
           spawnProj(f, { kind: 'rock', x: f.x + sd * (32 + k * 18), y: layerY - 30, groundY: layerY, vx: sd * (340 + k * 175), vy: -510 + k * 75, g: 1800, lob: true, w: 36, h: 32, life: 1.25, dmg: 35, kb: [220, -300], stun: 0.4, hs: 0.06, launch: true, ult: true, noScale: true, rot: grand(0, 6) });
@@ -134,7 +131,6 @@ Object.assign(ULTS, {
         }
         const prevY = f.avaPrevY !== undefined ? f.avaPrevY : f.y;
         const nextY = f.y + f.vy * STEP;
-        // 按从高到低顺序逐层贯通途经的所有高台层
         const layers = typeof arenaLayersAt === 'function' ? arenaLayersAt(f.x) : [0];
         for (const py of layers) {
           if (py < -1 && prevY <= py && nextY >= py) slamLayer(py, false);

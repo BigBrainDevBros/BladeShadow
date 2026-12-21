@@ -1,8 +1,15 @@
+/** @module cloudflare/admin/60-events-and-boot.js — 60 Events And Boot module. */
+
+// --- Constants & State ---
 const VIEWS = { home: vHome, players: vPlayers, gifts: vGifts, codes: vCodes, flags: vFlags, maint: vMaint, auth: vAuth, audit: vAudit, errors: vErrors, play: vPlay, admins: vAdmins };
 const AFTER = { players: drawGives, gifts: drawGiftGives, codes: drawCodeGives };
 let adminEditRevision = 0, adminDirty = false, auditResetBusy = false;
+
+// --- Module Execution ---
 $('#main').addEventListener('input', () => { adminDirty = true; adminEditRevision++; });
 $('#main').addEventListener('change', () => { adminDirty = true; adminEditRevision++; });
+
+// --- Internal Helpers ---
 async function render(auto = false) {
   const main = $('#main');
   if (auto && (auditResetBusy || adminDirty || main.contains(document.activeElement) || main.querySelector('details[open]'))) return;
@@ -12,7 +19,7 @@ async function render(auto = false) {
   try {
     const view = await VIEWS[tab]();
     if (seq !== S.seq) return;
-    if (auto && (adminDirty || revision !== adminEditRevision || main.contains(document.activeElement) || main.querySelector('details[open]'))) { S.p = previousPlayer; return; }   // 不覆盖正在编辑的内容
+    if (auto && (adminDirty || revision !== adminEditRevision || main.contains(document.activeElement) || main.querySelector('details[open]'))) { S.p = previousPlayer; return; }
     paint(main, view);
     if (AFTER[tab]) AFTER[tab]();
   } catch (e) {
@@ -33,9 +40,11 @@ function go(tab, uid) {
   const h = '#' + tab + (uid ? '/' + encodeURIComponent(uid) : '');
   if (location.hash === h) route(); else location.hash = h;
 }
+
+// --- Module Execution ---
 window.addEventListener('hashchange', () => { if (S.who) route(); });
 
-/* ---------- ⌘K 全局快捷命令面板 ---------- */
+// --- Constants & State ---
 const CMD_LIST = [
   { label: '跳转到：总览看板', hint: '#home', run: () => go('home') },
   { label: '跳转到：玩家管理与多列排序', hint: '#players', run: () => go('players') },
@@ -51,6 +60,8 @@ const CMD_LIST = [
   { label: '跳转到：错误日志与 AI 诊断导出', hint: '#errors', run: () => go('errors') },
   { label: '打开 Dev 开发者测试账号', hint: 'player:Dev', run: () => go('players', 'Dev') },
 ];
+
+// --- Internal Helpers ---
 function openCmdPalette() {
   if (!S.who) return;
   const d = $('#cmdDlg');
@@ -98,6 +109,8 @@ function openCmdPalette() {
   d.showModal();
   input.focus();
 }
+
+// --- Module Execution ---
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     if (!S.who) return;
@@ -107,7 +120,7 @@ document.addEventListener('keydown', e => {
   }
 });
 
-/* ---------- 按钮 ---------- */
+// --- Constants & State ---
 const ACTS = {
   tab: b => go(b.dataset.tab),
   open: b => go('players', b.dataset.uid),
@@ -444,6 +457,8 @@ const ACTS = {
     if (a) await busy(b, async () => { await api('flags', { k: f.k, mode, why: a.why }); toast('改好了'); render(); });
   },
 };
+
+// --- Module Execution ---
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled || !ACTS[b.dataset.act]) return;
@@ -467,7 +482,7 @@ document.addEventListener('change', e => {
   }
 });
 
-/* ---------- 表单 ---------- */
+// --- Constants & State ---
 const FORMS = {
   batch: () => {},   // 回车不提交：批量要点下面的按钮
   admin: async f => {
@@ -615,6 +630,8 @@ const FORMS = {
     if (a) await busy(submitBtn(f), async () => { await api('banner', { tag, title, items, why: a.why }); toast('启动更新横幅已全服发布'); render(); });
   },
 };
+
+// --- Module Execution ---
 document.addEventListener('submit', e => {
   const f = e.target;
   if (!f.dataset || !FORMS[f.dataset.form]) return;
@@ -622,7 +639,7 @@ document.addEventListener('submit', e => {
   FORMS[f.dataset.form](f);
 });
 
-/* ---------- 登录、退出 ---------- */
+// --- Internal Helpers ---
 async function start() {
   const [w, cat] = await Promise.all([api('whoami'), api('catalog')]);
   useCat(cat);
@@ -651,6 +668,8 @@ function logout(msg) {
   $('#loginMsg').textContent = msg || '';
   $('#tok').focus();
 }
+
+// --- Module Execution ---
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('#admName').value.trim(), pw = $('#tok').value, btn = $('#loginBtn');
@@ -672,6 +691,7 @@ $('#loginForm').addEventListener('submit', async e => {
   finally { btn.disabled = false; btn.textContent = '进入'; }
 });
 
+// --- Internal Helpers ---
 async function init() {
   try {
     const raw = sessionStorage.getItem(SESS_KEY);
@@ -679,7 +699,6 @@ async function init() {
       const sess = JSON.parse(raw);
       if (sess && sess.tok && sess.exp > Date.now()) {
         S.tok = sess.tok;
-        // Renew sessions created by an older page so their stored 30-minute expiry is upgraded.
         const renewal = await api('refresh', {});
         S.exp = Date.now() + (renewal.expiresIn || 3600) * 1000;
         saveSession();
@@ -693,4 +712,6 @@ async function init() {
   }
   logout();
 }
+
+// --- Module Execution ---
 init();

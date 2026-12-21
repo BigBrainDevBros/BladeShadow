@@ -1,7 +1,6 @@
-/* ---------------- 试剑：第一次开局时在山门前走一遍，走完再看路线图 ---------------- */
-// 本文件：试剑：第一次开局时在山门前一步一步教（TUT 是步骤表），走完才看路线图。
+/** @module src/qfx/85-tutorial.js — 85 Tutorial module. */
+
 const K = (pc, tc) => Input.touch ? tc : pc;
-/* 每一步：id、提示 t、开始时 init、做到了 done；fail 返回 null（没失败）或 { retryTo: 退回哪一步的 id, hint?: 提示 } */
 const TUT = [
   { id: 'move', t: () => K('<kbd>W A S D</kbd> 走动，<kbd>鼠标</kbd> 转视角', '拖动左下摇杆走动，滑动屏幕转视角'), init() { Tut.p0 = Pl.pos.clone(); }, done: () => Pl.pos.distanceTo(Tut.p0) > 7 },
   { id: 'combo', t: () => K('<kbd>左键</kbd> 或 <kbd>J</kbd> 连砍木人', '连点「斩」砍木人') + ` · ${Math.min(5, Tut.hits)}/5`, init() { Tut.hits = 0; Tut.foe = tutFoe('dummy'); }, done: () => Tut.hits >= 5 },

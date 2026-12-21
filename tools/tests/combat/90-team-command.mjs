@@ -1,6 +1,6 @@
-// 战斗测试第 90 组：16v16 群雄会战、四象争锋（4v4v4v4）、团战统帅指挥系统（战术、相克、任务、电脑统帅）。
-// 由 tools/tests/combat-test.mjs 按文件名顺序载入；每项 { name, fn }，fn 是在沙盒里执行的代码字符串，返回 { pass, error }。
-// 找 bug 提示：测试失败时报的是 name，在本文件里搜这个 name 就能找到它的代码；游戏代码在 src/game/04-modes/22-modes-16-quad.js 和 22-modes-17-command.js。
+/** @module tools/tests/combat/90-team-command.mjs — 90 Team Command module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: '16v16 melee fields 32 fighters in two teams of 16, runs stably, and respects the ticket rules',

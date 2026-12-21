@@ -1,35 +1,24 @@
-// ===========================================================================
-// 管理后台的公共部分：管理员身份和角色、登录、加减墨锭和东西、找回饰品、经济数值的存取
-// ===========================================================================
-// 文件结构：
-//   1. 管理员身份：ADMIN_SECRET 里的口令（可写成「名字:口令」）或管理员账号登录换来的短效令牌
-//   2. 角色和权限：adminCan（view 谁都能看；其他按角色放行）
-//   3. 改号：adminAdjust（墨锭、武器箱、货郎、改名标签、发 / 收饰品）
-//   4. 找回饰品：lostItems / adminRestore
-//   5. 经济数值：cfgRow / cfgSave
-//
-// 找 bug 提示：所有管理操作都会带上管理员名字（who）和原因（why）写进流水，审计页按这两个字段查。
-const ADMIN_MIN = 16;   // 管理口令至少 16 位：设成 123456 这种短的不认，免得被人猜中
+/** @module cloudflare/worker/30-admin-helpers.js — 30 Admin Helpers module. */
+
+// --- Constants & State ---
+const ADMIN_MIN = 16;
+
+// --- Internal Helpers ---
 function adminOf(env, request) {
   const tok = getBearerToken(request) || '', raw = String(env.ADMIN_SECRET || '').trim();
   if (!raw || tok.length < ADMIN_MIN || tok.length > 256) return '';
-  let who = sameStr(tok, raw) ? 'admin' : '';   // 只写了一个口令（口令里带冒号、逗号也认）
+  let who = sameStr(tok, raw) ? 'admin' : '';
   if (raw.includes(':')) for (const part of raw.split(/[,\n]/)) {
     const i = part.indexOf(':'), name = part.slice(0, i).trim(), sec = part.slice(i + 1).trim();
     if (i > 0 && sec && sameStr(tok, sec) && !who) who = name.slice(0, 20);
   }
   return who;
 }
-/* ---------- 管理员账号和角色 ----------
- * 管理网页先登录（POST /api/admin/login）换一个 1 小时的管理令牌（as_ 开头），网页只放在内存里，刷新、过期就要重新登录。
- * 两种登录：管理员账号（名字 + 密码，存在 admins 表，密码和玩家一样用 PBKDF2），或者 ADMIN_SECRET 里的口令（角色是“全部”，
- * 用来建第一批管理员账号；命令行 tools/admin/econ-admin.mjs 也还是直接带口令）。
- * 角色：view 只能看；econ 还能改墨锭、补偿、兑换码、经济数值、找回饰品；ban 还能封号、解封、重设玩家密码；all 什么都能做（功能开关、管理员账号）。
- * 每次登录、每次改管理员账号都记进 econ_log，和别的管理操作一样在「操作记录」里看得到。 */
+
+// --- Constants & State ---
 const ADMIN_TTL = 60 * 60e3;
 const ADMIN_ROLES = ['view', 'econ', 'ban', 'all'];
 const ADMIN_ROLE_NAME = { view: '只能看', econ: '经济', ban: '封禁和账号', all: '全部' };
-// 不写在这里的：GET 是 view，POST 是 all（管理员账号列表也只给 all 看）
 const ADMIN_NEED = {
   'POST /api/admin/adjust': 'econ', 'POST /api/admin/restore': 'econ', 'POST /api/admin/gift': 'econ', 'POST /api/admin/gift/off': 'econ',
   'GET /api/admin/lost/scan': 'econ',
@@ -41,13 +30,13 @@ const ADMIN_NEED = {
   'GET /api/admin/ai-players': 'view', 'POST /api/admin/ai-players/update': 'econ',
   'POST /api/admin/logout': 'view', 'POST /api/admin/refresh': 'view', 'GET /api/admin/admins': 'all',
 };
+
+// --- Internal Helpers ---
 const adminCan = (role, need) => role === 'all' || need === 'view' || role === need;
-// ADMIN_SECRET 里写了名字的那些（只要名字）
 function secretNames(env) {
   const raw = String(env.ADMIN_SECRET || '');
   return raw.includes(':') ? raw.split(/[,\n]/).map(p => p.slice(0, Math.max(0, p.indexOf(':'))).trim().toLowerCase()).filter(Boolean) : [];
 }
-// 这次请求是哪个管理员：{ who, role }；管理令牌过期、被停用是 { expired: true }；都不是就 null
 async function adminAuth(env, request, now) {
   const tok = getBearerToken(request) || '';
   if (tok.startsWith('as_')) {
@@ -92,11 +81,12 @@ const intIn = (v, lo, hi) => {   // 是整数、在范围里就给这个数，�
   const x = typeof v === 'number' ? v : typeof v === 'string' ? +v.trim() : NaN;
   return Number.isInteger(x) && x >= lo && x <= hi ? x : null;
 };
-const ADJ_INK = 1000000, ADJ_N = 1000;   // 一次最多加减这么多墨锭、这么多个箱子 / 货郎 / 标签
+
+// --- Constants & State ---
+const ADJ_INK = 1000000, ADJ_N = 1000;
 const ADMIN_GIVE_MAX = Object.keys(C.ITEM).length;
 
-// 改一个玩家：墨锭、武器箱、货郎、改名标签加减，发饰品、收饰品，一次请求里的几样要么一起改成、要么都不改。
-// 和玩家自己的操作走同一套带版本号的写入：玩家正好在开箱也不会互相覆盖。收走的皮肤记进 gone，旧存档加不回来
+// --- Internal Helpers ---
 async function adminAdjust(env, u, body, who, why, now) {
   const dInk = intIn(body.ink, -ADJ_INK, ADJ_INK), dTerm = intIn(body.term, -ADJ_N, ADJ_N), dTags = intIn(body.tags, -ADJ_N, ADJ_N);
   const dSigils = body.sigils !== undefined ? intIn(body.sigils, -ADJ_N, ADJ_N) : 0;
@@ -236,17 +226,17 @@ async function adminAdjust(env, u, body, who, why, now) {
       userWrite(env, u.id, p, now, ver),
       econWrite(env, u.id, ver, now, srv, E.ink, JSON.stringify(s)),
     ]);
-    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;   // 玩家刚好也在动：重读再改
+    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;
     return json({ ok: true, uid: u.id, ink: E.ink, cases: s.cases, term: s.term, tags: s.tags, badgeSigils: s.badgeSigils, badgeOwned: s.badgeOwned, petOwned: s.petOwned, petEquip: s.petEquip, badgeEquip: s.badgeEquip, stances: s.stances, skillLoadout: s.skillLoadout, given, taken });
   }
   return error('服务器忙，请再试一次', 503);
 }
 
-// ---------- 找回饰品：按流水查“拿到过、现在库存和挂单里都没有”的饰品，管理员确认后放回去 ----------
-// 正常的去向（熔铸掉、一键卖掉重复的、在玩家市场卖掉）只列出来，不能找回（找回就是凭空多一件）；
-// 去向不明的（某一步操作里突然没了、旧流水没记去向）和管理员收走的可以找回。找回过的会标出来，不能再找回第二次
+// --- Constants & State ---
 const LOST_WHY = { trade: '熔铸掉了', sellDupes: '一键卖掉了重复的', sold: '在玩家市场卖掉了', admin: '管理员收走了' };
-const parseItemRef = t => { const m = /^([a-z]{2}_[a-z0-9]+)#(\d+)( st(\d+)?)?$/.exec(String(t)); return m && C.isItem(C.liveKey(m[1])) ? { k: C.liveKey(m[1]), i: +m[2], st: m[3] ? +(m[4] || 0) : -1, n: m[4] !== undefined, ...(C.isRetired(m[1]) ? { was: m[1] } : {}) } : null; };   // 退场侠客的旧款按接替的那一款算，was 记着原来的编号   // 老流水只记了 st，没有斩数
+
+// --- Internal Helpers ---
+const parseItemRef = t => { const m = /^([a-z]{2}_[a-z0-9]+)#(\d+)( st(\d+)?)?$/.exec(String(t)); return m && C.isItem(C.liveKey(m[1])) ? { k: C.liveKey(m[1]), i: +m[2], st: m[3] ? +(m[4] || 0) : -1, n: m[4] !== undefined, ...(C.isRetired(m[1]) ? { was: m[1] } : {}) } : null; };
 async function lostItems(env, uid, all = false) {
   const row = await env.DB.prepare('SELECT state_json FROM econ WHERE uid = ?').bind(uid).first();
   const st = parseObj(row && row.state_json) || C.blank(), here = new Set();
@@ -262,7 +252,7 @@ async function lostItems(env, uid, all = false) {
     after = page[page.length - 1].id;
   }
   const seen = new Map();
-  const one = (x, fresh) => { let o = seen.get(x.i); if (!o) seen.set(x.i, o = { i: x.i, k: x.k, st: x.st }); else if (fresh || x.n) { o.k = x.k; o.st = x.st; } if (x.was) o.was = x.was; return o; };   // 记了斩数的以最近一次为准；老流水没记斩数，以拿到时的为准
+  const one = (x, fresh) => { let o = seen.get(x.i); if (!o) seen.set(x.i, o = { i: x.i, k: x.k, st: x.st }); else if (fresh || x.n) { o.k = x.k; o.st = x.st; } if (x.was) o.was = x.was; return o; };
   const got = (t, r) => { const x = parseItemRef(t); if (x) { const o = one(x, true); if (!o.got) o.got = { at: r.at, act: r.act }; } };
   const gone = (t, r, why) => { const x = typeof t === 'number' ? seen.get(t) : parseItemRef(t); if (!x) return; const o = one(x); o.gone = { at: r.at, act: r.act, why }; o.restored = null; };
   for (const r of log) {
@@ -270,10 +260,10 @@ async function lostItems(env, uid, all = false) {
     if (r.act === 'restore') { for (const x of Array.isArray(d.items) ? d.items : []) { const o = seen.get(+x.from); if (o) o.restored = { at: r.at, to: x.to }; } for (const t of d.ad || []) got(t, r); continue; }
     if (r.act === 'admin') { for (const t of d.give || []) got(t, r); for (const t of d.take || []) gone(t, r, 'admin'); continue; }
     if (!r.ok && !d.rm && !d.ad) continue;
-    if (typeof d.r === 'string') got(d.r, r);   // 开箱、熔铸、货郎、买到的那一件
+    if (typeof d.r === 'string') got(d.r, r);
     for (const t of Array.isArray(d.ad) ? d.ad : []) got(t, r);
     for (const t of Array.isArray(d.rm) ? d.rm : []) gone(t, r);
-    if (r.act === 'trade' && r.ok && !d.rm && d.a && Array.isArray(d.a.ids)) for (const i of d.a.ids) gone(+i, r);   // 旧流水没记进出：熔铸按参数里的编号算
+    if (r.act === 'trade' && r.ok && !d.rm && d.a && Array.isArray(d.a.ids)) for (const i of d.a.ids) gone(+i, r);
   }
   const out = [];
   for (const o of seen.values()) {
@@ -284,8 +274,6 @@ async function lostItems(env, uid, all = false) {
   out.sort((a, b) => ((b.gone && b.gone.at) || 0) - ((a.gone && a.gone.at) || 0) || b.i - a.i);
   return all ? out : out.slice(0, 300);
 }
-// 退场侠客的饰品（C.RETIRED）：上一版读存档时把这些旧款直接丢掉了，库存里没了，流水里也没记去向。
-// retiredGone：可穿的皮肤或 via 里还记着旧款、存档里却一件都没有的，就是被丢掉了（每个号只查一次，记在 srv.rh）
 function retiredGone(st, prof) {
   const raw = st && typeof st === 'object' ? st : {}, has = new Set();
   for (const it of Array.isArray(raw.inv) ? raw.inv : []) if (it) has.add(it.k);
@@ -293,9 +281,6 @@ function retiredGone(st, prof) {
   const seen = [...cleanSkins(prof && prof.skins), ...(Array.isArray(raw.via) ? raw.via : [])];
   return Array.from(new Set(seen.filter(k => C.isRetired(k) && !has.has(k))));
 }
-// retiredRestore：按流水把丢掉的每一件原样找回（编号、斩数照旧，款式换成接替的那一款）；流水里一件也查不到的旧款补一件普通版。
-// 挂在市场上、存档里却没了挂单记录的（上一版把挂单记录也丢掉了），补回挂单记录，到期没卖掉时照常退回库存。
-// 没有要找回的返回 null；有的话返回这次放回来的清单，记进流水
 async function retiredRestore(env, uid, s, E, keys, now) {
   const want = new Set(keys), live = new Set(Object.values(C.RETIRED)), out = { k: keys, inv: [], lst: [], fill: [] };
   const taken = new Set([...s.inv.map(x => x.i), ...s.lst.map(L => L.it.i)]), open = new Set();
@@ -311,7 +296,7 @@ async function retiredRestore(env, uid, s, E, keys, now) {
   if (!want.size && !out.lst.length) return null;
   const lost = want.size ? (await lostItems(env, uid, true)).filter(x => x.why === 'unknown' && want.has(x.was) && !open.has(x.i)) : [];
   for (const x of lost) {
-    const to = taken.has(x.i) ? s.nid++ : x.i;   // 原来的编号空着就用原来的，流水里好对上
+    const to = taken.has(x.i) ? s.nid++ : x.i;
     taken.add(to); s.nid = Math.max(s.nid, to + 1);
     const it = C.addItem(s, { i: to, k: x.k, st: x.st, n: '', t: now, src: 'retire' }, E);
     if (!s.via.includes(it.k)) s.via.push(it.k);
@@ -344,7 +329,7 @@ async function adminRestore(env, u, body, who, why, now) {
     const E = { now, rnd, uid: u.id, ink: eco.ink, skins: skins0.slice(), equip: fixEquip(cleanEquip(prof.equip), skins0), server: true };
     const taken = new Set([...s.inv.map(x => x.i), ...s.lst.map(L => L.it.i)]), items = [];
     for (const i of ids) {
-      const x = lost.get(i), to = taken.has(i) ? s.nid++ : i;   // 原来的编号空着就用原来的，流水里好对上
+      const x = lost.get(i), to = taken.has(i) ? s.nid++ : i;
       taken.add(to); s.nid = Math.max(s.nid, to + 1);
       C.addItem(s, { i: to, k: x.k, st: x.st, n: '', t: now, src: 'restore' }, E);
       items.push({ from: i, to, k: x.k, st: x.st });
@@ -364,7 +349,7 @@ async function adminRestore(env, u, body, who, why, now) {
       userWrite(env, u.id, p, now, ver),
       econWrite(env, u.id, ver, now, srv, E.ink, JSON.stringify(s)),
     ]);
-    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;   // 玩家刚好也在动：重读再改
+    if (!(results[results.length - 1].meta && results[results.length - 1].meta.changes === 1)) continue;
     return json({ ok: true, uid: u.id, items });
   }
   return error('服务器忙，请再试一次', 503);

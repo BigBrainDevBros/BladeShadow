@@ -1,15 +1,6 @@
-// ======================= 皮肤：换配色 + 光效，不往身上贴图形 =======================
-// 本文件：皮肤的光效部分（不改身体形状，只换配色、刀光、拖尾、命中特效、开场和胜利特效）。
-//   SKIN_TH / skinTh：每档品质的配色主题；skinBlade / skinGlow / skinTrail：刀光、发光、拖尾
-//   skinHitFX / skinTierHit：命中时按品质放的特效和音效；skinIntroFX / skinVictoryFX：开场和胜利
-//   drawSkinParticle / skinEmissive：皮肤粒子和发光层；星座皮肤的背后星图（drawZodiacBack）
-// 找 bug 提示：某款皮肤效果不对，先看 SKINS（19-progress-01-skins.js）里它的 rarity 和 tier，效果都是按档位选的。
-// 皮肤保留角色原本的发型、帽子、兵器样子，只换颜色；好看的东西都做成“光”和“动”：
-//   精英：主题色的刀光拖尾，出招时带一点主题粒子，命中有小爆点。
-//   传说：在精英的基础上，兵器刃口发光并有流光走过，围巾变成光带，身上有呼吸的微光，
-//         眼睛发光、快速移动时拖出一道眼光，身边常驻主题氛围（火星、寒雾、暗焰、电弧……），
-//         命中是整套主题爆发（火团、冰碎、内爆、雷枝、水花……）。
-// 每个主题：trail 拖尾画法、amb 氛围粒子、hit 命中爆发
+/** @module src/game/03-render/13-skins.js — 13 Skins module. */
+
+// --- Constants & State ---
 const SKIN_TH = {
   flame: { trail: 'fire', amb: 'ember', hit: 'fire' },
   frost: { trail: 'frost', amb: 'mist', hit: 'shatter' },
@@ -31,13 +22,21 @@ const SKIN_TH = {
   crystal: { trail: 'frost', amb: 'glint', hit: 'shatter' },
   note: { trail: 'gilt', amb: 'flake', hit: 'petals' },
 };
+
+// --- Internal Helpers ---
 const rgbMix = (a, b, k) => { const p = a.split(','), q = b.split(','); return p.map((v, i) => Math.round(+v + (+q[i] - +v) * k)).join(','); };
 const skinTh = L => L && L.fx ? SKIN_TH[L.fx.th] : null;
-// 武库品质：灵犀 2、赤霄 3、绝世 4（不在武库里的皮肤是 0）。越高，拖尾、命中、开场、残影越华丽，只改画面和声音
+
+// --- Constants & State ---
 const TIER_RANK = { mil: 0, res: 1, cla: 2, cov: 3, gold: 4 };
+
+// --- Internal Helpers ---
 const tierRank = L => (L && L.fx && TIER_RANK[L.tier]) || 0;
+
+// --- Constants & State ---
 const TIER_TXT = { cla: ['灵犀', '235,120,255'], cov: ['赤霄', '255,120,110'], gold: ['★ 绝世', '255,214,120'] };
-// 兵器上“发光的那一段”：刀剑枪是护手到刃尖，拳和葫芦是两只手，锤是锤头
+
+// --- Internal Helpers ---
 function skinBladeSeg(sk, f, L) {
   const w = L.weapon;
   if (w === 'fists' || w === 'gourd' || w === 'blazegauntlet') return null;
@@ -47,7 +46,6 @@ function skinBladeSeg(sk, f, L) {
   return [sk.guard, sk.tip];
 }
 const lerp2 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
-// 锯齿电弧：两点之间随机折几下（每帧都变，看起来在噼啪跳）
 function zigzag(a, b, n, amp) {
   const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, px = -dy / d, py = dx / d;
   ctx.beginPath(); ctx.moveTo(a[0], a[1]);
@@ -60,7 +58,6 @@ function glint(x, y, r, rgb, a) {   // 四角星光
   ctx.beginPath(); ctx.moveTo(x - r * 0.7, y); ctx.quadraticCurveTo(x, y, x, y + r * 0.2); ctx.quadraticCurveTo(x, y, x + r * 0.7, y); ctx.quadraticCurveTo(x, y, x, y - r * 0.2); ctx.quadraticCurveTo(x, y, x - r * 0.7, y); ctx.fill();
   ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.beginPath(); ctx.arc(x, y, r * 0.16, 0, 7); ctx.fill();
 }
-// 传说：身体外面一圈会呼吸的微光（画在描边下面）
 function skinGlow(segs, sk, f, L) {
   const c = L.fx.c, br = 0.75 + 0.25 * Math.sin(clock * 2.4 + (f.idx || 0) * 1.7);
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -71,9 +68,8 @@ function skinGlow(segs, sk, f, L) {
   }
   ctx.restore();
 }
-// 传说：兵器刃口发光，一道流光从护手走到刃尖；每个主题再加自己的东西
 function skinBlade(sk, f, L) {
-  if (L.deco && L.deco.weapStyle === 'fox_fan') return;   // 狐火扇自己会发光
+  if (L.deco && L.deco.weapStyle === 'fox_fan') return;
   const seg = skinBladeSeg(sk, f, L), th = L.fx.th, c = L.fx.c, c2 = L.fx.c2 || c, t = clock;
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
   if (!seg) {   // 拳、葫芦：两只手上一团光
@@ -86,7 +82,7 @@ function skinBlade(sk, f, L) {
     }
     ctx.restore(); return;
   }
-  const [a, b] = seg, own = !!(SKIN_WEAP[L.weapon] || (L.deco && L.deco.weapStyle));   // 有专属外形的兵器只加淡光
+  const [a, b] = seg, own = !!(SKIN_WEAP[L.weapon] || (L.deco && L.deco.weapStyle));
   if (!own && (th === 'void' || th === 'ink' || th === 'star')) {   // 暗芯：先压一道深色，再描亮边
     ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = `rgba(${c2},${th === 'ink' ? 0.55 : 0.7})`; ctx.lineWidth = 7; line(a, b);
     ctx.globalCompositeOperation = 'lighter';
@@ -99,7 +95,6 @@ function skinBlade(sk, f, L) {
     ctx.strokeStyle = g; ctx.lineWidth = 2.6; line(a, b);
   }
   if (!own) { ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.1; line(a, b); }
-  // 流光：一小段亮光沿刃走
   const k = (t * (th === 'gold' ? 0.9 : 1.4) + (f.idx || 0) * 0.37) % 1.4;
   if (k < 1) {
     const p0 = lerp2(a, b, Math.max(0, k - 0.18)), p1 = lerp2(a, b, Math.min(1, k + 0.04)), g = ctx.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
@@ -125,27 +120,28 @@ function skinBlade(sk, f, L) {
     ctx.strokeStyle = `rgba(${c2},0.35)`; ctx.lineWidth = 1;
     for (let i = 1; i <= 3; i++) { const o = i * 4 * -sk.face, s = (t * 3 + i * 0.3) % 1; line(lerp2([a[0] + px * o, a[1] + py * o], [b[0] + px * o, b[1] + py * o], s * 0.5), lerp2([a[0] + px * o, a[1] + py * o], [b[0] + px * o, b[1] + py * o], s * 0.5 + 0.5)); }
   }
-  // 刃尖一点亮光（有自己兵器样子的皮肤不加，免得刃尖像挂了个球）
   if (own) { ctx.restore(); return; }
   const tg = ctx.createRadialGradient(b[0], b[1], 0, b[0], b[1], 12); tg.addColorStop(0, `rgba(255,255,255,0.7)`); tg.addColorStop(0.4, `rgba(${c},0.35)`); tg.addColorStop(1, `rgba(${c},0)`);
   ctx.fillStyle = tg; ctx.fillRect(b[0] - 12, b[1] - 12, 24, 24);
   ctx.restore();
 }
-// 精英：兵器上一层淡淡的主题色
 function skinTint(sk, f, L) {
   const seg = skinBladeSeg(sk, f, L); if (!seg) return;
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
   ctx.strokeStyle = `rgba(${L.fx.c},${0.18 + 0.06 * Math.sin(clock * 3 + (f.idx || 0))})`; ctx.lineWidth = 6; line(seg[0], seg[1]);
   ctx.restore();
 }
-// 传说：眼睛发光；冲刺这类快速移动时眼光拖成一道线（走路不拖），每回合清空
+
+// --- Constants & State ---
 const EYE_TR = new WeakMap();
+
+// --- Internal Helpers ---
 function skinEyes(f, ex, ey) {
   const c = f.look.fx.c;
   let tr = EYE_TR.get(f);
   if (!tr || tr.r !== M.rseq) { tr = []; tr.r = M.rseq; EYE_TR.set(f, tr); }
   const now = performance.now() / 1000, last = tr[tr.length - 1];
-  if (last && (now < last[2] || Math.hypot(last[0] - ex, last[1] - ey) > 160)) tr.length = 0;   // 瞬移、回滚或时间倒退：断开，不连线
+  if (last && (now < last[2] || Math.hypot(last[0] - ex, last[1] - ey) > 160)) tr.length = 0;
   tr.push([ex, ey, now]); while (tr.length > 24 || (tr.length && now - tr[0][2] > 0.14)) tr.shift();
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, 7); g.addColorStop(0, `rgba(255,255,255,0.8)`); g.addColorStop(0.4, `rgba(${c},0.6)`); g.addColorStop(1, `rgba(${c},0)`);
@@ -155,7 +151,6 @@ function skinEyes(f, ex, ey) {
   }
   ctx.restore();
 }
-// 传说：围巾变光带（底色照旧，叠一层渐亮的光和亮边）
 function skinScarf(f, left, right) {
   const c = f.look.fx.c, s = f.scarf, n = s.length;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -168,7 +163,6 @@ function skinScarf(f, left, right) {
   ctx.strokeStyle = `rgba(${c},0.5)`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(left[0][0], left[0][1]); for (const p of left) ctx.lineTo(p[0], p[1]); ctx.stroke();
   ctx.restore();
 }
-// 传说：脚下一汪主题色的光（离地越高越淡）
 function skinGround(f) {
   const c = f.look.fx.c, hg = clamp(1 + f.y / 160, 0, 1); if (hg <= 0) return;
   const r = 62 + Math.sin(clock * 2 + (f.idx || 0)) * 6;
@@ -176,7 +170,6 @@ function skinGround(f) {
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, `rgba(${c},${0.32 * hg})`); g.addColorStop(1, `rgba(${c},0)`);
   ctx.fillStyle = g; ctx.fillRect(-r, -r, r * 2, r * 2); ctx.restore();
 }
-// 主题拖尾：替换默认的刀光（传说更亮、更宽）
 function skinTrail(f, tr) {
   const L = f.look, th = skinTh(L), c = L.fx.c, c2 = L.fx.c2 || c, leg = L.legend, rk = tierRank(L), mul = (leg ? 1.25 : 0.95) + Math.max(0, rk - 1) * 0.1, kind = th.trail;
   ctx.save();
@@ -205,7 +198,7 @@ function skinTrail(f, tr) {
     if (rk >= 4 && a.h && al > 0.15) {   // 绝世：刀光外沿再铺一层淡金的光边
       ctx.fillStyle = `rgba(${rgbMix(c, '255,226,150', 0.5)},${0.16 * al})`; quad(a.t, [a.t[0] + nx * 11 * al, a.t[1] + ny * 11 * al], [b.t[0] + nx * 11 * al, b.t[1] + ny * 11 * al], b.t);
     }
-    if (rk >= 3 && i % 3 === 0 && al > 0.35) glint(b.t[0], b.t[1], (rk >= 4 ? 7.5 : 5.5) * al, rk >= 4 ? '255,240,190' : c2, al * 0.9);   // 赤霄以上：刃尖划过的地方留几颗星光
+    if (rk >= 3 && i % 3 === 0 && al > 0.35) glint(b.t[0], b.t[1], (rk >= 4 ? 7.5 : 5.5) * al, rk >= 4 ? '255,240,190' : c2, al * 0.9);
     if (kind === 'fire' && al > 0.2) {   // 刃尖外侧一排跳动的火舌
       const lk = (10 + 9 * Math.sin(clock * 30 + i * 1.9)) * al;
       const g = ctx.createLinearGradient(b.t[0], b.t[1], b.t[0] + nx * lk * 2, b.t[1] + ny * lk * 2 - lk);
@@ -231,7 +224,6 @@ function skinTrail(f, tr) {
   }
   ctx.restore();
 }
-// 氛围粒子：传说常驻、出招时更多；精英只在出招时从刀光上掉一点
 function skinAmbient(f) {
   const L = f.look, th = skinTh(L); if (!th) return;
   const leg = L.legend, c = L.fx.c, c2 = L.fx.c2 || c, kind = L.fx.part || th.amb;
@@ -239,8 +231,8 @@ function skinAmbient(f) {
   if (e && Math.random() < (leg ? 0.8 : 0.45)) { const q = lerp2(e.b, e.t, 0.3 + Math.random() * 0.7); skinSpawn(kind, q[0], q[1], c, c2, leg ? 1 : 0.7, true); }
   if (!leg) { if (Math.random() < 0.04) skinSpawn(kind, f.x + rand(-24, 24), f.y - rand(10, 110), c, c2, 0.7, false); return; }
   if (Math.random() < 0.3) skinSpawn(kind, f.x + rand(-26, 26), f.y - rand(8, 120), c, c2, 1, false);
-  if (tierRank(L) >= 3 && Math.random() < 0.12) addP({ type: 'glint', x: f.x + rand(-30, 30), y: f.y - rand(10, 125), vx: rand(-6, 6), vy: -rand(10, 30), life: rand(0.5, 0.9), max: 0.9, r: rand(2.5, 4.5), rgb: Math.random() < 0.5 ? c2 : '255,255,255' });   // 赤霄以上：身边时不时亮一颗星
-  if (kind !== 'arc' && th.amb === 'arc' && Math.random() < 0.06) skinSpawn('arc', f.x + rand(-20, 20), f.y - rand(30, 100), c, c2, 1, false);   // 雷：配着别的粒子时也偶尔跳一道电
+  if (tierRank(L) >= 3 && Math.random() < 0.12) addP({ type: 'glint', x: f.x + rand(-30, 30), y: f.y - rand(10, 125), vx: rand(-6, 6), vy: -rand(10, 30), life: rand(0.5, 0.9), max: 0.9, r: rand(2.5, 4.5), rgb: Math.random() < 0.5 ? c2 : '255,255,255' });
+  if (kind !== 'arc' && th.amb === 'arc' && Math.random() < 0.06) skinSpawn('arc', f.x + rand(-20, 20), f.y - rand(30, 100), c, c2, 1, false);
 }
 function skinSpawn(kind, x, y, c, c2, s, fromBlade) {
   const v = fromBlade ? 1.6 : 1;
@@ -255,10 +247,9 @@ function skinSpawn(kind, x, y, c, c2, s, fromBlade) {
     case 'inkdrop': addP({ type: 'ink', x, y, vx: rand(-30, 30) * v, vy: rand(0, 60), g: 700, life: rand(0.4, 0.8), max: 0.8, r: rand(1.4, 2.8) * s, rgb: c2 }); if (Math.random() < 0.35) addP({ type: 'ember', x, y, vx: rand(-15, 15), vy: -rand(20, 50), drag: 1, life: 0.7, max: 0.7, r: 1.4 * s, rgb: c, ph: 0 }); break;
     case 'streak': addP({ type: 'streak', x, y, vx: rand(-260, -120) * (Math.random() < 0.5 ? 1 : -1), vy: rand(-20, 10), drag: 1.5, life: rand(0.3, 0.6), max: 0.6, rgb: Math.random() < 0.5 ? c2 : c }); break;
     case 'spark': addP({ type: 'spark', x, y, vx: rand(-120, 120) * v, vy: -rand(40, 160) * v, g: 700, drag: 1, life: rand(0.25, 0.5), max: 0.5, rgb: c, w: 1.4 }); break;
-    default: addP({ type: 'shape', sh: kind, x, y, vx: rand(-40, 40) * v, vy: rand(-20, 30), g: 40, drag: 1.2, life: rand(0.8, 1.4), max: 1.4, r: rand(2.4, 3.8) * s, rgb: c, spin: rand(-5, 5) });   // petal leaf feather snow
+    default: addP({ type: 'shape', sh: kind, x, y, vx: rand(-40, 40) * v, vy: rand(-20, 30), g: 40, drag: 1.2, life: rand(0.8, 1.4), max: 1.4, r: rand(2.4, 3.8) * s, rgb: c, spin: rand(-5, 5) });
   }
 }
-// 命中：主题爆发（精英小、传说大）
 function skinHitFX(atk, ev) {
   const L = atk.look, th = skinTh(L); if (!th) return;
   const leg = L.legend, c = L.fx.c, c2 = L.fx.c2 || c, p = clamp(ev.dmg / 7, 0.7, 1.6), n = Math.round((leg ? 14 : 6) * p), x = ev.x, y = ev.y, kind = L.fx.part || th.amb;
@@ -313,9 +304,11 @@ function skinHitFX(atk, ev) {
   if (L.fx.part && th.hit !== 'petals' && leg) out((vx, vy) => addP({ type: 'shape', sh: L.fx.part, x, y, vx: vx * 0.6, vy: vy * 0.6 - 60, g: 200, drag: 2.5, life: 0.9, max: 0.9, r: rand(2.6, 4) * p, rgb: c, spin: rand(-8, 8) }), 5);
   skinTierHit(atk, ev, p, out);
 }
-// 武库品质越高，打中越“脆”：灵犀多一圈亮环和一下白闪；赤霄再加一圈主题环、往外射的冲击线、镜头多震一点、“铮”一声；
-// 绝世再加金色八角星印、一圈飞散的金星、重击时一层淡淡的金光、“叮”一声。都只是画面和声音，不碰顿帧和伤害
+
+// --- Constants & State ---
 let TIER_SFX_T = 0;
+
+// --- Internal Helpers ---
 function skinTierHit(atk, ev, p, out) {
   const L = atk.look, tr = tierRank(L); if (tr < 2) return;
   const c = L.fx.c, c2 = L.fx.c2 || c, x = ev.x, y = ev.y;
@@ -330,13 +323,12 @@ function skinTierHit(atk, ev, p, out) {
     if (L.deco && L.deco.relicMat && typeof SFX !== 'undefined' && SFX.relicAccent) SFX.relicAccent(L.deco.relicMat, clamp(ev.dmg / 8, 0.6, 1.3));
     else if (tr >= 4) SFX.shine(clamp(ev.dmg / 8, 0.6, 1.4));
     else SFX.shing(clamp(ev.dmg / 8, 0.6, 1.3));
-  }   // 连击时别叠成一片
+  }
   if (tr < 4) return;
   addP({ type: 'glyph', g2: 'star8', x, y, r: 44 * p, life: 0.42, max: 0.42, rgb: '255,214,120', rot: rand(0, 1), spin: 1.5, ng: 1 });
   out((vx, vy) => addP({ type: 'glint', x, y, vx: vx * 0.75, vy: vy * 0.75 - 40, drag: 3.5, life: rand(0.45, 0.8), max: 0.8, r: rand(4, 8) * p, rgb: Math.random() < 0.5 ? '255,226,150' : '255,255,255', ng: 1 }), 8);
   if (ev.dmg >= 8 || ev.big || ev.ult) { flashA = Math.max(flashA, 0.16); flashRGB = '255,214,120'; }
 }
-// 开场亮相：名号 + 主题粒子从脚下升起（传说多一圈光）
 function skinIntroFX(f) {
   const S = SKINS[f.skinKey], L = f.look; if (!S || !L.fx) return;
   const tr = tierRank(L), T = TIER_TXT[L.tier];
@@ -347,7 +339,7 @@ function skinIntroFX(f) {
   const pCount = Math.round(((leg ? 34 : 12) + (tr >= 3 ? 16 : 0)) * (crowded ? 0.4 : 1));
   for (let i = 0; i < pCount; i++) skinSpawn(kind, f.x + rand(-40, 40), rand(-110, -4), c, c2, 1.2, true);
   if (!leg && tr < 2) { name(); return; }
-  addP({ type: 'glow', x: f.x, y: f.y - 60, r: 90, life: 0.6, max: 0.6, rgb: c, ng: tr >= 2 ? 1 : 0 });   // 品质皮肤的不进泛光：开场一下别把人照成白的
+  addP({ type: 'glow', x: f.x, y: f.y - 60, r: 90, life: 0.6, max: 0.6, rgb: c, ng: tr >= 2 ? 1 : 0 });
   ring(f.x, f.y - 60, 120, c, 0.55);
   if (tr >= 3) { addP({ type: 'ring', x: f.x, y: f.y - 60, r: 190, life: 0.8, max: 0.8, rgb: c2, ng: 1 }); for (let i = 0; i < (crowded ? 6 : 14); i++) addP({ type: 'glint', x: f.x + rand(-60, 60), y: f.y - rand(10, 170), vx: 0, vy: -rand(10, 40), life: rand(0.6, 1.2), max: 1.2, r: rand(4, 8), rgb: Math.random() < 0.5 ? c2 : '255,255,255', ng: 1 }); }
   if (tr >= 4) {   // 绝世：一道柔光从天上落到脚下，脚下亮起金星印，一串铃音
@@ -359,9 +351,8 @@ function skinIntroFX(f) {
       SFX.sparkle();
     }
   } else if (tr >= 3 && !RESIM) SFX.shing(1.2);
-  name();   // 名号最后加：画在光柱、光环上面，不会被盖住
+  name();
 }
-// 胜利：主题粒子像烟花一样喷出来
 function skinVictoryFX(f) {
   const S = SKINS[f.skinKey], L = f.look; if (!S || !L.fx) return;
   const leg = S.rarity === 'legend', tr = tierRank(L), c = L.fx.c, c2 = L.fx.c2 || c, kind = L.fx.part || skinTh(L).amb;
@@ -378,7 +369,6 @@ function skinVictoryFX(f) {
     }
   }
 }
-// 新粒子的画法（drawParticles 里调用）
 function drawSkinParticle(p, k) {
   switch (p.type) {
     case 'ember': {
@@ -427,10 +417,10 @@ function drawSkinParticle(p, k) {
       const age = 1 - k, reach = Math.min(1, age * 5), a = Math.min(1, age * 8) * Math.pow(k, 0.6), w = p.r * (0.45 + 0.55 * k), h = 1100, top = p.y - h, bot = top + h * reach;
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       const v = ctx.createLinearGradient(0, top, 0, bot); v.addColorStop(0, `rgba(${p.rgb},0)`); v.addColorStop(0.6, `rgba(${p.rgb},${0.12 * a})`); v.addColorStop(1, `rgba(${p.rgb},${0.28 * a})`);
-      ctx.fillStyle = v; ctx.fillRect(p.x - w * 1.9, top, w * 3.8, bot - top);   // 外面一层淡淡的色光
+      ctx.fillStyle = v; ctx.fillRect(p.x - w * 1.9, top, w * 3.8, bot - top);
       const g = ctx.createLinearGradient(p.x - w, 0, p.x + w, 0); g.addColorStop(0, 'rgba(255,250,235,0)'); g.addColorStop(0.5, `rgba(255,250,235,${0.34 * a})`); g.addColorStop(1, 'rgba(255,250,235,0)');
-      ctx.fillStyle = g; ctx.fillRect(p.x - w, top, w * 2, bot - top);   // 中间一道白光
-      ctx.fillStyle = `rgba(255,255,255,${0.5 * a})`; ctx.fillRect(p.x - 0.8, top, 1.6, bot - top);   // 光芯一条细线
+      ctx.fillStyle = g; ctx.fillRect(p.x - w, top, w * 2, bot - top);
+      ctx.fillStyle = `rgba(255,255,255,${0.5 * a})`; ctx.fillRect(p.x - 0.8, top, 1.6, bot - top);
       if (reach >= 1) {   // 落到地上的光晕
         const e = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, w * 2.8); e.addColorStop(0, `rgba(255,250,235,${0.42 * a})`); e.addColorStop(0.45, `rgba(${p.rgb},${0.2 * a})`); e.addColorStop(1, `rgba(${p.rgb},0)`);
         ctx.translate(p.x, p.y); ctx.scale(1, 0.24); ctx.translate(-p.x, -p.y); ctx.fillStyle = e; ctx.fillRect(p.x - w * 2.8, p.y - w * 2.8, w * 5.6, w * 5.6);
@@ -439,16 +429,18 @@ function drawSkinParticle(p, k) {
     }
   }
 }
-const SKIN_GLOW_P = { ember: 1, arc: 1, glint: 1, shard: 1, streak: 1, drop: 1, pillar: 1 };   // glow 本身就是一团渐变光，不再泛一遍
-// 泛光那一遍：传说兵器的刃再画粗一点，模糊后就是真正的光晕
+
+// --- Constants & State ---
+const SKIN_GLOW_P = { ember: 1, arc: 1, glint: 1, shard: 1, streak: 1, drop: 1, pillar: 1 };
+
+// --- Internal Helpers ---
 function skinEmissive(f) {
   const L = f.look; if (!L.legend || !L.fx || f.hidden || !f.sk) return;
   const seg = skinBladeSeg(f.sk, f, L);
   ctx.strokeStyle = `rgba(${L.fx.c},0.9)`; ctx.lineWidth = 6; ctx.lineCap = 'round';
   if (seg) line(seg[0], seg[1]); else { ctx.fillStyle = `rgba(${L.fx.c},0.8)`; circle(f.sk.hf, 7); circle(f.sk.hb, 7); }
-  if (tierRank(L) >= 4) { ctx.fillStyle = `rgba(${rgbMix(L.fx.c, '255,226,150', 0.5)},0.9)`; for (const m of tierMotes(f)) circle(m, 4); }   // 绝世的三颗光点也泛光
+  if (tierRank(L) >= 4) { ctx.fillStyle = `rgba(${rgbMix(L.fx.c, '255,226,150', 0.5)},0.9)`; for (const m of tierMotes(f)) circle(m, 4); }
 }
-// 绝世：三颗绕着身子转的光点（位置按时间算，不存状态）。第三个数是前后：大于 0 在身前
 function tierMotes(f) {
   const t = clock * 1.6 + (f.idx || 0) * 2.1, out = [];
   for (let k = 0; k < 3; k++) { const a = t + k * 2.094; out.push([f.x + Math.cos(a) * 36, f.y - 64 + Math.sin(t * 1.3 + k * 2) * 26 + Math.sin(a) * 8, Math.sin(a)]); }
@@ -464,9 +456,8 @@ function skinTierMotes(f, front) {
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
   ctx.restore();
-  if (front && Math.random() < 0.3) { const m = tierMotes(f)[Math.floor(Math.random() * 3)]; addP({ type: 'glint', x: m[0], y: m[1], vx: rand(-8, 8), vy: -rand(8, 24), life: 0.45, max: 0.45, r: rand(2, 3.5), rgb: '255,236,180' }); }   // 光点后面拖一串小星
+  if (front && Math.random() < 0.3) { const m = tierMotes(f)[Math.floor(Math.random() * 3)]; addP({ type: 'glint', x: m[0], y: m[1], vx: rand(-8, 8), vy: -rand(8, 24), life: 0.45, max: 0.45, r: rand(2, 3.5), rgb: '255,236,180' }); }
 }
-// 脚下：赤霄是一圈会呼吸的主题色光环；绝世是一座慢慢转的金色法阵（两圈、十二道刻纹、一个六芒星）
 function skinTierGround(f) {
   const L = f.look, tr = tierRank(L); if (tr < 3) return;
   const hg = clamp(1 + f.y / 160, 0, 1); if (hg <= 0) return;
@@ -490,9 +481,8 @@ function skinTierGround(f) {
   }
   ctx.restore();
 }
-// 锥形流线肢体与服饰轮廓绘制（支持重甲护胫、宽袖长袍、武僧绑腿与刺客护腕）
-// 传说背饰：每款一个自己的轮廓（金乌火翼、幻灵狐尾、沧龙盘龙、修罗战旗……），不再都是背后一个圆盘
-// 星座武器箱的十二星图：星的位置（-1~1，往下是正）、连线、最亮的那颗
+
+// --- Constants & State ---
 const ZODIAC_STARS = {
   ari: { s: [[-0.9, 0.15], [-0.25, -0.2], [0.3, -0.32], [0.8, -0.08]], e: [[0, 1], [1, 2], [2, 3]], b: 2 },
   tau: { s: [[0.05, 0.45], [-0.3, 0.12], [-0.8, -0.5], [0.3, 0.05], [0.85, -0.42], [-0.05, 0.85], [0.45, 0.8]], e: [[0, 1], [1, 2], [0, 3], [3, 4], [0, 5], [0, 6]], b: 1 },
@@ -507,7 +497,8 @@ const ZODIAC_STARS = {
   aqu: { s: [[-0.88, -0.5], [-0.42, -0.62], [0, -0.35], [0.38, -0.62], [0.82, -0.36], [0.1, 0.1], [0.45, 0.55], [-0.2, 0.78]], e: [[0, 1], [1, 2], [2, 3], [3, 4], [2, 5], [5, 6], [5, 7]], b: 3 },
   pis: { s: [[0.1, 0.78], [-0.3, 0.32], [-0.62, -0.12], [-0.5, -0.58], [-0.82, -0.78], [-0.98, -0.38], [0.45, 0.48], [0.75, 0.12], [0.98, -0.12], [0.72, -0.38], [0.5, -0.12]], e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 2], [0, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 7]], b: 0 },
 };
-// 星座皮肤背后的星图：zt 1 只有星图和一团星光，2 加一圈星环和十二个刻度，3 是慢慢转的金色星盘（两圈环、外圈十二颗小星、一颗流星）
+
+// --- Internal Helpers ---
 function drawZodiacBack(D, sk, f, t, bc, bk, glow) {
   const Z = ZODIAC_STARS[D.sign]; if (!Z) return;
   const zt = D.zt || 1, c1 = D.zc || '255,220,150', c2 = D.zc2 || '255,255,255', idx = f.idx || 0;
@@ -550,7 +541,6 @@ function drawZodiacBack(D, sk, f, t, bc, bk, glow) {
   }
   ctx.restore();
 }
-// 星冕：兵器上缀着几颗一闪一闪的星，刃尖一点星光；拳、葫芦、流星锤的星绕在手上
 function drawZodiacGleam(sk, L) {
   const t = typeof clock === 'number' ? clock : 0, D = L.deco, c = D.zc || L.slash, w = L.weapon;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -573,7 +563,6 @@ function drawZodiacGleam(sk, L) {
 function drawBackPiece(kind, D, sk, f, L, t, bc, sway) {
   const bk = -sk.face, sh = sk.sh, hip = sk.hip, idx = f.idx || 0;
   const bez = (p0, p1, p2, u) => [(1 - u) * (1 - u) * p0[0] + 2 * (1 - u) * u * p1[0] + u * u * p2[0], (1 - u) * (1 - u) * p0[1] + 2 * (1 - u) * u * p1[1] + u * u * p2[1]];
-  // 沿一条二次曲线画一条由粗到细的带子（尾巴、羽毛、龙身都用它）
   const ribbon = (p0, p1, p2, w0, w1, fill, n = 14) => {
     const L1 = [], R1 = [];
     for (let i = 0; i <= n; i++) {
@@ -667,7 +656,7 @@ function drawBackPiece(kind, D, sk, f, L, t, bc, sway) {
       const cub = u => { const v = 1 - u; return [v * v * v * b0[0] + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u * u * u * tip[0], v * v * v * b0[1] + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u * u * u * tip[1]]; };
       const n = 40, C = [], N = [], pf0 = 1;
       for (let i = 0; i <= n; i++) { const u = i / n, p = cub(u), q = cub(Math.min(1, u + 0.01)), r = cub(Math.max(0, u - 0.01)); let ex = q[0] - r[0], ey = q[1] - r[1]; const el = Math.hypot(ex, ey) || 1; C.push(p); N.push([-ey / el, ex / el]); }
-      const fur = u => (u > 0.15 && u < 0.93 ? Math.abs(Math.sin(u * 46)) * 2.6 : 0);   // 外沿一簇簇蓬起来的毛
+      const fur = u => (u > 0.15 && u < 0.93 ? Math.abs(Math.sin(u * 46)) * 2.6 : 0);
       const side = (wf, sg) => C.map((p, i) => { const u = i / n, w = wf(u) + (sg * bk * pf0 > 0 ? fur(u) : 0); return [p[0] + N[i][0] * w * sg, p[1] + N[i][1] * w * sg]; });
       const body = (wf, fill) => { const A1 = side(wf, 1), B1 = side(wf, -1).reverse(); ctx.fillStyle = fill; ctx.beginPath(); for (const p of [...A1, ...B1]) ctx.lineTo(p[0], p[1]); ctx.closePath(); ctx.fill(); };
       const wf = u => 3 + 17 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.95 + 0.05)), 0.55) * (0.35 + 0.65 * u);
@@ -842,7 +831,6 @@ function drawBackPiece(kind, D, sk, f, L, t, bc, sway) {
       }
       ctx.restore(); break;
     }
-    // ---------- 神兵武器箱 ----------
     case 'galaxy': {   // 天河：背后一团慢慢转的星系，两条旋臂一蓝一粉，星核发白光，外面一圈淡淡的星环
       const c = [bc[0] + bk * 10, bc[1] - 18], R = 40, rot = t * 0.35 * bk;
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -957,14 +945,12 @@ function drawBackPiece(kind, D, sk, f, L, t, bc, sway) {
       const c = [bc[0] + bk * 14, bc[1] - 16], R = 28, rot = t * 0.65 * bk;
       ctx.save();
       glow(c, 68, '255,140,225', 0.30);
-      // 1. 八道向后上方扇形编织展开的星河天丝光翼
       for (let k = 0; k < 8; k++) {
         const a = -1.65 + k * 0.32 + Math.sin(t * 2.4 + k * 0.7) * 0.06;
         const len = 64 - Math.abs(k - 3.5) * 5;
         const tip = [c[0] + bk * Math.cos(a) * len, c[1] + Math.sin(a) * len];
         const mid = [c[0] + bk * Math.cos(a - 0.12) * len * 0.52, c[1] + Math.sin(a - 0.12) * len * 0.52];
         ribbon(c, mid, tip, 3.2, 0.4, lg(c, tip, [[0, 'rgba(255,215,110,0.92)'], [0.5, 'rgba(255,130,225,0.75)'], [1, 'rgba(255,240,255,0.15)']]), 10);
-        // 经纬横丝连接相邻光羽，构成天罗织网
         if (k > 0) {
           const prevA = -1.65 + (k - 1) * 0.32 + Math.sin(t * 2.4 + (k - 1) * 0.7) * 0.06;
           const prevLen = 64 - Math.abs(k - 4.5) * 5;
@@ -974,13 +960,11 @@ function drawBackPiece(kind, D, sk, f, L, t, bc, sway) {
             ctx.strokeStyle = 'rgba(255,220,245,0.55)'; ctx.lineWidth = 0.9; line(p1, p2);
           }
         }
-        // 丝线末端的璀璨星珠
         ctx.fillStyle = k % 2 ? '#ffd24a' : '#ff9ae8';
         circle(tip, 2.2);
         const tw = Math.max(0, Math.sin(t * 3.5 + k * 1.3));
         if (tw > 0.25) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glint(tip[0], tip[1], 2.5 + tw * 3.5, '255,230,250', tw * 0.9); ctx.restore(); }
       }
-      // 2. 中心旋转黄金织天星轮机杼
       ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2.0;
       ctx.beginPath(); ctx.arc(c[0], c[1], R, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = 'rgba(255,140,225,0.85)'; ctx.lineWidth = 1.2;
@@ -997,7 +981,6 @@ function drawBackPiece(kind, D, sk, f, L, t, bc, sway) {
       const c = [bc[0] + bk * 12, bc[1] - 16];
       ctx.save();
       glow(c, 66, '94,240,255', 0.28);
-      // 1. 两条从肩后飘曳而出的幽冥星雾长魂带
       for (const [k, yOff, len] of [[0, -8, 66], [1, 12, 54]]) {
         const s0 = [sh[0] + bk * 6, sh[1] + 6 + k * 8];
         const wv = Math.sin(t * 2.6 + k * 1.8) * 8;
@@ -1005,7 +988,6 @@ function drawBackPiece(kind, D, sk, f, L, t, bc, sway) {
         const e0 = [s0[0] + bk * len, s0[1] + yOff + 16 + wv];
         ribbon(s0, m0, e0, 4.2, 0.4, lg(s0, e0, [[0, 'rgba(13,32,48,0.85)'], [0.5, 'rgba(94,240,255,0.65)'], [1, 'rgba(220,252,255,0)']]), 14);
       }
-      // 2. 六面扇形环列悬浮的幽冥破界黑曜棱镜
       for (let k = 0; k < 6; k++) {
         const a = -2.25 + k * 0.40, r = 38 + (k % 2) * 6, bob = Math.sin(t * 2.2 + k * 1.1) * 3.5;
         const mc = [c[0] - bk * Math.cos(a) * r, c[1] + Math.sin(a) * r + bob];
@@ -1013,10 +995,8 @@ function drawBackPiece(kind, D, sk, f, L, t, bc, sway) {
         const len = 15 - Math.abs(k - 2.5) * 1.2, w = 5.5;
         const q = (d, s2) => [mc[0] + Math.cos(rot) * d * bk - Math.sin(rot) * s2, mc[1] + Math.sin(rot) * d + Math.cos(rot) * s2 * bk];
         const pTop = q(len, 0), pR = q(0, w), pBot = q(-len, 0), pL = q(0, -w);
-        // 外框黑曜石与青金描边
         ctx.fillStyle = '#07131e'; ctx.strokeStyle = '#5ef0ff'; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(pTop[0], pTop[1]); ctx.lineTo(pR[0], pR[1]); ctx.lineTo(pBot[0], pBot[1]); ctx.lineTo(pL[0], pL[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
-        // 镜面内部深空星云与裂空十字星芒
         const pTop2 = q(len * 0.62, 0), pR2 = q(0, w * 0.55), pBot2 = q(-len * 0.62, 0), pL2 = q(0, -w * 0.55);
         ctx.fillStyle = 'rgba(94,240,255,0.45)';
         ctx.beginPath(); ctx.moveTo(pTop2[0], pTop2[1]); ctx.lineTo(pR2[0], pR2[1]); ctx.lineTo(pBot2[0], pBot2[1]); ctx.lineTo(pL2[0], pL2[1]); ctx.closePath(); ctx.fill();
@@ -1030,34 +1010,29 @@ function drawBackPiece(kind, D, sk, f, L, t, bc, sway) {
       const c = [bc[0] + bk * 10, bc[1] - 14], R = 32, pol = sk.pol || 1;
       ctx.save();
       glow(c, 68, pol > 0 ? '255,195,90' : '90,175,255', 0.30);
-      // 1. 外层逆时针旋转紫金乾坤浑天环与十二星度刻度
       ctx.strokeStyle = 'rgba(255,195,90,0.92)'; ctx.lineWidth = 2.4;
       ctx.beginPath(); ctx.arc(c[0], c[1], R, 0, Math.PI * 2); ctx.stroke();
       for (let k = 0; k < 12; k++) {
         const a = k * Math.PI / 6 + t * 0.45;
         line([c[0] + Math.cos(a) * (R - 4), c[1] + Math.sin(a) * (R - 4)], [c[0] + Math.cos(a) * (R + 4), c[1] + Math.sin(a) * (R + 4)]);
       }
-      // 2. 内层顺时针旋转幽蓝星轨环与八卦横梁
       ctx.strokeStyle = 'rgba(100,190,255,0.88)'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(c[0], c[1], R * 0.66, 0, Math.PI * 2); ctx.stroke();
       for (let k = 0; k < 4; k++) {
         const a = -t * 0.7 + k * Math.PI / 4;
         line([c[0] + Math.cos(a) * (R * 0.28), c[1] + Math.sin(a) * (R * 0.28)], [c[0] + Math.cos(a) * (R * 0.66), c[1] + Math.sin(a) * (R * 0.66)]);
       }
-      // 3. 环绕外轨公转的阴阳双极巨型浮游星核（⊕烈阳金核 与 ⊖太阴蓝核）
       for (const [isPlus, phaseOff, col1, col2] of [[true, 0, '#ffe28a', '#ff5a3c'], [false, Math.PI, '#b8f2ff', '#3a78ff']]) {
         const orbA = t * 1.15 + phaseOff;
         const ox = c[0] + Math.cos(orbA) * (R + 9), oy = c[1] + Math.sin(orbA) * (R + 9);
         ctx.fillStyle = col2; circle([ox, oy], 6.8);
         ctx.fillStyle = col1; circle([ox, oy], 4.5);
         ctx.fillStyle = '#ffffff'; circle([ox - 1.2, oy - 1.2], 1.6);
-        // 磁极十字/一字星纹与中心星轮的磁力电弧连接
         ctx.strokeStyle = isPlus ? 'rgba(255,210,110,0.8)' : 'rgba(110,205,255,0.8)';
         ctx.lineWidth = 1.2;
         const midX = (c[0] + ox) * 0.5 + Math.sin(t * 16 + phaseOff) * 4, midY = (c[1] + oy) * 0.5 + Math.cos(t * 16 + phaseOff) * 4;
         ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(midX, midY); ctx.lineTo(ox, oy); ctx.stroke();
       }
-      // 4. 阵心太极星芒核
       ctx.fillStyle = pol > 0 ? '#ffb24a' : '#5ef0ff'; circle(c, 5.5);
       ctx.fillStyle = '#ffffff'; circle(c, 2.5);
       ctx.restore(); break;

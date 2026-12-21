@@ -1,8 +1,7 @@
-// 英文界面词条 · 账号、云存档、备份：{ 中文原文: 英文译文 }，由 src/i18n.js 查表。
-// 规则：键必须和源码里的中文一字不差（改了中文要同步改这里，否则那句会退回中文）；同一个键只写一次，
-// 后写的会悄悄盖掉先写的（tools/checks/data-check.mjs 会查重、查过期）。
+/** @module src/data/30-ui-copy-06-account.js — 30 UI Copy 06 Account module. */
+
+// --- Module Execution ---
 Object.assign(UI_COPY_EN, {
-  // 账号、云存档、备份导入、云端接口回的提示
   "确定": "OK",
   "全部退出": "Sign out all",
   "合并同步": "Merge",

@@ -1,5 +1,9 @@
-/* ---------- 操作记录与智能归档 ---------- */
+/** @module cloudflare/admin/50-maint-audit-errors-play.js — 50 Maint Audit Errors Play module. */
+
+// --- Constants & State ---
 const AUDIT_FILTER_ACTS = ['admin', 'restore', 'admin_ban', 'pardon', 'admin_pw', 'gift_new', 'gift_off', 'code_new', 'code_off', 'cfg', 'flag', 'adm_login', 'adm_acct', 'acct_del', 'acct_restore', 'acct_export', 'err_export', 'err_clean', 'adm_digest', 'maint_prune', 'world_act', 'dev_drop', 'hist_clear', 'mkt_cancel', 'audit_reason_reset'];
+
+// --- Internal Helpers ---
 const auditRows = rows => H`<div class="tw"><table class="audit-table"><thead><tr><th>时间</th><th>谁</th><th>做了什么</th><th>对象</th><th class="num">墨锭</th><th>内容</th><th>原因</th></tr></thead><tbody>
   ${rows.map((row, i) => { const d = parse(row.detail) || {}, old = d._auditReasonOriginal, boundary = i > 0 && new Date(row.at).toDateString() !== new Date(rows[i - 1].at).toDateString(); return H`<tr class="${row.act === 'adm_digest' ? 'mod' : ''}${boundary ? ' audit-day-break' : ''}"><td class="nowrap">${fmtT(row.at)}</td><td>${d.by || '—'}</td><td class="nowrap"><span class="badge${row.act === 'adm_digest' ? ' gold' : ''}">${ACT[row.act] || row.act}</span></td><td>${target(row)}</td><td class="num">${inkCell(row)}</td><td class="detail">${detailText(row.act, row.detail)}</td><td>${d.why || '—'}${old && old.present ? H`<details><summary>原始原因</summary><span>${old.value}</span></details>` : ''}</td></tr>`; })}
 </tbody></table></div>`;
@@ -28,8 +32,10 @@ async function vAudit() {
   </div>`;
 }
 
-/* ---------- 错误与清理 ---------- */
+// --- Constants & State ---
 const ERR_KIND = { client: '网页', server: '服务器', slow: '慢请求' };
+
+// --- Internal Helpers ---
 async function vErrors() {
   const kind = S.errKind || '';
   const r = await api('errors' + (kind ? '?kind=' + encodeURIComponent(kind) : ''));
@@ -50,14 +56,13 @@ async function vErrors() {
   </div>`;
 }
 
-/* ---------- 匿名游玩统计 ---------- */
+// --- Constants & State ---
 const PLAY_MODE_NAME = { cpu: '人机', tag3: '3v3 车轮', tower: '问剑密卷', chaos: '天机乱斗', mayhem: '通天神决', maps: '山河异境', '2v2': '2v2', watch2v2: '观战 2v2',
   melee: '群雄会战', ctf: '夺旗争锋', quad: '四象争锋', gauntlet: '无尽试炼', cuju: '墨球蹴鞠', koth: '灵坛争锋', party: '江湖百戏', bastion: '天枢守境', tournament: '武林大会',
   saga: '侠客列传', stage: '守关', train: '木人桩', raid: '同袍肉鸽', world: '开放世界', boss: '天魔讨伐', net: '联机', netrk: '排位', pvp: '本机对战', replay: '回放', qfx: '青锋行' };
-// 模式热度分档（docs/design/mode-feature-matrix.md 的「热度」一列按这里定）：
-// 占全部开局 10% 以上为「主打」；30 天不到 20 局且占比不到 2% 为「候选归档」；没有任何记录为「无记录」（可能是刚加的统计）；其余「保留」。
-// 只是给维护者参考的分档，不会自动改任何入口。
 const HEAT_MAIN = 0.10, HEAT_LOW_SHARE = 0.02, HEAT_LOW_N = 20;
+
+// --- Internal Helpers ---
 function modeHeat(n, all) {
   if (!n) return { tier: '无记录', cls: '' };
   const share = all ? n / all : 0;
@@ -140,7 +145,7 @@ async function vPlay() {
     </tbody></table></div></div>`;
 }
 
-/* ---------- 世界监控与数据库维护 ---------- */
+// --- Constants & State ---
 const TABLE_DESC = {
   users: '注册玩家账号', sessions: '活跃短效会话', devices: '登录设备与续期令牌', refresh_used: '已轮换续期令牌',
   econ: '武库存档与墨锭账本', econ_nonce: '武库请求防重放编号', econ_log: '全服经济与管理流水', sanctions: '反作弊记过与封禁',
@@ -152,6 +157,8 @@ const TABLE_DESC = {
   chron_claim: '长卷奖励领取记录', chron_rep: '分线上报去重凭证',
   play_visitors: '匿名游玩统计 · 编号首末日', play_days: '匿名游玩统计 · 每天来过谁', play_counts: '匿名游玩统计 · 每天各事件次数',
 };
+
+// --- Internal Helpers ---
 async function vMaint() {
   const m = S.maint = await api('maint');
   const b = (m.gboss && m.gboss.boss) || {};
@@ -204,9 +211,11 @@ async function vMaint() {
   </div>`;
 }
 
-/* ---------- 登录记录 ---------- */
+// --- Constants & State ---
 const AUTH_ACT = { register: '注册', login: '登录', login_fail: '登录失败', logout: '退出', device_out: '退出别的设备', device_all: '所有设备退出', refresh_reuse: '续期令牌被偷用', pw_admin: '管理员重设密码' };
 const AUTH_NOTE = { pw: '密码不对', noacct: '没有这个号', locked: '输错太多次，被锁住', legacy: '以前的老式登录', deleted: '账号删除了' };
+
+// --- Internal Helpers ---
 async function vAuth() {
   const r = await api('authlog?q=' + encodeURIComponent(S.aq) + '&act=' + encodeURIComponent(S.aact));
   return H`<div class="card"><h2>登录记录 <small>最近 200 条，留 90 天</small></h2>
@@ -221,14 +230,15 @@ async function vAuth() {
   </div>`;
 }
 
-
-/* ---------- 批量：删除、恢复、封号、解封 ---------- */
+// --- Constants & State ---
 const BATCH = {
   delete: { t: '删除', lines: ['这些号登录不了、所有设备退出、不上排行榜，挂的单别人看不到', '存档、武库、流水一样不动，随时能恢复'], danger: true },
   restore: { t: '恢复', lines: ['恢复以后照常登录，存档、武库、流水都是删除前的样子'] },
   ban: { t: '封号', lines: ['封禁期间不能同步存档、不能交易'], danger: true },
   pardon: { t: '解封', lines: ['清空处罚记录（记过次数归零），玩家刷新网页后就能正常同步、交易'] },
 };
+
+// --- Internal Helpers ---
 async function batchOp(btn, op, uids, names, o = {}) {
   const B = BATCH[op], head = names.length > 1 ? names.length + ' 个号：' + names.slice(0, 12).join('、') + (names.length > 12 ? '…' : '') : names[0];
   const a = await ask({ title: B.t + ' ' + head, lines: [...(op === 'ban' ? [o.perm ? '永久封号' : '封 ' + o.days + ' 天'] : []), ...B.lines], ok: B.t, danger: B.danger });
@@ -240,7 +250,6 @@ async function batchOp(btn, op, uids, names, o = {}) {
   });
 }
 
-/* ---------- 管理员账号（只有「全部」角色能看） ---------- */
 async function vAdmins() {
   const r = await api('admins');
   S.admins = r.admins;

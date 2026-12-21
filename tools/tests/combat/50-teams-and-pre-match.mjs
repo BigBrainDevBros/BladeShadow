@@ -1,6 +1,6 @@
-// 战斗测试第 50 组：2v2 本机三种组合、腾空闪的状态机、隐藏的会话控制、组队规则变体、开打前秘卷候选。
-// 由 tools/tests/combat-test.mjs 按文件名顺序载入；每项 { name, fn }，fn 是在沙盒里执行的代码字符串，返回 { pass, error }。
-// 找 bug 提示：测试失败时报的是 name，在本文件里搜这个 name 就能找到它的代码。
+/** @module tools/tests/combat/50-teams-and-pre-match.mjs — 50 Teams And Pre Match module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: 'Relay preserves map and health rules across terrain and a drawn round',
@@ -224,7 +224,6 @@ export default [
     })()`
   },
   {
-    // 山河异境：每张图被选中的概率 = 得票 / 总票数，没人投票时一样；联机用种子算出的随机数两边相同
     name: 'Pre-match state produces deterministic hero-specific scroll candidates and validates choices',
     fn: `(() => {
       const a = preMatchCreate('ice', 123), b = preMatchCreate('ice', 123);

@@ -1,4 +1,6 @@
-/* ---------- 玩家：搜索与多维排序 ---------- */
+/** @module cloudflare/admin/30-players-and-loadout.js — 30 Players And Loadout module. */
+
+// --- Internal Helpers ---
 function sortTh(col, label, isNum) {
   const active = S.pSort === col;
   const arrow = active ? (S.pDir === 'asc' ? ' ↑' : ' ↓') : ' ↕';
@@ -78,7 +80,6 @@ function devCard() {   // 云端还没有 Dev：只能在这里建，别人注�
   </form>`;
 }
 
-/* ---------- 玩家：一个号的详情、加减、设备、挂单管理、历史清理 ---------- */
 function itemOptions() {
   return H`<option value="">选一件饰品…</option>${CAT.caseIds.map(c => H`<optgroup label="${caseName(c)}">${CAT.order
     .flatMap(t => Object.values(CAT.items).filter(x => x.col === c && x.tier === t))
@@ -154,8 +155,11 @@ async function vPlayer() {
   ${mktCard(p)}`;
 }
 
+// --- Constants & State ---
 const BADGE_TIER_LABEL = { silver: '银纹', gold: '赤金', purpgold: '紫金' };
 const PET_TIER_LABEL = { basic: '灵雏', spirit: '灵魄', immortal: '仙兽' };
+
+// --- Internal Helpers ---
 function loadoutCard(p) {
   const s = (p.econ && p.econ.state) || {};
   const bOwn = s.badgeOwned || {}, bEq = s.badgeEquip || {}, pOwn = s.petOwned || {}, pEq = s.petEquip || {};
@@ -215,8 +219,10 @@ function devicesCard(p) {
   </div>`;
 }
 
-// 找回饰品：按流水查这个号拿到过、现在没有的饰品。正常没的（熔铸、一键卖掉、市场卖掉）只列出来，去向不明和管理员收走的可以勾上找回
+// --- Constants & State ---
 const LOST_TEXT = { trade: '熔铸掉了', sellDupes: '一键卖掉了重复的', sold: '在玩家市场卖掉了', admin: '管理员收走了', odd: '在这一步里不见了', unknown: '去向不明（流水里没记）', restored: '已经找回过了' };
+
+// --- Internal Helpers ---
 function lostCard(p) {
   const L = S.lost && S.lost.uid === p.uid ? S.lost.items : null;
   if (!L) return H`<div class="card"><div class="row between wrap"><h2>找回饰品</h2><button type="button" class="btn ghost" data-act="lost">查一查丢了什么</button></div>

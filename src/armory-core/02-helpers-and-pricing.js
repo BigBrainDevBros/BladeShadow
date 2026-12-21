@@ -1,4 +1,6 @@
-  /* ---------- 小工具 ---------- */
+/** @module src/armory-core/02-helpers-and-pricing.js — 02 Helpers And Pricing module. */
+
+// --- Internal Helpers ---
   function hash32(str) {
     let h = 0x811c9dc5;
     str = String(str);
@@ -10,34 +12,34 @@
     let a = seed >>> 0;
     return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
-  // 查表一律只认表里自己的键（'__proto__'、'constructor' 这种名字查不到东西）
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
+
+// --- Module Execution ---
   C.own = own;
   C.hash32 = hash32; C.rng = rng;
   C.day = t => Math.floor((t + 8 * 3600e3) / 86400e3);
   C.week = d => Math.floor((d + 3) / 7);
   C.season = d => { const k = Math.max(0, Math.floor((d - C.DAY0) / C.SEASON_DAYS)), s = C.DAY0 + k * C.SEASON_DAYS; return { k, id: 's' + (k + 1), start: s, end: s + C.SEASON_DAYS }; };
 
-  // 每件饰品：属于哪个武器箱（收藏品）、什么品质、热门程度
   C.ITEM = Object.create(null);
   for (const [cid, col] of Object.entries(C.COLS)) for (const t of C.TIERS) for (const k of col[t] || [])
-    C.ITEM[k] = { col: cid, tier: t, mul: 0.85 + (hash32('pop|' + k) % 450) / 1000 };   // 热门程度 0.85~1.3
+    C.ITEM[k] = { col: cid, tier: t, mul: 0.85 + (hash32('pop|' + k) % 450) / 1000 };
   C.isItem = k => Object.prototype.hasOwnProperty.call(C.ITEM, k);
   C.ofTier = t => Object.keys(C.ITEM).filter(k => C.ITEM[k].tier === t);
   C.isPrem = k => C.isItem(k) && !!C.COLS[C.ITEM[k].col].prem;
   C.isHeirloom = k => C.isItem(k) && !!C.COLS[C.ITEM[k].col].heirloom;
   C.isStOnly = k => C.isItem(k) && !!C.COLS[C.ITEM[k].col].stOnly;
-  C.ofTierReg = t => C.ofTier(t).filter(k => !C.isPrem(k));   // 普通武器箱里的：星章兑换只从这些里出，神兵、星座与传世武器箱不在此列
+  C.ofTierReg = t => C.ofTier(t).filter(k => !C.isPrem(k));
+
+// --- Constants & State ---
   const PREFIX = { qf: 'qingfeng', fy: 'feiying', ts: 'tieshan', ls: 'lingshuang', ly: 'liuyun', lm: 'leiming', my: 'moyu', yh: 'yuehua', yl: 'yanling', yx: 'yuxiao', zx: 'zuixian', gc: 'gouchen', lq: 'lingque', li: 'liying', cx: 'cixian', qj: 'qianji', ch: 'chixiao', xj: 'xuanji', ql: 'qingluan', xw: 'xuanwu' };
+
+// --- Module Execution ---
   C.charOf = k => own(PREFIX, String(k).split('_')[0]) || '';
-  // 退场侠客的饰品：精简到 20 位侠客时退场的 16 位里，只有幽篁（yu_）和破浪（pl_）在武库里有饰品，一共 14 款。
-  // 每款换成同一个武器箱、同一档品质、同一个位置上接替它的那一款。存档、挂单、记录里读到旧编号一律换成新编号，斩数照旧。
-  // 上一版读存档时直接丢掉了这些旧款：服务器按流水找回（cloudflare/worker/30-admin-helpers.js 的 retiredRestore），本机账号按可穿的皮肤补（src/armory.js）
   C.RETIRED = { yu_sf1: 'ql_sf1', pl_sf1: 'xw_sf1', yu_ic1: 'ql_ic1', pl_ic1: 'xw_ic1', yu_ic3: 'ql_ic3', yu_ic4: 'ql_ic4',
     pl_st1: 'xw_st1', pl_st2: 'xw_st2', pl_st3: 'xw_st3', pl_st4: 'xw_st4', yu_ym1: 'xw_ym1', yu_ym2: 'xw_ym2', yu_ym3: 'ql_ym3', yu_ym4: 'li_ym4' };
   C.isRetired = k => typeof k === 'string' && own(C.RETIRED, k) !== undefined;
   C.liveKey = k => C.isRetired(k) ? C.RETIRED[k] : k;
-  // 可穿的皮肤、正穿着的：旧编号换成新编号；穿在退场侠客身上的那一条拿掉
   C.retireSkins = env => {
     if (!env || !Array.isArray(env.skins)) return false;
     let changed = false;
@@ -48,17 +50,20 @@
     return changed;
   };
 
-  // 星座武器箱的 36 款：按 C.ZODIAC 的配色和 C.ZOD_OF 的分配生成。
-  // 背后一枚星座星图（deco.sign 是哪个星座，zt 是第几档：灵犀只有星图，赤霄加一圈星环，绝世是转动的星盘），头上星冠，绝世的兵器上还有星光（zw）
+// --- Internal Helpers ---
   const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const rgbS = h => hexRGB(h).join(',');
   const mixH = (a, b, t) => '#' + hexRGB(a).map((v, i) => Math.round(v + (hexRGB(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+
+// --- Constants & State ---
   const GOLD = '#ffd36a';
+
+// --- Internal Helpers ---
   const zodSkin = (pre, z, ti) => {
     const [code, name, m, lt, dk, nt, ac] = z, char = PREFIX[pre], tier = C.ZOD_TIERS[ti][0];
     const sky = (a, b) => [nt, mixH(nt, dk, a), mixH(dk, m, b), mixH(nt, dk, a * 0.8)];
     const sign = { sign: code, zt: ti + 1, zc: rgbS(m), zc2: rgbS(ti === 2 ? GOLD : ac) };
-    const base = { char, name: `${name}·${C.ZOD_TIERS[ti][1]}` }, ws = pre === 'gc' ? { weapStyle: 'zod_' + code } : {};   // 勾陈的流星锤按星座换颜色（HAMMER_LOOK）
+    const base = { char, name: `${name}·${C.ZOD_TIERS[ti][1]}` }, ws = pre === 'gc' ? { weapStyle: 'zod_' + code } : {};
     if (tier === 'cla') return { ...base,
       look: { body: lt, shade: mixH(lt, m, 0.45), scarf: m, slash: rgbS(mixH(m, '#ffffff', 0.25)), blade: mixH(lt, '#ffffff', 0.5), metal: mixH(m, '#ffffff', 0.35), haft: dk, outline: nt, outlineA: 1 },
       deco: { head: 'circlet', gem: m, robe: 'starry', robeC: mixH(m, dk, 0.55), back: 'zodiac', ...sign, trail: 'star', ...ws },
@@ -75,8 +80,11 @@
       fx: { th: 'nebula', c: rgbS(m), c2: rgbS(GOLD), part: 'twinkle' },
       scene: { sky: sky(0.85, 0.55), orb: 'galaxy', orbC: rgbS(mixH(m, '#ffffff', 0.4)), mist: rgbS(m), mtn: [mixH(nt, dk, 0.8), mixH(nt, dk, 0.5)], bam: [mixH(nt, dk, 0.35), nt], wx: 'gold', wxC: rgbS(GOLD), hit: 'sunburst', hitC: rgbS(GOLD), stars: 1, rays: true } };
   };
+
+// --- Module Execution ---
   for (const [pre, zs] of Object.entries(C.ZOD_OF)) zs.forEach((code, ti) => { C.FULL[`${pre}_z${code}`] = zodSkin(pre, C.ZODIAC.find(z => z[0] === code), ti); });
-  // 五套主题系列套装皮肤生成（山海星陨 sf、墨韵丹青 ic、沧澜雷霆 st、九霄剑阁 jx、幽冥玄煞 ym；全套专属外观、兵器、配饰、特效与全景天象）
+
+// --- Constants & State ---
   const HERO_WEAP_STYLE = {
     qf: 'renying_blade', fy: 'butterfly_daggers', ts: 'crystal_greatsword', ls: 'tianhe_spear',
     ly: 'koi_fan', lm: 'jiuxiao_gauntlet', my: 'jade_brush', yh: 'guanghan_moon',
@@ -134,6 +142,8 @@
   const SET_RANK = { 1: '初影', 2: '流光', 3: '玄华', 4: '赤霄' };
   const SET_TRAIL = { 1: 'cloud', 2: 'spark', 3: 'gold', 4: 'gold' };
   const SET_AURA = { 1: undefined, 2: 'cloud', 3: 'aurora', 4: 'gold' };
+
+// --- Module Execution ---
   for (const cid of ['c9', 'c10', 'c11', 'c12', 'c13']) {
     for (const t of ['mil', 'res', 'cla', 'cov']) {
       for (const k of C.COLS[cid][t] || []) {
@@ -173,7 +183,7 @@
     }
   }
 
-  // ---------- 典藏至臻：天工传世 · 器灵纪（全 20 位侠客专属，各承一脉非遗国宝器艺，解锁攻守双境） ----------
+// --- Constants & State ---
   const HEIRLOOM_DEFS = {
     qf_porcelain: { char: 'qingfeng', name: '青花龙泉', relic: { craft: '元青花瓷', material: 'porcelain', title: '窑火胎骨 · 龙泉剑魄', sfx: 'porcelain', glyph: '瓷', stanceAtk: '青花裂锋', stanceDef: '釉玉守心' },
       look: { body: '#f2f6fb', shade: '#9db6d6', scarf: '#1e4fa3', slash: '58,124,230', blade: '#f7fbff', metal: '#d8b464', haft: '#1a3668', outline: '#122852', outlineA: 1 },
@@ -276,23 +286,26 @@
       fx: { th: 'ink', c: '232,68,58', c2: '242,196,88', relicMat: 'cinnabar' },
       scene: { sky: ['#160606', '#3e0e0c', '#821c18', '#2a0808'], orb: 'bloodmoon', orbC: '255,140,104', mist: '228,108,92', mtn: ['#42100e', '#240808'], bam: ['#160606', '#0c0303'], wx: 'gold', wxC: '245,200,96', hit: 'hexagon', hitC: '232,68,58', stars: 0.35, rays: true } },
   };
+
+// --- Module Execution ---
   for (const [k, def] of Object.entries(HEIRLOOM_DEFS)) {
     C.FULL[k] = { ...def, heirloom: true, stOnly: true };
   }
 
-  /* ---------- 价格 ---------- */
-  // 系统只给自己卖的东西定价：武器箱、货郎（商店固定价格）和货郎报的那一件。
-  // 饰品在玩家市场上卖多少钱全由玩家定，系统不定价、不收购，所以也没有“市场价”。
-  C.ST_MUL = t => t === 'gold' ? 1.4 : 1.75;   // 货郎报斩数版时贵多少
+  C.ST_MUL = t => t === 'gold' ? 1.4 : 1.75;
   C.refVal = it => {   // 一件饰品的基准价：只用来定货郎的报价
     const d = C.ITEM[it.k]; if (!d) return 0;
     const base = C.isHeirloom(it.k) ? 12000 : C.BASE[d.tier];
     return Math.max(2, Math.round(base * d.mul * (it.st >= 0 ? C.ST_MUL(d.tier) : 1)));
   };
-  C.GOODS = [...C.CASES, 'term'];              // 武器箱和货郎：只在商店卖，不能挂到市场
+  C.GOODS = [...C.CASES, 'term'];
   C.isGood = k => C.GOODS.includes(k);
   C.shopPrice = (k, cfg) => k === 'term' ? C.cv(cfg, 'price.term') : own(C.COLS, k) ? C.cv(cfg, 'price.' + k) : 0;
-  C.net = (p, cfg) => Math.floor(p * (1 - C.cv(cfg, 'fee')));    // 挂单卖掉，卖家到手多少
+  C.net = (p, cfg) => Math.floor(p * (1 - C.cv(cfg, 'fee')));
+
+// --- Constants & State ---
   const LID_RE = /^[0-9a-f]{16}$/;
-  C.isLid = l => typeof l === 'string' && LID_RE.test(l);   // 挂单编号：服务器随机给的 16 位
+
+// --- Module Execution ---
+  C.isLid = l => typeof l === 'string' && LID_RE.test(l);
 

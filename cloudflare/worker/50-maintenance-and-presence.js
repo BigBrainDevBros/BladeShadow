@@ -1,13 +1,10 @@
-// ===========================================================================
-// 维护和统计：定期清理旧数据、错误记录、在线人数、匿名游玩统计
-// ===========================================================================
-// 文件结构：
-//   1. cleanup：删过期的错误、限速、会话等记录（每张表留多久写在每一行后面）
-//   2. 错误记录：网页报上来的错误先去掉个人信息（errScrub），按签名合并计数
-//   3. 在线人数：每个访客按 IP 的哈希记一次心跳
-//   4. 匿名游玩统计：不存名字、账号、IP，只记每天人数、留存、各模式开局数
+/** @module cloudflare/worker/50-maintenance-and-presence.js — 50 Maintenance And Presence: exports PresenceHub. */
+
+// --- Constants & State ---
 const CLEANUP_INTERVAL_MS = 30 * 60e3;
 let lastCleanupAt = 0;
+
+// --- Internal Helpers ---
 async function cleanup(env, now) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM errs WHERE last_at < ?').bind(now - 30 * DAY_MS),                              // 错误记录留 30 天
@@ -29,11 +26,10 @@ async function cleanup(env, now) {
   ]);
 }
 
-/* ---------- 错误记录 ----------
- * 网页出了没接住的错，src/errlog.js 脱敏以后报到 POST /api/err；这里再洗一遍（不信网页），同一种错合成一行计数。
- * 每个 IP 一小时最多 30 条，全服一小时最多 2000 条，多出来的直接丢（错误记录不能把数据库写爆）。管理网页「错误」页看。
- * 服务器自己没接住的错（kind = server）和慢请求（kind = slow）也记在这里。 */
+// --- Constants & State ---
 const ERR_KINDS = ['client'];
+
+// --- Internal Helpers ---
 function errScrub(s, cap) {
   return String(s == null ? '' : s)
     .replace(/(?:https?|file|blob):\/\/[^\s)'"]*?([^/\s)'"?#]*)(?:[?#][^\s)'":]*)?(?=[\s)'":]|$)/g, (m, f) => f || '(url)')
@@ -47,7 +43,7 @@ async function errRecord(env, kind, e, now) {
   const msg = errScrub(e.msg, 300) || '未知错误', src = errScrub(e.src, 200), stack = errScrub(e.stack, 1500);
   const meta = {};
   for (const [k, v] of Object.entries(isPlain(e.meta) ? e.meta : {}).slice(0, 12)) {
-    if (/^[a-z]{1,8}$/i.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) meta[k] = typeof v === 'string' ? (kind === 'client' ? errScrub(v, 60) : v.slice(0, 60)) : v;   // 网页报的才要洗，服务器自己记的（请求编号这种）原样留
+    if (/^[a-z]{1,8}$/i.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) meta[k] = typeof v === 'string' ? (kind === 'client' ? errScrub(v, 60) : v.slice(0, 60)) : v;
   }
   const sig = (await sha256Hex(kind + '|' + msg + '|' + src)).slice(0, 32), ms = Math.max(0, Math.round(+e.ms || 0));
   await ensureSchema(env);
@@ -72,17 +68,17 @@ async function errReport(env, request, ip, now) {
   return json({ ok: true, kept: true });
 }
 
-/* ---------- 在线人数 ----------
- * 大厅名单靠浏览器之间直连，连不上别人的网页（有的防火墙、网络会挡 WebRTC）就只能看到自己，所以人数以这里为准。
- * 每个标签页带一个随机 sid（存在 sessionStorage，刷新还是同一个），优先由 PresenceHub Durable Object 在内存里聚合（零 D1 写入），
- * 未绑定 PRESENCE 时自动回退到 D1 presence 表并做同状态写入合并。
- * 关网页时发 bye 立刻下线。同一个 IP 最多算 PRESENCE_PER_IP 个，防止有人刷人数（同一个校园网、家里几台机器都还够用）。 */
+// --- Constants & State ---
 const PRESENCE_WINDOW = 90e3, PRESENCE_PER_IP = 16, PRESENCE_ST = ['menu', 'queue', 'match'];
 const PRESENCE_EVERY_SEC = 45, PRESENCE_D1_COALESCE_MS = 30e3;
+
+// --- Internal Helpers ---
 async function ipTag(ip) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('renying-presence:' + ip));
   return Array.from(new Uint8Array(d).slice(0, 8)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
+
+// --- Public API & Implementation ---
 export class PresenceHub {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -155,6 +151,8 @@ export class PresenceHub {
     return error('Not found', 404);
   }
 }
+
+// --- Internal Helpers ---
 async function presenceCounts(env, now) {
   if (env && env.PRESENCE) {
     try {
@@ -200,7 +198,7 @@ async function presence(env, body, ip, now) {
   } else {
     const st = PRESENCE_ST.includes(body.st) ? body.st : 'menu';
     const mine = await env.DB.prepare('SELECT (SELECT ip FROM presence WHERE sid = ?1) AS owner, (SELECT st FROM presence WHERE sid = ?1) AS prevSt, (SELECT seen FROM presence WHERE sid = ?1) AS prevSeen, (SELECT COUNT(*) FROM presence WHERE ip = ?2 AND seen > ?3) AS n').bind(sid, tag, now - PRESENCE_WINDOW).first();
-    if (mine && mine.owner && mine.owner !== tag) return error('sid 不对');   // 别人的 sid：不让顶替
+    if (mine && mine.owner && mine.owner !== tag) return error('sid 不对');
     if (mine && mine.owner === tag && mine.prevSt === st && now - (mine.prevSeen || 0) < PRESENCE_D1_COALESCE_MS) {
       D1_SHIELD.presenceD1Coalesced++;
     } else if ((mine && mine.owner) || !mine || mine.n < PRESENCE_PER_IP) {
@@ -222,16 +220,13 @@ async function presence(env, body, ip, now) {
   });
 }
 
-/* ---------- 匿名游玩统计 ----------
- * 网页每次打开、走新手教学、开一局时报一下（POST /api/stats，不用登录，游客也算）。
- * 不存名字、账号、邮箱、IP：网页在本机存一个随机编号（renying-anon-id），服务器加盐再算一次哈希才存，只用来去重和算留存。
- * 设置里可以关掉；离线版不报。管理网页「游玩统计」看：每天人数和留存、模式结果与时长、侠客和地图胜负、排队区间、提前离场、断线和复盘评价。
- * 每个 IP 一小时最多 120 次、全服一小时最多 20000 次，多出来的直接丢（统计不能把数据库写爆）。 */
+// --- Constants & State ---
 const STAT_EVENTS = ['open', 'tut_start', 'tut_done', 'tut_skip', 'disconnect', 'rematch', 'review_yes', 'review_no'];
-// 和网页里 beginLocalMode / startMatch 的模式名一一对应；新加模式要在这里也加上，否则那个模式的开局会被丢掉、热度表里看不到
 const STAT_MODES = ['cpu', 'tag3', 'tower', 'chaos', 'mayhem', 'maps', '2v2', 'watch2v2', 'saga', 'stage', 'train', 'raid', 'world', 'boss', 'net', 'netrk', 'pvp', 'replay', 'qfx',
   'cuju', 'koth', 'party', 'bastion', 'melee', 'ctf', 'quad', 'gauntlet', 'tournament'];
 const STAT_MAPS = ['cliff', 'ice', 'bamboo', 'thunder', 'pagoda', 'wine'];
+
+// --- Internal Helpers ---
 const statKeyOk = k => {
   if (typeof k !== 'string' || k.length > 64) return false;
   if (STAT_EVENTS.includes(k)) return true;
@@ -245,12 +240,16 @@ const statKeyOk = k => {
   if (p[0] === 'map') return p.length === 3 && STAT_MAPS.includes(p[1]) && ['w', 'l', 'd'].includes(p[2]);
   return false;
 };
-const statDay = now => Math.floor((now + 8 * 3600e3) / DAY_MS);   // 北京时间的第几天：学校的一天按北京时间算
+const statDay = now => Math.floor((now + 8 * 3600e3) / DAY_MS);
 async function statVid(raw) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('renying-stats:' + raw));
   return Array.from(new Uint8Array(d).slice(0, 12)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
+
+// --- Constants & State ---
 const PLAY_DAY_SEEN = new Set();
+
+// --- Internal Helpers ---
 async function playStats(env, body, ip, now) {
   const raw = String(body.vid || '');
   if (!/^[a-z0-9]{12,40}$/.test(raw)) return error('编号不对');
@@ -259,7 +258,7 @@ async function playStats(env, body, ip, now) {
   const ev = (Array.isArray(body.ev) ? body.ev : []).slice(0, 30).filter(statKeyOk);
   const day = statDay(now), vid = await statVid(raw);
   const counts = {};
-  for (const k of ev) counts[k] = Math.min(10, (counts[k] || 0) + 1);   // 同一批里同一件事最多算 10 次
+  for (const k of ev) counts[k] = Math.min(10, (counts[k] || 0) + 1);
   const seenKey = day + ':' + vid;
   const alreadySeen = PLAY_DAY_SEEN.has(seenKey);
   const st = [];
@@ -284,7 +283,6 @@ async function playStats(env, body, ip, now) {
   }
   return json({ ok: true, kept: true });
 }
-// 管理网页用：最近 days 天每天的人数、新玩家、留存、各件事的次数
 async function playStatsReport(env, now, days) {
   const today = statDay(now), from = today - days + 1;
   const [dau, cohort, counts, total] = await Promise.all([
@@ -303,17 +301,17 @@ async function playStatsReport(env, now, days) {
   for (const r of dau.results || []) row(r.day).players = r.n;
   for (const r of cohort.results || []) {
     const o = row(r.day); o.fresh = r.n;
-    o.back1 = r.day + 1 <= today ? (r.r1 || 0) : null;   // 还没到第 2 天的不算（显示成空）
+    o.back1 = r.day + 1 <= today ? (r.r1 || 0) : null;
     o.back7 = r.day + 7 <= today ? (r.r7 || 0) : null;
   }
   for (const r of counts.results || []) row(r.day).ev[r.k] = r.n;
   return { ok: true, days, today: row(today).date, visitors: (total && total.n) || 0, rows: Object.values(rows).sort((a, b) => b.day - a.day), modes: STAT_MODES };
 }
 
-/* ---------- 匿名 AI 对局样本 ----------
- * 网页只上传状态、按键、奖励和游戏模式；不接收回放、昵称、账号、皮肤或客户端时间。
- * 每个 IP 每天最多 120 局、全服每天最多 20000 局，样本保留 180 天；管理员可分页导出 JSONL。 */
+// --- Constants & State ---
 const AI_TRAIN_MODES = ['cpu', 'net', '2v2', 'pvp', 'maps', 'tag3', 'chaos', 'mayhem', 'tower', 'saga', 'raid', 'stage', 'boss', 'world', 'qfx'];
+
+// --- Internal Helpers ---
 function cleanAiRows(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 480) return null;
   const clean = [];
@@ -354,9 +352,3 @@ async function aiTrainingExport(env, after, limit) {
   return { ok: true, count: rows.length, next: rows.length ? rows[rows.length - 1].seq : after, samples: data };
 }
 
-/* ---------- 天魔讨伐：全服一起打一只天魔 ----------
- * 打架在各自的网页里打（90 秒，天魔倒下会再站起来），打完把造成的伤害交上来，扣在全服同一只天魔的血上。
- * 出战先领票（gboss_try），交伤害时把这张票改成“交过了”、扣天魔的血、记个人伤害放在同一批写入里：同一张票重交、
- * 网络重试、刷新后补交都只算一次；两个人同时打出最后一下，只有一个扣得动（hp > 0 才扣），另一个记 0。
- * 伤害上限：一张票最多 GB_TRY_MAX，而且不超过 (出战到现在的秒数 - 3) × GB_DPS。票一小时内不交就作废。
- * 一代天魔活 GB_LIFE，到时没打死就遁走；结束后按伤害发奖励（写进 gift 表，玩家下次动武库自动领），再出下一代。 */

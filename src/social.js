@@ -1,23 +1,9 @@
+/** @module src/social.js — Social module. */
+
+// --- Module Execution ---
 'use strict';
-/* =====================================================================
-   刃影 —— 江湖驿站（大厅、好友、私聊、群聊），不需要服务器
-   ---------------------------------------------------------------------
-   和联机对战一样借 PeerJS 的公共牵线服务器找人，消息在浏览器之间直接传。
 
-   每个人：用“renying-u- + 名字的哈希”登记，别人按名字就能找到你。
-   大厅：  谁先登记上 renying-hall-0 谁就是“大厅主持”，其他人都连到他，
-           他负责转发大厅发言、记住最近的聊天、告诉大家谁在线。
-           主持关了网页，大家稍等一下重新抢这个位置，抢到的人从自己本机记的聊天接着放。
-           如果这个位置被一个连不上的主持占着（网页挂在后台、网络打不通），就换到
-           renying-hall-1、-2、-3；主持在后面的位置时每 30 秒看一眼前面的位置能不能连上，
-           能连上就带着大家搬回去，免得大厅分成两半。
-   私聊、群聊：直接连对方。对方不在线时消息先存在自己这边，等对方上线自动补发，
-           收到对方回执才算送达。
-
-   本机存档（按账号分开）：好友、好友申请、群、每段聊天最近 200 条、还没送达的消息。
-   文件结构：名字与 id → 本机存档 → 连接 → 大厅 → 私聊、群聊 → 操作（加好友、发消息） → 界面。
-   找 bug 提示：大厅分成两半先看 SOC.slot（大家是不是在不同位置）；消息没送达看 SOC.data.outbox（对方回 ack 才删）。
-   ===================================================================== */
+// --- Constants & State ---
 const SOC = {
   slot: 0, dead: {}, probeN: 0,  // 大厅用第几个位置；连不上的位置 → 上次失败的时间
   startAt: 0,
@@ -30,6 +16,8 @@ const SOC = {
   state: 'off',                   // off / connecting / on
 };
 const SOC_MAX_CONV = 200, SOC_MAX_HALL = 150, SOC_TEXT = 200, SOC_SLOTS = 4, SOC_CARD_CODE_MAX = 24000;
+
+// --- Internal Helpers ---
 function socCleanCard(card) {
   if (!card || typeof card !== 'object') return null;
   const kind = ['match', 'replay', 'tour'].includes(card.kind) ? card.kind : 'match';
@@ -43,14 +31,12 @@ function socCleanCard(card) {
 }
 function socHallId(s) { return 'renying-hall-' + (s == null ? SOC.slot : s); }
 
-/* ---------- 名字与 id ---------- */
 function socHash(s) {
   let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
   for (const ch of String(s)) { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; b = (b ^ (b >>> 13)) >>> 0; }
   return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
 }
 const socUid = name => 'renying-u-' + socHash(name);
-// 对方的 peer id 必须就是他名字算出来的那个（或同账号第二个页面的“id-随机后缀”），防止冒名
 const socIdOk = (pid, name) => !!name && (pid === socUid(name) || String(pid).startsWith(socUid(name) + '-'));
 function socGuest() {
   let n = '';
@@ -63,7 +49,6 @@ const socGuestNow = () => !(typeof ACC !== 'undefined' && ACC.name);
 const socRid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const socClean = t => String(t || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, SOC_TEXT);
 
-/* ---------- 本机存档 ---------- */
 function socKey() { return 'renying-social-' + SOC.me; }
 function socLoad() {
   let d = null;
@@ -73,7 +58,11 @@ function socLoad() {
   SOC.data = d;
   try { const h = JSON.parse(localStorage.getItem('renying-hall-cache') || '[]'); SOC.hist = Array.isArray(h) ? h.slice(-SOC_MAX_HALL) : []; } catch (e) { SOC.hist = []; }
 }
+
+// --- Constants & State ---
 let socSaveT = 0;
+
+// --- Internal Helpers ---
 function socSave() {
   clearTimeout(socSaveT);
   socSaveT = setTimeout(() => {
@@ -91,7 +80,6 @@ function socPush(key, m) {
   socSave(); return true;
 }
 
-/* ---------- 连接 ---------- */
 function socOpts() { return typeof p2pOptions === 'function' ? p2pOptions() : { debug: 0 }; }
 function socStop() {
   SOC.sess++; clearTimeout(SOC.joinT);
@@ -136,7 +124,6 @@ function socOpenPeer(id) {
 function socSend(c, o) { if (c && c.open) { try { c.send(o); return true; } catch (e) {} } return false; }
 function socParse(d) { let m = d; if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return null; } } return m && typeof m === 'object' ? m : null; }
 
-/* ---------- 大厅：连主持；没人主持就自己当 ---------- */
 function socJoinHall() {
   const sess = SOC.sess, p = SOC.peer;
   if (!p || p.destroyed || p.disconnected || (SOC.hall && SOC.hall.open)) return;
@@ -153,7 +140,7 @@ function socJoinHall() {
   const giveUp = setTimeout(() => {
     if (sess !== SOC.sess || SOC.hall !== c || c.open) return;
     try { c.close(); } catch (e) {}
-    SOC.dead[SOC.slot] = Date.now();   // 这个位置有人登记了却连不上（或者根本没人）：先试着自己占，占不到就换下一个
+    SOC.dead[SOC.slot] = Date.now();
     socClaimHall(sess);
   }, 9000);
   c.on('open', () => {
@@ -166,7 +153,6 @@ function socJoinHall() {
   c.on('data', d => { if (sess === SOC.sess && SOC.hall === c) { SOC.hallRx = Date.now(); socHallRx(socParse(d)); } });
   c.on('close', () => { clearTimeout(giveUp); socHallLost(c); });
 }
-// 主持走了（关网页时直连往往要等很久才报断开，所以也靠心跳判断）：错开时间重新找
 function socHallLost(c) {
   if (SOC.hall !== c) return;
   try { c.close(); } catch (e) {}
@@ -201,9 +187,8 @@ function socNextSlot() {
     const s = (SOC.slot + i) % SOC_SLOTS;
     if (Date.now() - (SOC.dead[s] || 0) > 60000) { SOC.slot = s; return; }
   }
-  SOC.dead = {}; SOC.slot = (SOC.slot + 1) % SOC_SLOTS;   // 全都试过了：从头再来
+  SOC.dead = {}; SOC.slot = (SOC.slot + 1) % SOC_SLOTS;
 }
-// 主持在后面的位置上：轮流看前面的位置有没有活着的大厅，有就带大家搬过去
 function socProbe() {
   const p = SOC.peer, hp = SOC.hubPeer;
   if (!p || !p.open || !hp || !hp.open || SOC.slot === 0 || SOC.probing) return;
@@ -221,7 +206,6 @@ function socProbe() {
   });
   c.on('error', () => {});
 }
-// 本机两头直接相连的“假连接”，接口和 PeerJS 的 DataConnection 一样用
 function socLoopPair(id) {
   const mk = () => ({
     open: false, peer: id, h: {},
@@ -239,7 +223,6 @@ function socHubStop() {
   SOC.hubConns.clear();
   if (hp) { try { hp.destroy(); } catch (e) {} }
 }
-// 主持每 5 秒清一次 15 秒没动静的人
 function socHubSweep() {
   let gone = false;
   for (const [c, x] of SOC.hubConns) if (Date.now() - x.rx > 15000) { SOC.hubConns.delete(c); try { c.close(); } catch (e) {} if (x.name) gone = true; }
@@ -268,7 +251,7 @@ function socHubWire(c) {
     if (m.t === 'say') {
       const now = Date.now(), text = socClean(m.text), card = socCleanCard(m.card);
       if (!text && !card) return;
-      st.burst = Math.max(0, st.burst - (now - st.last) / 1500) + 1; st.last = now;   // 每 1.5 秒回一格，连发超过 5 条就吞掉
+      st.burst = Math.max(0, st.burst - (now - st.last) / 1500) + 1; st.last = now;
       if (st.burst > 5) return;
       const msg = { id: socRid(), from: st.name, text: text || (card ? card.title : ''), at: now };
       if (card) msg.card = card;
@@ -279,7 +262,6 @@ function socHubWire(c) {
   c.on('close', () => { clearTimeout(kick); const had = st.name; SOC.hubConns.delete(c); if (had) socHubCast({ t: 'online', online: socHubOnline() }); });
   c.on('error', () => {});
 }
-// 大厅名单一变就让首页的人数立刻跟着变：以前要等 5 秒一次的定时刷新，别人进来半天还显示 1
 function socPresence() { try { if (typeof refreshOnline === 'function') refreshOnline(); } catch (e) {} }
 function socHallRx(m) {
   if (!m) return;
@@ -317,7 +299,6 @@ function socHallSay(text, card) {
   return true;
 }
 
-/* ---------- 私聊、群聊：直连 + 发件箱 ---------- */
 function socWireIn(c) {
   const name = typeof p2pName === 'function' ? p2pName(c.metadata && c.metadata.name, '') : '';
   if (!name || !socIdOk(c.peer, name) || name === SOC.me) { setTimeout(() => { try { c.close(); } catch (e) {} }, 100); return; }
@@ -345,7 +326,6 @@ function socConnTo(name) {
   SOC.conns.set(name, c); socWire(c, name);
   return c;
 }
-// 存进发件箱再试着发；对方回 ack 才删
 function socQueue(to, pkt) {
   if (!to || to === SOC.me) return;
   pkt.id = pkt.id || socRid(); pkt.from = SOC.me; pkt.v = SOC.ver;
@@ -358,12 +338,10 @@ function socFlush(to) {
   if (!box || !box.length) return;
   const c = SOC.conns.get(to);
   if (c && c.open) {
-    // 发过却 20 秒没回音：这条直连多半已经断了，换一条
     if (box.some(p => p._s && Date.now() - p._s > 20000) && Date.now() - (c._rx || c._t || 0) > 20000) { SOC.conns.delete(to); try { c.close(); } catch (e) {} if (SOC.online.includes(to)) socConnTo(to); return; }
     for (const p of box) { if (!p._s) p._s = Date.now(); socSend(c, p); }
     return;
   }
-  // 只在对方在线（大厅名单里有他）时才去连，免得一直敲门
   if (SOC.online.includes(to)) socConnTo(to);
 }
 function socFlushAll() { if (SOC.data) for (const n of Object.keys(SOC.data.outbox)) socFlush(n); }
@@ -381,7 +359,7 @@ function socRx(name, m) {
   const id = String(m.id).slice(0, 24), at = Math.min(Date.now(), +m.at || Date.now());
   let changed = false, note = '';
   if (m.t === 'freq') {
-    if (D.friends[name]) socQueue(name, { t: 'facc' });           // 已经是好友了（比如对方清了存档）：直接回同意
+    if (D.friends[name]) socQueue(name, { t: 'facc' });
     else if (D.reqOut[name]) { delete D.reqOut[name]; D.friends[name] = { since: Date.now() }; socQueue(name, { t: 'facc' }); note = `你和 ${name} 成为好友了`; }
     else if (!D.reqIn[name]) { D.reqIn[name] = at; note = `${name} 想加你为好友`; }
     changed = true;
@@ -427,7 +405,6 @@ function socRx(name, m) {
   if (note && !socVisible()) { toast(note.length > 40 ? note.slice(0, 40) + '…' : note); if (typeof SFX !== 'undefined' && SFX.ui) SFX.ui(); }
 }
 
-/* ---------- 操作 ---------- */
 function socAddFriend(raw) {
   if (socGuestNow()) { toast('登录后才能加好友'); return; }
   const name = p2pName(raw, '');
@@ -441,7 +418,6 @@ function socAddFriend(raw) {
   toast(SOC.online.includes(name) ? `已向 ${name} 发出好友申请` : `已发出申请，${name} 上线后会收到`);
   socRenderAll();
 }
-// 搜人：输入的每个字名字里都要有（不分先后），连在一起出现的排前面
 function socNamePool() {
   const D = SOC.data || { friends: {}, reqIn: {}, reqOut: {}, convs: {}, groups: {} }, set = new Set(SOC.online);
   for (const m of SOC.hist) set.add(m.from);
@@ -524,7 +500,7 @@ function socInvite(gid) {
 async function socLeave(gid) {
   const g = SOC.data.groups[gid]; if (!g) return;
   if (!await uiConfirm(`退出群「${g.name}」？`, { ok: '退出', danger: true })) return;
-  if (!SOC.data.groups[gid]) return;   // 确认框开着的时候群可能已经没了
+  if (!SOC.data.groups[gid]) return;
   for (const n of g.members) if (n !== SOC.me) socQueue(n, { t: 'gleave', gid });
   delete SOC.data.groups[gid]; delete SOC.data.convs['g:' + gid]; delete SOC.data.unread['g:' + gid];
   socOpen('hall');
@@ -558,7 +534,6 @@ function socSendCur(text, card) {
   return true;
 }
 
-/* ---------- 界面 ---------- */
 const socVisible = () => !!($id('community') && $id('community').classList.contains('on') && !document.hidden);
 function socFmt(text) {
   return escapeHTML(text).replace(/\[e:([a-z]+)\]/g, (m, id) => EMO[id] ? `<span class="emo" title="${EMO[id].name}">${EMO[id].svg}</span>` : m);
@@ -664,7 +639,6 @@ function socOpen(key) {
   socRenderStatus(); socRenderList(); socRenderHead(); socRenderLog('force');
   const box = $id('community'); if (box) box.classList.add('soc-chat');
 }
-// 选好友的小窗：建群和拉人共用
 function socPick(title, names, sel, askName, done) {
   const wrap = document.createElement('div'); wrap.className = 'soc-pick';
   wrap.innerHTML = `<div class="soc-pk"><h3>${escapeHTML(title)}</h3>${askName ? '<input class="soc-gname" maxlength="16" placeholder="群名（可不填）">' : ''}<div class="soc-pl">${names.map(n => `<label><input type="checkbox" value="${escapeHTML(n)}"${sel.includes(n) ? ' checked' : ''}> ${escapeHTML(n)}${SOC.online.includes(n) ? ' <small>在线</small>' : ''}</label>`).join('')}</div><div class="row"><button type="button" class="ghost small" data-x>取消</button><button type="button" class="go small" data-ok>确定</button></div></div>`;
@@ -770,6 +744,7 @@ function postRoomToCommunity() {
   if (socHallSay(`【约战】房间码「${code}」，来切磋！[e:fight]`)) toast('房间码已发到江湖大厅');
 }
 
+// --- Module Execution ---
 $id('comSend').addEventListener('click', () => { if (socSendCur($id('comIn').value)) $id('comIn').value = ''; });
 $id('comIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { if (socSendCur($id('comIn').value)) $id('comIn').value = ''; } });
 $id('comEmo').addEventListener('click', e => { const b = e.target.closest('button'); if (b) socSendCur(`[e:${b.dataset.e}]`); });
@@ -812,14 +787,10 @@ $id('socGroupBtn').addEventListener('click', socMakeGroup);
 $id('socBackList').addEventListener('click', () => $id('community').classList.remove('soc-chat'));
 if ($id('postToComBtn')) $id('postToComBtn').addEventListener('click', postRoomToCommunity);
 
-// 打开游戏就挂上线（这样好友能看到你在线、消息能送到）；换账号时重连
 if (!(window.RENYING_BUILD && window.RENYING_BUILD.offline)) {
   setTimeout(socStart, 2500);
   setInterval(() => {
     const p = SOC.peer, t = ++SOC.tick;
-    // 打架的时候以前是整段 return：一进对局就不发心跳，15 秒后被主持从名单里清掉，
-    // 别人看在线人数就只剩自己（“明明一堆人在打，却显示 1 人”）。现在只停掉重连、聊天，
-    // 心跳和名单清理照做——一个 ping 几十字节，不影响手感。
     const busy = typeof M !== 'undefined' && M && M.phase === 'fight' && !socVisible();
     if (!busy) {
       if ((p && SOC.me !== socWho()) || ((!p || p.destroyed) && t % 15 === 0)) socStart();
@@ -836,7 +807,6 @@ if (!(window.RENYING_BUILD && window.RENYING_BUILD.offline)) {
     if (SOC.data && t % 10 === 0) socFlushAll();
     if (SOC.data) socRenderBadge();
   }, 2000);
-  // 关网页时：主持先跟大家道别（大家马上重新找主持），再把 id 还给牵线服务器
   window.addEventListener('pagehide', () => {
     if (SOC.hubPeer) socHubCast({ t: 'bye' });
     setTimeout(() => { try { socHubStop(); if (SOC.peer) SOC.peer.destroy(); } catch (e) {} }, 0);

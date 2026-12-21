@@ -1,4 +1,6 @@
-// ======================= 十三侠客斩妖列传 & 同袍肉鸽共斗（打小怪剧情 + 肉鸽秘卷 + 六技魔首合一） =======================
+/** @module src/game/04-modes/07-story-stages.js — 07 Story Stages module. */
+
+// --- Constants & State ---
 const FOREST = { on: false, mons: [], shots: [], spawnT: 0, kills: {}, total: 0, t: 0, hurtT: 0, storyTitle: '', storyLine: '', raidStory: false };
 const MON_TYPES = {
   blade: { name: '刀鬼', kind: '近身', hp: 30, spd: 150, w: 24, h: 104, eye: '255,70,60' },
@@ -8,18 +10,17 @@ const MON_TYPES = {
   owl: { name: '夜枭', kind: '飞空', hp: 18, spd: 220, w: 30, h: 40, eye: '255,230,90', fly: true },
 };
 const MON_KEYS = Object.keys(MON_TYPES);
-// 十三位侠客在斩妖除魔（打小怪 + 肉鸽共斗）模式中的专属故事篇章
 const HERO_FOREST_STORIES = Object.fromEntries(HEROES.map(x => [x.id, x.forest]));
-// 妖物的强度：按难度值线性增长（闯关时第几个妖物关决定难度值）
-// 妖物的数值原本按早期的小血量写的：侠客气血和招式伤害放大以后，妖物两下就倒、一刀只掉 0.3% 血，闯关没有威胁。
-// 这两个倍数把妖物拉回和侠客同一个量级（约 3～4 下普攻打倒一只，挨一刀掉 3%～5% 气血）。
 const FOREST_HP_SCALE = 2.4, FOREST_DMG_SCALE = 7;
+
+// --- Internal Helpers ---
 function waveK(w) {
   const n = Math.max(0, w - 1);
   return { hp: (1 + 0.1 * n) * FOREST_HP_SCALE, dk: (1 + 0.06 * n) * FOREST_DMG_SCALE, spd: 1 + 0.03 * n, cdk: 1 / (1 + 0.05 * n), wk: Math.max(0.55, 1 - 0.022 * n),
     cap: 3 + Math.floor(w / 3), gap: Math.max(0.45, 2 - 0.07 * n), prot: Math.max(0.3, 0.7 - 0.02 * n) };
 }
-// 十三章：对应十三位侠客的专属斩妖传；第五关迎战守关宗师或六技融魂魔首
+
+// --- Constants & State ---
 const CHAPTERS = [
   { hero: 'qingfeng', name: '竹林', pool: ['blade', 'archer'], boss: 'tieshan', lv: 'easy' },
   { hero: 'tieshan', name: '铁关', pool: ['blade', 'archer'], boss: 'qingfeng', lv: 'easy' },
@@ -42,15 +43,16 @@ const CHAPTERS = [
   { hero: 'qingluan', name: '翠羽谷', pool: ['blade', 'archer', 'owl', 'binder', 'caster'], boss: 'qingluan', lv: 'impossible' },
   { hero: 'xuanwu', name: '玄武城', pool: ['blade', 'archer', 'owl', 'binder', 'caster'], boss: 'xuanwu', lv: 'impossible' },
 ];
-const stageId = (c, l) => `${c + 1}.${l + 1}`;   // c 第几章、l 第几关，都从 0 开始
-// 一关的内容：妖物关每一波出哪些妖物是固定的（每次打都一样），并附上该侠客的专属剧情
+
+// --- Internal Helpers ---
+const stageId = (c, l) => `${c + 1}.${l + 1}`;
 function stageInfo(c, l) {
   const C = CHAPTERS[c] || CHAPTERS[0], id = stageId(c, l);
   const story = HERO_FOREST_STORIES[C.hero] || HERO_FOREST_STORIES.qingfeng;
   const stgName = (story.stageNames && story.stageNames[l]) || `第 ${l + 1} 幕`;
   if (l === 4) return { c, l, id, C, story, stgName, boss: true };
-  const g = c * 4 + l;   // 第几个妖物关（从 0 开始），决定难度
-  const fresh = C.pool.find(k => c > 0 && !CHAPTERS[c - 1].pool.includes(k)) || (c === 0 ? 'blade' : null);   // 这一章新出现的妖物
+  const g = c * 4 + l;
+  const fresh = C.pool.find(k => c > 0 && !CHAPTERS[c - 1].pool.includes(k)) || (c === 0 ? 'blade' : null);
   const nw = 2 + (l >= 2 ? 1 : 0) + (c >= 3 ? 1 : 0), waves = [];
   for (let w = 0; w < nw; w++) {
     const list = [];
@@ -61,11 +63,20 @@ function stageInfo(c, l) {
   return { c, l, id, C, story, stgName, boss: false, waves, K: waveK(1 + g * 0.45) };
 }
 function nextStage(S) { return S.l < 4 ? [S.c, S.l + 1] : S.c < CHAPTERS.length - 1 ? [S.c + 1, 0] : null; }
-// 进度：每关拿到的最多星数，存在本机浏览器里
+
+// --- Constants & State ---
 let STAGE_STARS = {};
+
+// --- Module Execution ---
 try { STAGE_STARS = JSON.parse(localStorage.getItem('renying-stage') || '{}') || {}; } catch (e) {}
+
+// --- Internal Helpers ---
 function stageOpen(c, l) { return (c === 0 && l === 0) || l === 0 || !!STAGE_STARS[l > 0 ? stageId(c, l - 1) : stageId(c - 1, 4)]; }
+
+// --- Constants & State ---
 let STAGE = null, stageCh = -1;
+
+// --- Internal Helpers ---
 function renderStages() {
   if (stageCh < 0) { stageCh = 0; for (let c = 0; c < CHAPTERS.length; c++) if ( STAGE_STARS[stageId(c, 0)] ) stageCh = c; }
   const C = CHAPTERS[stageCh] || CHAPTERS[0];
@@ -94,6 +105,8 @@ function renderStages() {
   const total = Object.values(STAGE_STARS).reduce((a, b) => a + b, 0);
   $id('stNote').textContent = `${story.title}　|　首幕直享多人肉鸽秘卷 · 终幕迎战六技魔首　|　总星数 ${total} / ${CHAPTERS.length * 15}`;
 }
+
+// --- Module Execution ---
 $id('stTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { stageCh = +b.dataset.c; renderStages(); SFX.slice(); } });
 $id('stGrid').addEventListener('click', e => {
   const b = e.target.closest('button');
@@ -108,6 +121,8 @@ $id('stGrid').addEventListener('click', e => {
     startStage(stageCh, l, false, hIdx);
   }
 });
+
+// --- Internal Helpers ---
 function startStage(c, l, isWatch = false, heroIdx = trainChar) {
   if (typeof resetMatchState === 'function') resetMatchState();
   const CHAP = CHAPTERS[c] || CHAPTERS[0];
@@ -136,7 +151,6 @@ function startStage(c, l, isWatch = false, heroIdx = trainChar) {
     return;
   }
   startDummyTraining();
-  // 闯关斩妖与同袍肉鸽合流：开启秘卷增益与 2~3 人同袍协战
   beginLocalMode('raid');
   M.stage = S;
   M.raidSquadSize = 3;
@@ -146,7 +160,7 @@ function startStage(c, l, isWatch = false, heroIdx = trainChar) {
   if (!M.towerPerks || !M.towerPerks.length) {
     M.towerPerks = scDraw(CHARS[heroIdx].id, [], 2).map(s => s.id);
   }
-  if (!M.scRun) M.scRun = {};   // 秘卷「存气」这类要跨关记东西的会读它；没打过爬塔/肉鸽时还没有
+  if (!M.scRun) M.scRun = {};
   C_ALLY: {
     const m1 = (heroIdx + 2) % CHARS.length;
     const m2 = (heroIdx + 4) % CHARS.length;
@@ -192,7 +206,6 @@ function transitionForestToRaidBoss() {
   B.hidden = false;
   B.dummy = false;
   const story = (STAGE && STAGE.story) || HERO_FOREST_STORIES[M.raidStoryHero] || HERO_FOREST_STORIES.qingfeng;
-  // 群妖肃清后全员回满气血并额外领悟一卷共享秘卷，直接迎战三侠六技融魂魔首！
   const bonusPerk = scDraw(A.ch.id, M.towerPerks || [], 1)[0];
   if (bonusPerk) {
     M.towerPerks = M.towerPerks || [];
@@ -225,13 +238,11 @@ function stageClear() {
   };
   say('斩妖破关', 1.4, 'big', `全员共享 +${bonusInk} 墨锭`); SFX.gong();
 }
-// 一关打完：记录星数，显示结算
 function stageShowEnd(win, stars, info) {
   const S = STAGE;
   if (win && S && (STAGE_STARS[S.id] || 0) < stars) {
     const starDiff = stars - (STAGE_STARS[S.id] || 0);
     STAGE_STARS[S.id] = stars;
-    // 云端账号：星的墨锭找服务器领，每关每颗星只给一次（清掉本机的关卡星再打一遍也不会再给）
     if (typeof rwServer === 'function' && rwServer()) window.armoryReward('stars', { id: S.id, n: stars }, { queue: true }).then(r => { if (r && r.gain) toast(`关卡星 +${r.gain} 墨锭`); });
     else PROF.ink = (PROF.ink || 0) + starDiff * 30;
     PROF.stageStars = STAGE_STARS;
@@ -279,7 +290,6 @@ function spawnMon(key) {
   FOREST.mons.push({ key, T, x: side < 0 ? WALL + 10 : STAGE_W - WALL - 10, y: T.fly ? -230 : 0, vx: 0, vy: 0, hp, maxHp: hp, dk: K.dk, spd: K.spd, cdk: K.cdk, wk: K.wk,
     face: -side, cd: rand(0.8, 1.6), wind: 0, act: null, stag: 0, flash: 0, ph: rand(0, 6), tx: 0 });
 }
-// 妖物打到玩家：不会把玩家打死；能格挡、能被腾空闪躲开
 function monHitPlayer(m, dmg, kb, stun, launch, root, targetF) {
   const tf = targetF || A;
   if (tf.invul > 0 || tf.escInvul || tf.hp <= 0 || FOREST.over || FOREST.hurtT < FOREST.prot) return;
@@ -300,7 +310,6 @@ function monHitPlayer(m, dmg, kb, stun, launch, root, targetF) {
   else { tf.state = 'hitstun'; tf.t = 0; tf.stun = stun; tf.vx = root ? 0 : dir * kb; tf.rooted = !!root; }
   hitstop = Math.max(hitstop, 0.05); shake = Math.max(shake, 6); SFX.hit(1);
 }
-// 玩家的攻击打中“代理”（最近的妖物）时，伤害转给它（支持 2~3 名同袍协同斩妖 + 共享秘卷加成）
 function forestHit(att, m, pt) {
   const mon = FOREST.mons.filter(q => q.hp > 0).sort((a, b) => Math.abs(a.x - att.x) + Math.abs(a.y - att.y) - Math.abs(b.x - att.x) - Math.abs(b.y - att.y))[0];
   if (!mon) return;
@@ -325,7 +334,6 @@ function forestUpdate() {
   if (F.over) { F.overT -= STEP; if (F.overT <= 0 && !F.shown) { F.shown = true; forestShowEnd(); } return; }
   const allies = sideFighters(0).filter(f => !f.hidden && f.hp > 0);
   const refAlly = allies[0] || A;
-  // 队友或全队的近身斩击即使没打在代理 B 身上，只要刀锋扫过任何妖物也直接命中该妖物！
   for (const af of allies) {
     if (af.state === 'attack' && af.move && !af.hitDone && af.t >= af.move.su && af.t < af.move.su + af.move.ac) {
       const hb = hitbox(af, af.move.box);
@@ -344,7 +352,7 @@ function forestUpdate() {
     if (F.toSpawn.length && F.spawnT <= 0 && alive < K.cap) { spawnMon(F.toSpawn.shift()); F.spawnT = K.gap * rand(0.7, 1.3); }
     if (!F.toSpawn.length && alive === 0) {
       F.shots = [];
-      if (F.wave >= STAGE.waves.length) stageClear();   // 最后一波也打完了：通关或进入终幕六技魔首决战
+      if (F.wave >= STAGE.waves.length) stageClear();
       else {   // 这一波打完：全队共享回血 + 自动感悟一卷共享肉鸽秘卷
         F.breakT = 2.6;
         for (const af of allies) {
@@ -364,7 +372,6 @@ function forestUpdate() {
   }
   for (const m of F.mons) {
     if (m.hp <= 0) continue;
-    // 寻找离这只妖物最近的存活同袍侠客
     let tgt = refAlly, bestD = Math.abs(refAlly.x - m.x);
     for (const af of allies) {
       const dist = Math.abs(af.x - m.x);
@@ -396,14 +403,13 @@ function forestUpdate() {
         m.vx = damp(m.vx, want * (T.spd * m.spd), 6, STEP);
         if (m.cd <= 0 && (m.key !== 'blade' || d < 110)) {
           m.wind = { blade: 0.5, archer: 0.4, binder: 0.5, caster: 0.5 }[m.key] * m.wk; m.cd = { blade: 2.2, archer: 2.8, binder: 4.5, caster: 4.5 }[m.key] * m.cdk;
-          m.mark = tgt.x;   // 控制和法术：锁定最近侠客的位置
+          m.mark = tgt.x;
         }
       }
     }
     m.x = clamp(m.x + m.vx * STEP, WALL, STAGE_W - WALL);
     if (!T.fly) { m.vy += GRAV * STEP; m.y = Math.min(0, m.y + m.vy * STEP); if (m.y >= 0) m.vy = 0; }
   }
-  // 妖物的箭、定身阵、火柱
   for (const q of F.shots) {
     if (q.trap || q.fire) {
       q.t -= STEP;
@@ -420,7 +426,6 @@ function forestUpdate() {
       q.x += q.vx * STEP; q.life -= STEP;
       const hitAf = allies.find(af => overlap([q.x - 14, q.y - 5, q.x + 14, q.y + 5], hurtbox(af)));
       if (hitAf) { q.life = 0; monHitPlayer({ x: q.x - Math.sign(q.vx) * 10, T: { eye: '120,255,140' } }, q.dmg * (q.dk || 1), 180, 0.3, false, false, hitAf); }
-      // 任一同袍挥刀都可以把箭砍掉
       for (const af of allies) {
         if (af.state === 'attack' && af.move && af.t >= af.move.su && af.t < af.move.su + af.move.ac && overlap(hitbox(af, af.move.box), [q.x - 14, q.y - 5, q.x + 14, q.y + 5])) {
           q.life = 0; blockFX(q.x, q.y, af.face); SFX.block();
@@ -430,18 +435,15 @@ function forestUpdate() {
   }
   F.shots = F.shots.filter(q => (q.trap || q.fire) ? !(q.done && q.life <= 0) : q.life > 0);
   F.mons = F.mons.filter(m => m.hp > 0);
-  // 代理：把 B 放到离主控最近的妖物身上，这样技能、飞行道具、大招与同袍 AI 都能自动瞄准它
   const near = F.mons.slice().sort((a, b) => Math.abs(a.x - refAlly.x) - Math.abs(b.x - refAlly.x))[0];
   if (near) { B.x = near.x; B.y = near.y; B.vx = B.vy = 0; B.invul = 0; B.state = near.T.fly ? 'launched' : 'idle'; B.hp = B.maxHp; }
   else { B.x = clamp(refAlly.x + refAlly.face * 400, WALL, STAGE_W - WALL); B.y = 0; B.invul = 99; }
 }
 function drawForest() {
   const F = FOREST;
-  // 竹林深处的眼睛
   for (let k = 0; k < 9; k++) { const x = hash(k * 7) * STAGE_W, y = -120 - hash(k * 3) * 260, on = Math.sin(clock * 0.7 + k * 2.1) > 0.6; if (on) { ctx.fillStyle = 'rgba(255,60,60,0.5)'; circle([x - 5, y], 2); circle([x + 5, y], 2); } }
   drawMons(F.mons, F.shots);
 }
-// 妖物和它们的箭、定身阵、火柱（斩妖列传和开放世界共用）
 function drawMons(mons, shots) {
   for (const q of shots) {
     if (q.trap || q.fire) {
@@ -493,7 +495,7 @@ function drawForestHUD() {
     [`第 ${Math.max(1, F.wave)} / ${S.waves.length} 波妖潮`, F.breakT > 0 ? '喘息休整' : `尚余 ${left} 妖`],
     ['全队已斩妖物', `${F.total} 只`],
     ['同袍共享秘卷', `${perkCnt} 卷`]
-  ].map(r => r.map(cvT));   // 画布上的字 i18n.js 翻不到，英文界面在这里查词条
+  ].map(r => r.map(cvT));
   const title = cvT(F.storyTitle || `关卡 ${S.id} · ${S.C.name}`);
   ctx.save(); ctx.textBaseline = 'top'; ctx.font = `${fs}px ${BODY_FONT}`;
   const w = Math.min(x - 24, Math.max(fs * 12, ctx.measureText(title).width, ...rows.map(([n, v]) => ctx.measureText(n).width + ctx.measureText(v).width + fs * 1.5)));
@@ -501,7 +503,6 @@ function drawForestHUD() {
   ctx.strokeStyle = 'rgba(233,196,106,0.45)'; ctx.lineWidth = 1; ctx.strokeRect(x - w - 12, y - 10, w + 24, (rows.length + 1) * fs * 1.65 + 12);
   ctx.textAlign = 'left'; ctx.fillStyle = '#e9c46a'; ctx.fillText(title, x - w, y);
   rows.forEach(([n, v], i) => { ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(239,232,216,0.7)'; ctx.fillText(n, x - w, y + (i + 1) * fs * 1.65); ctx.textAlign = 'right'; ctx.fillStyle = '#efe8d8'; ctx.fillText(v, x, y + (i + 1) * fs * 1.65); });
-  // 底部显示当前侠客斩妖剧情台词条幅
   if (F.storyLine) {   // 英文台词比中文长：缩字号，还放不下就折成两三行，条幅往上长
     const bw = Math.min(W - 60, 760), bx = (W - bw) / 2;
     const fit = cvFit(cvT(F.storyLine), bw - 24, Math.max(12, fs - 1), s => `600 ${s}px ${BODY_FONT}`), lh = fit.size * 1.35;
@@ -522,6 +523,8 @@ function backToStages() {
   menuCam.tx = MENU_SPOT[OFFLINE_BUILD ? 'netp' : 'single'] * 1.05; menuCam.tz = 1.9;
   openScreen('stage');
 }
+
+// --- Module Execution ---
 $id('feNext').addEventListener('click', () => { const nx = nextStage(STAGE); if (!nx) return; paused = false; showScreen(null); startStage(nx[0], nx[1]); });
 $id('feAgain').addEventListener('click', () => { paused = false; showScreen(null); startStage(STAGE.c, STAGE.l); });
 $id('feMenu').addEventListener('click', () => { paused = false; backToStages(); });

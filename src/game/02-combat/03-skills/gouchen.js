@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/gouchen.js — Gouchen module. */
+
 Object.assign(SKILLS, {
-  // ---- 勾陈 · Q：飞锤（hook） ----
   hook: { name: '飞锤', cd: 4, air: true, desc: '把链锤朝对手甩出去（射程约 495），锤头砸中就扯链把对手拽到身前，并施加【震魄】：1.2 秒内对手受到的伤害提高 25%。被格挡或被霸体吃掉时带不动。',
     start(f) { f.vx *= 0.2; },
     update(f) {
@@ -8,7 +9,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['gc_wind', 30] : f.t < 0.18 ? ['gc_throw', 60] : ['gc_pull', 40],
     ai: (me, foe, d) => d > 160 && d < 500 },
-  // ---- 勾陈 · R（右键）：旋锤（whirl） ----
   whirl: { name: '旋锤', cd: 5, nofric: true, desc: '把链锤拎过头顶抡圆了转（约 1 秒，半径约 150），转圈时能慢慢挪步：前四圈每圈砸一下（每下 7 伤害），第五圈松手一甩把人砸飞（30 伤害）。锤风还能砸碎飞来的暗器。',
     start(f) { f.vx = 0; f.spN = 0; f.hitDone = false; },
     update(f, foe) {

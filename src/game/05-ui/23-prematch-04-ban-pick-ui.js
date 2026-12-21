@@ -1,5 +1,6 @@
-// ======================= 点将台信息与交互 =======================
-// 本文件：点将台的界面：侠客详情、地图横幅、下方的侠客卡片栏、整页渲染（renderBP）、确认。只读点将状态，不改。
+/** @module src/game/05-ui/23-prematch-04-ban-pick-ui.js — 23 Prematch 04 Ban Pick UI module. */
+
+// --- Internal Helpers ---
 function bpDetailHTML(i) {
   if (i < 0) return '<p style="color:var(--dim);grid-column:1/-1;margin:0">把鼠标移到角色上，可查看招式说明。</p>';
   const c = CHARS[i], S = SKILLS[c.skill], U = ULTS[c.ult];
@@ -9,7 +10,7 @@ function bpDetailHTML(i) {
   const st = c.stat || {};
   const guardTxt = `耐力 ${st.guardMax || 100} · 稳定 ${Math.round((st.guardStab || 1) * 100)}% · 透伤 ${Math.round((st.guardChip || 0.1) * 100)}% · 回涌 ${st.guardRegen || 28}/秒`;
   const hits = HERO_HIT_DETAILS[c.id] || {};
-  const comboFlow = hits.light ? `<span>${hits.light.name}</span>（<span>${hits.light.badge || '连击'}</span>） · <span>蓄力</span>：<span>${hits.charge ? hits.charge.name : '蓄力重斩'}</span>` : '';   // 每段单独一个节点，英文界面才能逐段查表
+  const comboFlow = hits.light ? `<span>${hits.light.name}</span>（<span>${hits.light.badge || '连击'}</span>） · <span>蓄力</span>：<span>${hits.charge ? hits.charge.name : '蓄力重斩'}</span>` : '';
   const S2 = SKILLS[c.skill2];
   const specialMove = S2 ? `<span>${S2.name}</span> · <span>${S2.desc || ''}</span>` : '';
 
@@ -27,12 +28,11 @@ function bpDetailHTML(i) {
     </div>`;
 }
 function buildDetails(force) {
-  const box = document.getElementById('bpDetail'), mk = (bpMap() || {}).n || '';   // 换了地图，地利那一行跟着变
+  const box = document.getElementById('bpDetail'), mk = (bpMap() || {}).n || '';
   if (!force && box.dataset.built === String(PORTRAITS.length) && box.dataset.map === mk) return;
   box.innerHTML = [-1, ...CHARS.map((c, i) => i)].map(i => `<div class="bpd" data-i="${i}">${bpDetailHTML(i)}</div>`).join('');
   box.dataset.built = String(PORTRAITS.length); box.dataset.map = mk;
 }
-// 山河异境与常规对决的点将台：这局的地图
 const bpMap = () => (BP && MAPS[BP.mapId] && MAPS[BP.mapId]) || null;
 const bpFav = c => { const mp = bpMap(); return (mp && mp.fav && mp.fav[c.id]) || ''; };
 function bpMapBanner() {
@@ -45,7 +45,11 @@ function bpMapBanner() {
   box.innerHTML = `<span class="bpm-n">${mp.n}</span><span class="bpm-d">${mp.d}</span>`
     + (fav ? `<span class="bpm-f"><span>地利侠客</span> ${fav}</span>` : '');
 }
+
+// --- Constants & State ---
 let bpDeckMove = 'light';
+
+// --- Internal Helpers ---
 function updateBPDeck(i) {
   const idx = i >= 0 ? i : (bpSel >= 0 ? bpSel : 0);
   const ch = CHARS[idx];
@@ -84,7 +88,10 @@ function updateBPDeck(i) {
   }
 }
 
+// --- Constants & State ---
 const bpDeckTabsEl = $id('bpDeckTabs');
+
+// --- Module Execution ---
 if (bpDeckTabsEl) {
   bpDeckTabsEl.addEventListener('click', e => {
     const b = e.target.closest('button[data-m]');
@@ -101,7 +108,10 @@ if (bpDeckTabsEl) {
 }
 demoLoop($id('bpDeckCanvas'), () => (bpHover >= 0 ? bpHover : (bpSel >= 0 ? bpSel : 0)), () => $id('bp') && $id('bp').classList.contains('on'), () => mySkin(CHARS[(bpHover >= 0 ? bpHover : (bpSel >= 0 ? bpSel : 0))].id), () => bpDeckMove);
 
+// --- Constants & State ---
 const bpDetailEl = $id('bpDetail');
+
+// --- Module Execution ---
 if (bpDetailEl) {
   bpDetailEl.addEventListener('click', e => {
     const b = e.target.closest('.bp-skin-btn');
@@ -142,6 +152,7 @@ if (bpDetailEl) {
   });
 }
 
+// --- Internal Helpers ---
 function setDetail(i) {
   buildDetails();
   for (const el of document.querySelectorAll('#bpDetail .bpd')) el.classList.toggle('show', +el.dataset.i === i);
@@ -150,7 +161,6 @@ function setDetail(i) {
 
 function renderBP() {
   $id('bp').classList.toggle('bp-quick', bpMode === 'tag3' && !!(bpCustomOpts && bpCustomOpts.quickRelay));
-  // 2v2 专属天道演武禁选走独立状态与独立渲染
   bpMapBanner();
   if (bpMode === 'watch2v2') { $id('bpUndo').hidden = true; $id('bpSwap').hidden = true; $id('bpRotate').hidden = true; if (watch2v2Bp) renderBPWatch2v2(); return; }
   if (!BP) return;
@@ -219,13 +229,11 @@ function renderBP() {
     stepTitle = `${bpSideName(side)}选择出战侠客`;
   }
 
-  // 模式名和这一步分开放，英文界面才能各自查表
   document.getElementById('bpStep').innerHTML = (modePrefix ? `<span>${modePrefix.slice(0, -3)}</span> · ` : '') + `<span>${stepTitle}</span>`
     + (done ? '' : `<span class="bpcount">第 ${BP.step + 1} / ${bpMode === 'tag3' && bpCustomOpts && bpCustomOpts.quickRelay ? 3 : bpSteps().length} 步</span>`);
   document.getElementById('bpStep').style.color = myTurn ? '#e9c46a' : 'var(--ink)';
   document.getElementById('bpTime').textContent = done ? '' : `${Math.ceil(BP.t)} 秒`;
 
-  // 左右双方席位槽位渲染
   for (const sd of [0, 1]) {
     const el = document.getElementById('bpS' + sd);
     if (!el) continue;
@@ -244,7 +252,6 @@ function renderBP() {
         <div class="slots"><div class="slot2">${bossTitle}</div></div>`;
     } else if (bpMode === 'tower' || bpMode === 'stage' || bpMode === 'train' || bpMode === 'world' || bpMode === 'quad') {
       if (sd === 1) {
-        // 单人模式右侧显示对位/关卡信息
         let rightInfo = '木人桩试剑';
         if (bpMode === 'tower') rightInfo = '万仞剑阁守关者';
         else if (bpMode === 'quad') rightInfo = '朱雀 · 玄武 · 白虎';
@@ -314,7 +321,7 @@ function renderBP() {
       return `<button type="button" class="arch-pill${window._bpArch === k ? ' sel' : ''}" data-bparch="${k}">${lbl}<small>${cnt}</small></button>`;
     }).join('');
   }
-  const focusI = document.activeElement && document.activeElement.closest && document.activeElement.closest('#bpGrid .bpcard') ? +document.activeElement.dataset.i : -1;   // 重画后键盘选中框留在同一张卡上
+  const focusI = document.activeElement && document.activeElement.closest && document.activeElement.closest('#bpGrid .bpcard') ? +document.activeElement.dataset.i : -1;
   const mirrorMode = typeof bpAllowMirror === 'function' && bpAllowMirror();
   document.getElementById('bpGrid').innerHTML = CHARS.map((c, i) => {
     if (window._bpArch !== 'all' && typeof heroArchetype === 'function' && heroArchetype(c.id) !== window._bpArch) return '';
@@ -335,7 +342,7 @@ function renderBP() {
     const myAv = BP.avail && BP.avail[my];
     const lock = !OFFLINE_BUILD && myAv && !myAv.includes(i);
     const free = !OFFLINE_BUILD && !heroesFree() && !ownsHero(c.id) && (PROF.rotation || []).includes(c.id);
-    const fav = !!bpFav(c);   // 山河异境：这张图的地利侠客
+    const fav = !!bpFav(c);
     const isPickedBlocked = pickedBy >= 0 && (!mirrorMode || pickedBy === my);
     const tag = banned ? '<span class="tag">禁</span>' : pickedBy >= 0 ? `<span class="tag p">${escapeHTML(bpSideName(pickedBy))}</span>` : lock ? '<span class="tag lk">未拥有</span>' : free ? '<span class="tag free">限免</span>' : fav ? '<span class="tag fav">地利</span>' : '';
     const state = (banned ? '，已禁用' : pickedBy >= 0 ? '，已被选择' : lock ? '，未拥有' : free ? '，本周限免' : '') + (fav ? '，本局地利' : '');
@@ -358,7 +365,11 @@ function renderBP() {
     goB.textContent = myTurn ? (bpSel >= 0 ? `${type === 'ban' ? '禁用' : '选择'} ${CHARS[bpSel].name}` : (type === 'ban' ? '选一个禁用' : '选一个角色')) : (done ? '开战在即' : '等待对方');
   }
 }
+
+// --- Constants & State ---
 const bpArchBarEl = document.getElementById('bpArchBar');
+
+// --- Module Execution ---
 if (bpArchBarEl) {
   bpArchBarEl.addEventListener('click', e => {
     const b = e.target.closest('button[data-bparch]');
@@ -372,10 +383,14 @@ document.getElementById('bpGrid').addEventListener('click', e => {
   const b = e.target.closest('.bpcard'); if (!b || !BP || BP.step >= bpSteps().length) return;
   const i = +b.dataset.i;
   if (!isMyTurnBP() || !bpValid(i)) return;
-  if (e.detail === 0 && bpSel === i) { bpConfirm(); return; }   // 键盘（Enter / 空格）对已选中的卡再按一次：确认
+  if (e.detail === 0 && bpSel === i) { bpConfirm(); return; }
   bpSel = i; SFX.slice(); renderBP();
 });
+
+// --- Constants & State ---
 let lastCardClick = { i: -1, t: 0 };
+
+// --- Module Execution ---
 document.getElementById('bpGrid').addEventListener('click', e => {
   const b = e.target.closest('.bpcard'); if (!b) return;
   const i = +b.dataset.i, now = performance.now();
@@ -392,10 +407,8 @@ document.getElementById('bpGrid').addEventListener('dblclick', e => {
   if (!isMyTurnBP() || !bpValid(i)) return;
   bpSel = i; bpConfirm();
 });
-// 数字键 1～9 直接选人；方向键移动由纯键盘导航（26-kbnav.js）统一处理。
-// Enter / 空格：第一次选中这张卡，对已选中的卡再按一次就确认
 document.getElementById('bpGrid').addEventListener('keydown', e => {
-  if (!BP) return;   // 2v2 观战禁选没有玩家操作，按键不参与
+  if (!BP) return;
   const k = e.key;
   const cards = [...document.querySelectorAll('#bpGrid .bpcard')];
   if (k >= '1' && k <= '9') {
@@ -412,8 +425,11 @@ document.getElementById('bpGrid').addEventListener('keydown', e => {
     }
   }
 });
-// 悬停：更新下部检视视窗
+
+// --- Constants & State ---
 let popIdx = -1;
+
+// --- Internal Helpers ---
 function showPop(card) {
   const pop = $id('bpPop');
   if (!card) { if (pop) pop.classList.remove('on'); popIdx = -1; return; }
@@ -422,6 +438,8 @@ function showPop(card) {
   updateBPDeck(i);
   if (pop) pop.classList.remove('on');
 }
+
+// --- Module Execution ---
 demoLoop($id('bpPopCv'), () => popIdx, () => false);
 document.getElementById('bpGrid').addEventListener('pointerover', e => {
   const b = e.target.closest('.bpcard'); const i = b ? +b.dataset.i : -1;
@@ -433,10 +451,14 @@ document.getElementById('bpGrid').addEventListener('focusin', e => {   // 键盘
   if (i !== bpHover) { bpHover = i; setDetail(i); showPop(b); }
 });
 document.getElementById('bpGrid').addEventListener('pointerleave', () => { bpHover = -1; setDetail(bpSel); showPop(null); });
+
+// --- Internal Helpers ---
 function bpConfirm() {
   if (!BP || BP.step >= bpSteps().length || !isMyTurnBP() || !bpValid(bpSel)) return;
   if (bpAuth()) bpApply(bpSel); else { send({ bp: bpSel }); document.getElementById('bpGo').disabled = true; }
 }
+
+// --- Module Execution ---
 document.getElementById('bpGo').addEventListener('click', bpConfirm);
 document.getElementById('bpUndo').addEventListener('click', bpUndoQuickPick);
 document.getElementById('bpSwap').addEventListener('click', bpSwapQuickPicks);

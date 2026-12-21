@@ -1,5 +1,6 @@
-// 武库经济测试第 40 段：由 tools/tests/econ-test.mjs 按文件名顺序拼起来，和前面几段共用同一个本机 Worker 和数据库。
-// 找 bug 提示：失败时先看上面最近打印的 section 标题，在本文件里搜这个标题就是那一组断言。
+/** @module tools/tests/econ/40-admin-console-and-legacy-data.mjs — 40 Admin Console And Legacy Data module. */
+
+// --- Module Execution ---
 section('管理后台的查询：总览、找号、操作记录、饰品目录');
 {
   const st = await adm('GET', '/api/admin/stats');
@@ -15,7 +16,6 @@ section('管理后台的查询：总览、找号、操作记录、饰品目录')
   ok(au.ok && ['admin', 'admin_ban', 'pardon', 'admin_pw', 'gift_new', 'gift_off', 'code_new', 'code_off', 'cfg'].every(a => acts.has(a)) && au.rows.every(r => !!(parseDetail(r.detail).by)), '操作记录：九种管理员操作都在，每条都写着是谁', [...acts]);
   ok(au.rows.some(r => r.uid === '*' && r.act === 'cfg') && !acts.has('open') && !acts.has('ledger') && !acts.has('gift_got') && !acts.has('code_got'), '全服的记在“全服”名下；玩家自己的操作不混进来');
 
-  // 错误报告与导出：测试客户端上报错误、查看错误、导出单文件调试日志 (JSON 和 Markdown)
   await call('POST', '/api/err', { k: 'client', msg: 'TypeError: test err', src: 'src/game.js:100', stack: 'Error at test', meta: { ver: 1, mode: 'local' } });
   const errView = await adm('GET', '/api/admin/errors');
   ok(errView.ok && errView.rows.length >= 1 && errView.rows.some(r => r.msg.includes('TypeError: test err')), '管理后台错误列表能看到上报的错误');
@@ -28,7 +28,6 @@ section('管理后台的查询：总览、找号、操作记录、饰品目录')
   const expMd = await expMdRes.text();
   ok(expMdRes.status === 200 && expMd.includes('# 刃影 (RenYing) 错误诊断报告') && expMd.includes('TypeError: test err'), '导出调试文件 (Markdown) 包含 Markdown 格式诊断报告');
 
-  // 匿名游玩统计：不用登录；只认白名单里的事件；编号只存加盐哈希；管理网页能看到每天人数、新玩家留存和各模式局数
   {
     const bad = await call('POST', '/api/stats', { vid: 'x', ev: ['open'] });
     ok(!bad.ok, '匿名统计：编号格式不对就拒绝', bad);
@@ -39,13 +38,12 @@ section('管理后台的查询：总览、找号、操作记录、饰品目录')
     ok(cnt('open') === 1 && cnt('m:cpu') === 2 && cnt('tut_done') === 1 && cnt('out:cpu:w') === 1 && cnt('dur:cpu:2') === 1 && cnt('quit:cpu') === 1 && cnt('queue:3') === 1 && cnt('queue:cancel') === 1 && cnt('disconnect') === 1 && cnt('review_yes') === 1 && cnt('h:qingfeng:w') === 1 && cnt('map:ice:l') === 1 && !row("SELECT 1 AS x FROM play_counts WHERE k IN ('m:hack', 'drop table', 'h:unknown:w', 'map:unknown:w', 'out:cpu:unknown', 'dur:cpu:9')"), '匿名统计：只记录受限的对局结果、排队、评价、侠客和地图事件', { open: cnt('open'), cpu: cnt('m:cpu'), result: cnt('out:cpu:w'), hero: cnt('h:qingfeng:w'), map: cnt('map:ice:l') });
     ok(!row("SELECT 1 AS x FROM play_visitors WHERE vid = 'statsvid000000001'") && row('SELECT COUNT(*) AS n FROM play_visitors').n >= 1, '匿名统计：数据库里没有网页给的原始编号（只有加盐哈希）');
     const vid = row('SELECT vid FROM play_days WHERE day = ? LIMIT 1', day).vid;
-    // 造一个“昨天第一次来、今天又来了”的玩家，看第 2 天留存
     ENV.DB.raw.prepare('INSERT INTO play_visitors (vid, first_day, last_day) VALUES (?, ?, ?)').run('cohortvid', day - 1, day);
     ENV.DB.raw.prepare('INSERT INTO play_days (day, vid) VALUES (?, ?), (?, ?)').run(day - 1, 'cohortvid', day, 'cohortvid');
     const ps = await adm('GET', '/api/admin/playstats?days=7');
     const y = ps.rows.find(r => r.day === day - 1), t = ps.rows.find(r => r.day === day);
     ok(ps.ok && ps.rows.length === 7 && y.fresh === 1 && y.back1 === 1 && y.back7 === null && t.players >= 2 && t.ev['m:cpu'] === 2 && t.ev['out:cpu:w'] === 1 && t.ev['h:qingfeng:w'] === 1 && t.ev['map:ice:l'] === 1 && t.back1 === null && !!vid, '管理网页游玩统计：人数、留存、模式结果及侠客地图结果', { y, t });
-    T += 61e3;   // 新的一分钟窗口，并临时放宽 D1_SHIELD 每分钟遥测预算以单独验证单 IP 每小时 120 次限速
+    T += 61e3;
     const prevBudget = ENV.D1_TELEMETRY_BUDGET_PER_MIN;
     ENV.D1_TELEMETRY_BUDGET_PER_MIN = 300;
     let kept = 0;
@@ -55,10 +53,8 @@ section('管理后台的查询：总览、找号、操作记录、饰品目录')
     ok(kept === 120, '匿名统计：同一个 IP 一小时最多记 120 次', kept);
   }
 
-  // 统计 2.0：7日墨锭收支趋势、开箱分布、在线计数
   ok(Array.isArray(st.inkFlow7d) && st.inkFlow7d.length >= 1 && typeof st.caseCounts7d === 'object' && typeof st.online === 'number', '总览 2.0：包含 7 日墨锭收支趋势与 7 日开箱统计', st.inkFlow7d);
 
-  // 玩家多列排序与筛选项
   const sortInk = await adm('GET', '/api/admin/find?sort=ink&dir=desc&limit=5');
   ok(sortInk.ok && sortInk.users.length >= 2 && sortInk.users[0].ink >= sortInk.users[1].ink, '玩家列表支持按墨锭降序排序');
   const sortName = await adm('GET', '/api/admin/find?sort=username&dir=asc&limit=5');
@@ -66,12 +62,10 @@ section('管理后台的查询：总览、找号、操作记录、饰品目录')
   const fltAct = await adm('GET', '/api/admin/find?filter=active24h');
   ok(fltAct.ok && Array.isArray(fltAct.users), '玩家列表支持 24h 活跃筛选');
 
-  // 错误单条删除与批量清理
   const targetSig = errView.rows[0].sig;
   const delErr = await adm('POST', '/api/admin/errors/delete', { sig: targetSig, why: '测试单条清除' });
   ok(delErr.ok && delErr.deleted === 1, '管理后台支持按签名删除单条错误记录', delErr);
 
-  // 玩家单人快照导出、强制下线设备、清理历史流水
   const sampleUid = sortInk.users[0].id;
   const pExpRes = await worker.fetch(new Request('https://w.test/api/admin/player/export?uid=' + encodeURIComponent(sampleUid), { headers: { Authorization: 'Bearer ' + ADMIN } }), ENV, { waitUntil() {} });
   const pExp = await pExpRes.json();
@@ -81,7 +75,6 @@ section('管理后台的查询：总览、找号、操作记录、饰品目录')
   const clrHist = await adm('POST', '/api/admin/player/clear-history', { uid: sampleUid, kind: 'auth_log', why: '测试清理登录历史' });
   ok(clrHist.ok && typeof clrHist.deleted === 'number', '清理玩家指定历史记录成功');
 
-  // 世界共斗与数据库维护接口
   const maint = await adm('GET', '/api/admin/maint');
   ok(maint.ok && maint.tables && Object.keys(maint.tables).length === 33 && maint.gboss && maint.chron, '世界与维护看板：返回全部 33 张数据表行数、天魔状态与岁史状态');
   const wAct1 = await adm('POST', '/api/admin/world/act', { op: 'gboss_hp', hp: 123456, maxHp: 500000, why: '测试调天魔血量' });
@@ -93,13 +86,11 @@ section('管理后台的查询：总览、找号、操作记录、饰品目录')
   const pruneRes = await adm('POST', '/api/admin/maint/prune', { target: 'expired', why: '测试清理过期缓存' });
   ok(pruneRes.ok && typeof pruneRes.deleted === 'number', '数据库维护：清理过期数据表成功');
 
-  // 审计日志按类型筛选与智能归档摘要 (adm_digest)
   const compactRes = await adm('POST', '/api/admin/audit/compact', { olderThanDays: 0, why: '测试按天智能归档管理记录' });
   ok(compactRes.ok && compactRes.compacted >= 5 && compactRes.days >= 1, '管理员操作记录智能归档：成功折叠多条记录为每日摘要', compactRes);
   const digestAudit = await adm('GET', '/api/admin/audit?act=adm_digest');
   ok(digestAudit.ok && digestAudit.rows.length >= 1 && digestAudit.rows[0].act === 'adm_digest' && parseDetail(digestAudit.rows[0].detail).n >= 5, '按 act=adm_digest 筛选可查到结构化每日归档摘要', digestAudit.rows[0]);
 
-  // Filtering applies before pagination, even beyond the newest 200 records; paging must not delete history.
   const fixtureStart = row('SELECT COALESCE(MAX(id), 0) AS n FROM econ_log').n;
   const insertAudit = ENV.DB.raw.prepare("INSERT INTO econ_log (uid, at, act, ok, detail) VALUES ('*', ?, 'adm_login', 1, ?)");
   for (let i = 0; i < 205; i++) insertAudit.run(T + i, JSON.stringify({ by: i === 0 ? 'old-filter-test' : 'page-test', why: 'preserve this note' }));
@@ -158,7 +149,7 @@ section('以前的绑定皮肤：老号第一次动武库时换成库存里的�
   T = nextNoon();
   const old = await newUser('bindold', { skins: ['qf_gold', 'ts_bronze', 'qf_p1'], equip: { qingfeng: 'qf_gold' } });
   ok(profOf(old.uid).skins.includes('qf_gold') && !profOf(old.uid).skins.includes('qf_p1'), '注册带上来的：原版皮肤留着（绑定），武库专属的不认');
-  ENV.DB.raw.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(Date.UTC(2026, 9, 1), old.uid);   // 截止日之前建的号
+  ENV.DB.raw.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(Date.UTC(2026, 9, 1), old.uid);
   await econ(old.token, 'sync');
   const s1 = stateOf(old.uid), lg = s1.inv.filter(x => x.src === 'legacy');
   ok(lg.length === 2 && lg.every(x => x.st === -1 && s1.via.includes(x.k)) && ['qf_gold', 'ts_bronze'].every(k => lg.some(x => x.k === k)), '两款绑定皮肤各换成一件普通版饰品，记进 via', s1.inv);
@@ -184,19 +175,17 @@ section('以前的绑定皮肤：老号第一次动武库时换成库存里的�
   await econ(fresh.token, 'sync');
   ok(!stateOf(fresh.uid).inv.length && profOf(fresh.uid).skins.includes('lm_violet'), '截止日以后建的号不换：皮肤照样能穿，库存里没有');
 
-  // 写在源码里的星座码已作废：领不到；以前领过的号，码送的饰品第一次动武库时收回
   const zk = Object.keys(C.ITEM).filter(k => C.ITEM[k].col === 'c8');
   const z = await newUser('zodone', { ink: 100 });
   await econ(z.token, 'sync');
   const zr = await econ(z.token, 'claimCode', { code: 'ZODIAC2026STAR' });
   ok(zr.status === 400 && zr.error === '兑换码无效或已过期' && !stateOf(z.uid).inv.some(x => zk.includes(x.k)), '公开过的星座码已作废：领不到', zr);
-  // 按作废前的样子摆好一个领过的号：code_got 有记录，库存里 3 件码送的、1 件开箱开的，还有 1 件码送的挂在市场上
   const zv = await newUser('zodvoid', { ink: 100 });
   await econ(zv.token, 'sync');
   const seed = (uid, items, lst) => {
     const st = stateOf(uid);
     for (const it of items) { st.inv.push({ i: st.nid++, k: it.k, st: -1, n: '', t: T, src: it.src }); if (!st.via.includes(it.k)) st.via.push(it.k); }
-    for (const L of lst) { const it = { i: st.nid++, k: L.k, st: -1, n: '', t: T, src: 'code' }; st.lst.push({ l: L.l, it, price: 500, t: T });   // 挂出去的那件和正常挂单一样，不在可穿的皮肤里
+    for (const L of lst) { const it = { i: st.nid++, k: L.k, st: -1, n: '', t: T, src: 'code' }; st.lst.push({ l: L.l, it, price: 500, t: T });
       ENV.DB.raw.prepare('INSERT INTO mkt (id, seller, k, st, item_json, price, at, state, paid) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)').run(L.l, uid, L.k, -1, JSON.stringify(it), 500, T); }
     const srv = JSON.parse(row('SELECT srv_json FROM econ WHERE uid = ?', uid).srv_json); delete srv.zv;
     ENV.DB.raw.prepare('UPDATE econ SET state_json = ?, srv_json = ? WHERE uid = ?').run(JSON.stringify(st), JSON.stringify(srv), uid);
@@ -215,7 +204,6 @@ section('以前的绑定皮肤：老号第一次动武库时换成库存里的�
   ok(zld.code && zld.code[0] === 'ZODIAC2026STAR' && zld.inv && zld.inv.length === 3 && zld.lst && zld.lst[0] === zl, '收回记一条 code_void 流水', zld);
   await econ(zv.token, 'sync');
   ok(row("SELECT COUNT(*) AS n FROM econ_log WHERE uid = ? AND act = 'code_void'", zv.uid).n === 1 && JSON.parse(row('SELECT srv_json FROM econ WHERE uid = ?', zv.uid).srv_json).zv, '只收一次（记在 srv.zv）');
-  // 没领过这个码的号：后台礼包码送的星座饰品（也是 src 'code'）不动
   const zn = await newUser('zodnone', { ink: 100 });
   await econ(zn.token, 'sync');
   seed(zn.uid, [{ k: zk[5], src: 'code' }], []);
@@ -249,7 +237,7 @@ section('全服肉鸽 · 天道 Boss 的星座皮肤：服务器核对账号后�
   const Z1 = await newUser('rouge1'), Z2 = await newUser('rouge2'), Z3 = await newUser('rouge3'), ZB = await newUser('rougebad');
   for (const u of [Z1, Z2, Z3, ZB]) await econ(u.token, 'sync');
   T += (RG.MIN_AGE_H + 1) * 3600e3;
-  const Zn = await newUser('rougenew'); await econ(Zn.token, 'sync');   // 刚注册的号
+  const Zn = await newUser('rougenew'); await econ(Zn.token, 'sync');
   await adm('POST', '/api/admin/ban', { uid: ZB.uid, days: 2, why: '测试全服肉鸽' });
   const ctx = { socks: new Set(), acceptWebSocket() {}, getWebSockets() { return []; } };
   const line = new WorldLine(ctx, ENV), sim = line.sim;
@@ -277,7 +265,6 @@ section('全服肉鸽 · 天道 Boss 的星座皮肤：服务器核对账号后�
   ok(zod(mine[0].k) && mine[0].k === JSON.parse(g1[0].items_json).skin, '领到的就是写进 gift 表的那一件');
   ok(rs.find(r => r.gifts).gifts[0].skin === mine[0].k, '回复里带着是哪一件（网页弹提示用）');
   ok(!(await econ(Z1.token, 'sync')).gifts && stateOf(Z1.uid).inv.filter(x => x.src === 'rouge').length === 1, '再动武库不会再领');
-  // 同一天再赢一次、两条线同时发：都不多
   await win([[p1, 200], [p2, 200]]);
   await Promise.all([line.pay([{ uid: Z2.uid, dmg: 1, cyc: 9 }]), line.pay([{ uid: Z2.uid, dmg: 1, cyc: 9 }]), line.pay([{ uid: Z1.uid, dmg: 1, cyc: 9 }])]);
   const n1 = ENV.DB.raw.prepare("SELECT COUNT(*) AS n FROM gift WHERE uid = ? AND by = 'rouge'").get(Z1.uid).n, n2 = ENV.DB.raw.prepare("SELECT COUNT(*) AS n FROM gift WHERE uid = ? AND by = 'rouge'").get(Z2.uid).n;
@@ -286,14 +273,12 @@ section('全服肉鸽 · 天道 Boss 的星座皮肤：服务器核对账号后�
   await line.pay([{ uid: Z1.uid, dmg: 1, cyc: 10 }]);
   const r2 = await econ(Z1.token, 'sync'), mine2 = stateOf(Z1.uid).inv.filter(x => x.src === 'rouge');
   ok(r2.gifts && r2.gifts.length === 1 && mine2.length === 2 && mine2[0].k !== mine2[1].k, '第二天再赢：再领一件，优先给还没有的款', mine2.map(x => x.k));
-  // 伤害封顶：一个人狂报伤害也打不死，3 秒后每秒最多算 RG.KEY_DPS
   sim.run.jie = RG.JIE; sim.startKey();
   const k = sim.run.key; sim.t += 3.5;
   let dealt = 0; for (let i = 0; i < 50; i++) dealt += sim.keyHit(p1, k.seq, 99999);
   ok(dealt <= RG.KEY_DPS && k.hp > k.mh - RG.KEY_DPS - 1, `一个人一口气狂报伤害，最多只算 ${RG.KEY_DPS}（算了 ${Math.round(dealt)}）`);
   sim.endKey(false);
   ok(!sim.rewards.length, '没打死就没有奖励');
-  // 伪造：gift 里的 skin 不是星座款的不认
   ENV.DB.raw.prepare("INSERT INTO gift (id, uid, ink, items_json, note, by, at, until, born) VALUES ('fake1', ?, 0, ?, 'x', 'rouge', ?, ?, ?)").run(Z2.uid, JSON.stringify({ skin: 'qf_p1' }), T, T + 86400e3, T);
   const r3 = await econ(Z2.token, 'sync');
   ok(!stateOf(Z2.uid).inv.some(x => x.k === 'qf_p1' && x.src === 'rouge') && stateOf(Z2.uid).inv.filter(x => x.src === 'rouge').length === 1, '不是星座武器箱的款不会当奖励发出去', r3.gifts);
@@ -321,7 +306,7 @@ section('玩家市场挂单到期：挂太久没卖出的自动撤下，饰品�
   ok(m.ok && !m.open.length && !(m.items && m.items.gc_wolf), '过了期限：行情里看不到了（卖家还没回来也一样）', m.open);
   const ink0 = inkOf(B.uid), late = await econ(B.token, 'buy', { l: l1.res.l });
   ok(late.res.err && /到期|撤下/.test(late.res.err) && inkOf(B.uid) === ink0 && mrow(l1.res.l).state !== 1, '到期的单买不了，墨锭不动', late.res);
-  ENV.DB.raw.prepare('DELETE FROM mkt WHERE id = ?').run(l2.res.l);   // 这一单已经被清理掉了（撤下一周后会删）
+  ENV.DB.raw.prepare('DELETE FROM mkt WHERE id = ?').run(l2.res.l);
   const sy = await econ(S.token, 'sync');
   const st = stateOf(S.uid);
   ok(mrow(l1.res.l).state === 2, '卖家回来：到期那一单标成撤下');
@@ -332,13 +317,11 @@ section('玩家市场挂单到期：挂太久没卖出的自动撤下，饰品�
   ok(lg && parseDetail(lg.detail).b === 2, '流水里记下退回了几件', lg);
   const again = await econ(S.token, 'sync');
   ok(!again.back && stateOf(S.uid).inv.filter(x => x.i === a.i).length === 1, '只退一次，不会多出一件');
-  // 挂单不设上限：服务器市场表里已经有一堆在卖的，也照样能再挂
   const fake = Array.from({ length: 30 }, (_, i) => ('f' + String(i).padStart(15, '0')));
   for (const id of fake) ENV.DB.raw.prepare('INSERT INTO mkt (id, seller, k, st, item_json, price, at, state, paid) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)').run(id, S.uid, 'qf_p1', -1, JSON.stringify({ i: 90000, k: 'qf_p1', st: -1 }), 10, T);
   const over = await econ(S.token, 'list', { i: a.i, price: 10 });
   ok(over.res.ok && !stateOf(S.uid).inv.some(x => x.i === a.i), '市场表里已经有 30 单在卖：照样能再挂', over.res);
   ENV.DB.raw.prepare("DELETE FROM mkt WHERE id LIKE 'f%' AND seller = ?").run(S.uid);
-  // 挂得很多：一键挂牌不再受 50 件限制，一次全部挂完；到期以后每次操作最多核对、退回 LIST_CHECK 单，剩下的下次接着退，一件都不丢
   const D = await newUser('manylist');
   await econ(D.token, 'sync');
   const totalMany = C.LIST_CHECK + 30;
@@ -362,7 +345,6 @@ section('找回饰品：管理后台按流水查出“拿到过、现在没有�
   const g = await adm('POST', '/api/admin/adjust', { uid: R.uid, give: [{ k: 'gc_wolf' }, { k: 'qf_p1', st: 4 }, { k: 'yh_p1' }, { k: 'ts_p1' }, { k: 'ts_p1' }, ...Array.from({ length: 10 }, () => ({ k: mil }))], why: '找回演练：先发东西' });
   ok(g.ok && g.given.length === 15, '发了 15 件', g.error);
   const [wolf, bamboo, yh, ts1, ts2] = g.given, mils = g.given.slice(5);
-  // 正常没的：熔铸掉、一键卖掉重复的、在玩家市场卖掉、管理员收走
   const tr = await econ(R.token, 'trade', { ids: mils.map(x => x.i) });
   ok(tr.res.ok, '熔铸掉 10 件', tr.res);
   const lg = parseDetail(row("SELECT detail FROM econ_log WHERE uid = ? AND act = 'trade' ORDER BY id DESC LIMIT 1", R.uid).detail);
@@ -374,7 +356,6 @@ section('找回饰品：管理后台按流水查出“拿到过、现在没有�
   await econ(R.token, 'sync');
   const tk = await adm('POST', '/api/admin/adjust', { uid: R.uid, take: [bamboo.i], why: '找回演练：误收' });
   ok(tk.ok, '管理员收走斩数版竹影', tk.error);
-  // 异常：存档出错，狼皮直接没了（流水里没有它的去向）
   const s0 = stateOf(R.uid); s0.inv = s0.inv.filter(x => x.i !== wolf.i);
   ENV.DB.raw.prepare('UPDATE econ SET state_json = ?, ver = ver + 1 WHERE uid = ?').run(JSON.stringify(s0), R.uid);
   ok(!stateOf(R.uid).inv.some(x => x.i === wolf.i), '演练：删掉一件（狼皮）');

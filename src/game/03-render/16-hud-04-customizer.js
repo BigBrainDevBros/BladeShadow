@@ -1,7 +1,6 @@
-// =====================================================================
-//  Per-Mode Customizable Combat HUD & 3 Consistent Display Presets
-//  Presets: verbose (详尽) / normal (常规) / quiet (静默 — HP & Fury only)
-// =====================================================================
+/** @module src/game/03-render/16-hud-04-customizer.js — 16 HUD 04 Customizer module. */
+
+// --- Constants & State ---
 const HUD_CFG_KEY = 'renying-hud-cfg-v2';
 const HUD_PRESETS = {
   verbose: {
@@ -28,7 +27,11 @@ const HUD_ELEMENTS = [
   { id: 'keyHints', name: '底部快捷键提示', dx: 0, dy: 0 },
 ];
 let HUD_STORE = {};
+
+// --- Module Execution ---
 try { HUD_STORE = JSON.parse(localStorage.getItem(HUD_CFG_KEY) || '{}') || {}; } catch (e) { HUD_STORE = {}; }
+
+// --- Internal Helpers ---
 function saveHudStore() {
   try { localStorage.setItem(HUD_CFG_KEY, JSON.stringify(HUD_STORE)); } catch (e) {}
 }
@@ -82,7 +85,6 @@ function resetHudMode(mode) {
   saveHudStore();
 }
 
-// 详尽模式：物理引擎动量、平衡、架势、居合蓄势与点穴状态实时仪表
 function drawPhysicsTelemetryHUD() {
   if (typeof M === 'undefined' || M.mode === 'demo' || !hudShow('physicsGauge')) return;
   const f = (typeof hudLocalPlayer === 'function' ? hudLocalPlayer() : (typeof A !== 'undefined' ? A : null));
@@ -112,24 +114,20 @@ function drawPhysicsTelemetryHUD() {
   ctx.font = `bold 11.5px ${BODY_FONT}`;
   ctx.fillStyle = '#e9c46a';
   ctx.fillText(`武学物理 · ${moveNm} · 速度 ${spd} · 动能 ${ke}`, 10, 17);
-  // Balance bar
   ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(10, 25, 118, 7);
   ctx.fillStyle = bal > 45 ? '#74d9ad' : bal > 20 ? '#e9c46a' : '#ff6e64';
   ctx.fillRect(10, 25, Math.round(118 * clamp(bal / 100, 0, 1)), 7);
   ctx.font = `10.5px ${BODY_FONT}`; ctx.fillStyle = '#efe8d8';
   ctx.fillText(`平衡 ${bal}%`, 10, 44);
-  // Iaido / Acupoint bar
   ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(138, 25, 118, 7);
   ctx.fillStyle = '#c88cff';
   ctx.fillRect(138, 25, Math.round(118 * clamp(iaido / 100, 0, 1)), 7);
   ctx.fillText(`居合 ${iaido}% · 封脉 ${acu}`, 138, 44);
-  // Keybind quick-strip in Verbose
   ctx.fillStyle = 'rgba(239,232,216,0.72)';
   ctx.fillText('J轻 U重 I腿 O居合 H擒拿 C虚招 F弹反 V灵宠', 10, 64);
   ctx.restore();
 }
 
-// 交互式分模式 HUD 自定义面板（可拖拽偏移、缩放、显隐单项与三档预设切换）
 function openHudCustomizer() {
   let dlg = $id('hudCustomModal');
   if (!dlg) {
@@ -180,6 +178,8 @@ function openHudCustomizer() {
     else if (t.dataset.hcSc) { updateHudElem(t.dataset.hcSc, { scale: +t.value }); if (t.nextSibling) t.nextSibling.textContent = Math.round(+t.value * 100) + '%'; }
   };
 }
+
+// --- Module Execution ---
 if (typeof window !== 'undefined') {
   window.HUD_PRESETS = HUD_PRESETS;
   window.hudPreset = hudPreset;

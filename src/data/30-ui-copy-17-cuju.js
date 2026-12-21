@@ -1,7 +1,6 @@
-// 英文界面词条 · 墨球蹴鞠：{ 中文原文: 英文译文 }，由 src/i18n.js 查表。
-// 规则：键必须和源码里的中文一字不差（改了中文要同步改这里，否则那句会退回中文）；同一个键只写一次。
+/** @module src/data/30-ui-copy-17-cuju.js — 30 UI Copy 17 Cuju module. */
+
 Object.assign(UI_COPY_EN, {
-  // 模式大厅的卡片和说明（src/page.html、src/game/05-ui/17-home-02-mode-hall.js）
   "墨球蹴鞠": "Ink Ball",
   "1v1/2v2（2–4人）· 先进三球": "1v1/2v2 (2–4 players) · First to 3 goals",
   "墨球蹴鞠 · 先进三球": "Ink Ball · First to Three",
@@ -19,7 +18,6 @@ Object.assign(UI_COPY_EN, {
   "本地双人对踢": "Local 2-Player",
   "本地双人：1P 用 WASD + X 或鼠标，2P 用方向键 + K 攻击、U 和 O 放技能、I 放大招。": "Local 2-Player: 1P uses WASD + X or the mouse; 2P uses the arrow keys, K to attack, U and O for skills and I for the ultimate.",
   "不比气血比进球：用普攻和技能把墨球打进对方球门，先进三球获胜": "Goals, not health: knock the ink ball into the other goal with attacks and skills. First to three wins",
-  // 对局里（src/game/04-modes/22-modes-09-cuju/）
   "墨球蹴鞠 · 开球": "Ink Ball · Kick Off",
   "2v2 墨球蹴鞠": "2v2 Ink Ball",
   "巨型墨球": "Giant Ball",
@@ -38,7 +36,6 @@ Object.assign(UI_COPY_EN, {
   "乌龙球": "Own Goal",
   "时间到": "Time Up",
   "金球决胜": "Golden Goal",
-  // 结算页
   "触球": "Touches",
   "破门": "Goals",
   "最快球速": "Top Speed",

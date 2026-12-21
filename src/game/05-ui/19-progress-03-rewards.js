@@ -1,14 +1,15 @@
-// Compensation, welfare, daily tasks, and redemption.
-// 本文件：补偿、新手福利、每日任务（TASK_DEFS / taskBump / renderTasks）、礼包兑换码。
-// 找 bug 提示：任务按北京时间每天刷新（bjDay）；领奖要走服务器（rwClaim），本地只记进度。
-// ---------- 补偿：任务能刷新重复领奖，给每位玩家补一位自选侠客（活动期内领） ----------
+/** @module src/game/05-ui/19-progress-03-rewards.js — 19 Progress 03 Rewards module. */
+
+// --- Constants & State ---
 let compAsked = false;
+
+// --- Internal Helpers ---
 function compKey() { return 'renying-comp1022-' + curName(); }
 function compState() {
   if (OFFLINE_BUILD || Date.now() >= FREE_SKIN_EVENT.end) return null;
   let claimed = false; try { claimed = !!curName() && localStorage.getItem(compKey()) === '1'; } catch (e) {}
   const rw = rwServer() && typeof window.armoryRw === 'function' ? window.armoryRw() : null;
-  if (rw) claimed = !!rw.comp;   // 云端账号以服务器为准：本机标记清掉了也领不到第二次
+  if (rw) claimed = !!rw.comp;
   return { claimed };
 }
 function compMaybe() {   // 登录后回到首页时弹一次，点了稍后再选就不再追着弹
@@ -28,9 +29,12 @@ function compClaim() {
   }
   openWelfare('comp');
 }
-// ---------- 新手福利 ----------
+
+// --- Constants & State ---
 let wSel = -1;
 let wMode = 'new';
+
+// --- Internal Helpers ---
 function openWelfare(mode = 'new') {
   ensurePortraits(); wSel = -1; wMode = mode;
   const comp = mode === 'comp';
@@ -41,6 +45,8 @@ function openWelfare(mode = 'new') {
   $id('wGo').disabled = true; $id('wMsg').textContent = '';
   showScreen('welfare');
 }
+
+// --- Module Execution ---
 $id('wGrid').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; wSel = +b.dataset.i; for (const x of $id('wGrid').children) x.classList.toggle('sel', x === b); $id('wGo').disabled = false; });
 $id('wLater').addEventListener('click', () => backToMenu());
 $id('wGo').addEventListener('click', async () => {
@@ -53,21 +59,25 @@ $id('wGo').addEventListener('click', async () => {
   toast(`新得角色：${CHARS[wSel].name}`);
   backToMenu();
 });
-// ---------- 任务 ----------
+
+// --- Internal Helpers ---
 function taskDest(name) {
   if (/排位|匹配|联机|好友/.test(name)) return 'netp';
-  if (/青锋行|秘境|竹林/.test(name)) return 'stage';   // 竹林秘境在主线的闯关模式里
+  if (/青锋行|秘境|竹林/.test(name)) return 'stage';
   if (/人机|关卡/.test(name)) return 'cpu';
   if (/试炼|木人/.test(name)) return 'train';
   if (/图鉴|招式/.test(name)) return 'codex';
   return 'cpu';
 }
-// GitHub 站没有服务器：任务进度按账号存在本机，北京时间 0 点换日、周一换周
+
+// --- Constants & State ---
 const TASK_DEFS = {
   daily: [['d1', '习武精进：进行 1 局对战', 'games', 1, 30], ['d2', '招式纯熟：一局里打出 5 连击', 'combo', 5, 40], ['d3', '破敌致胜：击败 1 名对手', 'wins', 1, 50]],
   weekly: [['w1', '百炼成钢：进行 5 局对战', 'games', 5, 120], ['w2', '名扬四海：赢得 3 场胜利', 'wins', 3, 180], ['w3', '融会贯通：施展 5 次终极奥义', 'ults', 5, 200]],
 };
 const EVT_TASK = { id: 'e1000', name: '打满 3 局人机（输赢都算）', target: 3, reward: 1000 };
+
+// --- Internal Helpers ---
 function bjDay(t = Date.now()) { return Math.floor((t + 8 * 3600e3) / 86400e3); }
 function taskKey(name) { return 'renying-tasks-' + (name || 'guest'); }
 function loadTasks() {
@@ -85,7 +95,6 @@ function loadTasks() {
 }
 function saveTasks(s) { try { localStorage.setItem(taskKey(curName()), JSON.stringify(s)); } catch (e) {} }
 function taskBump(s, stat, v, max) { for (const per of [s.d, s.w]) per[stat] = max ? Math.max(per[stat] || 0, v) : (per[stat] || 0) + v; }
-// 一局打完记进度：观战、回放、木人桩不算；本地双人只算对战局数
 function taskMatchEnd(w) {
   if (isAiVsAi() || M.watchAi || ['replay', 'demo', 'train', 'watch2v2'].includes(M.mode)) return;
   const s = loadTasks(), pvp = M.mode === 'pvp';
@@ -105,7 +114,6 @@ function taskMarkClaimed(ids) {
   }
   saveTasks(s);
 }
-// 云端账号：任务、补偿找服务器领（armory.js 的 armoryReward），进度和领没领过以服务器为准；离线版、本机账号照旧本机算
 const rwServer = () => typeof window.armoryRewardServer === 'function' && window.armoryRewardServer();
 async function rwClaim(name, args, quietDup) {   // 领到返回墨锭数；已经领过返回 -2；别的错返回 -1（都会提示，quietDup 时领过的不提示）
   const r = await window.armoryReward(name, args);
@@ -150,12 +158,14 @@ function renderTasks() {
     $id('claimAllBtn').disabled = !canClaimAny;
   }
 }
+
+// --- Module Execution ---
 for (const id of ['tEvt', 'tDaily', 'tWeekly']) $id(id).addEventListener('click', async e => {
-  if (e.target.closest('#compBtn')) { compClaim(); renderTasks(); return; }   // 领完马上把按钮变成「已领取」
+  if (e.target.closest('#compBtn')) { compClaim(); renderTasks(); return; }
   const go = e.target.closest('.task-go');
   if (go && go.dataset.go) {
     const dest = go.dataset.go;
-    if (dest === 'forest') { if (typeof startForest === 'function') startForest(); else openScreen('stage'); }   // 旧存档里的任务还可能指到森林
+    if (dest === 'forest') { if (typeof startForest === 'function') startForest(); else openScreen('stage'); }
     else if (dest === 'cpu') openScreen('cpu');
     else if (dest === 'train') openScreen('train');
     else menuGo(dest);
@@ -209,6 +219,8 @@ if ($id('claimAllBtn')) {
     renderTasks();
   });
 }
+
+// --- Internal Helpers ---
 function getZodiacSkinKeys() {
   const zodSkins = [];
   if (typeof ArmoryCore !== 'undefined' && ArmoryCore.ZOD_OF) {
@@ -227,18 +239,20 @@ function getZodiacSkinKeys() {
   }
   return zodSkins;
 }
+
+// --- Constants & State ---
 const VOID_CODES = ['ZODIAC2026STAR', 'RENYING666', 'RENYING888', 'SWORD2026', 'MOYUGIFT'];
+
+// --- Internal Helpers ---
 async function redeemCode(rawCode) {
   const code = (rawCode !== undefined ? String(rawCode) : ($id('rdCode') ? $id('rdCode').value : '')).trim();
   if (!code) return;
   const up = code.toUpperCase();
-  // 写在源码里的兑换码（源码公开，等于人人都能领）已全部作废；以前领到的星座装束也收回，见 applyProfile 和武库
   if (VOID_CODES.includes(up)) {
     toast('该兑换码已作废');
     if ($id('tMsg')) $id('tMsg').textContent = '该兑换码已作废';
     return;
   }
-  // 管理后台建的礼包码 + 全服通用解锁码（RENYINGALL）：拿去服务器或本机武库核对，领到的东西直接进存档
   const isUniversal = typeof ArmoryCore !== 'undefined' && up === ArmoryCore.UNIVERSAL_PROMO_CODE;
   if ((!OFFLINE_BUILD || isUniversal) && /^[A-Z0-9]{4,20}$/.test(up) && typeof window.armoryRedeem === 'function') {
     const btn = $id('rdBtn');
@@ -256,6 +270,8 @@ async function redeemCode(rawCode) {
   toast('兑换码无效或已过期');
   if ($id('tMsg')) $id('tMsg').textContent = '兑换码无效或已过期';
 }
+
+// --- Module Execution ---
 $id('rdBtn').addEventListener('click', () => redeemCode());
 $id('rdCode').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') redeemCode(); });
 window.redeemCode = redeemCode;

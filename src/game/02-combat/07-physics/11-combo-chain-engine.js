@@ -1,14 +1,6 @@
-// ============================================================================
-// RenYing Martial Arts Physics — Module 11: Combo Chain & Cancel Engine
-// ----------------------------------------------------------------------------
-// Deterministic, rollback-safe martial arts combo & frame-advantage solver:
-//   - Combo chain directed graph & cancel-route legality matrix:
-//       light -> directional -> kick -> heavy -> iaido -> grapple -> skill -> ult
-//   - 9 directional attack modifiers (↑/↓/→ + Light/Heavy/Kick)
-//   - Prorated damage, hitstun deterioration & juggle gravity scaling curves
-//   - Counter-hit (破招) & Punish (确反) frame-advantage solver
-//   - 2v2 / 8v8 Team-Synergy Assist Chain detector (合击连携)
-// ============================================================================
+/** @module src/game/02-combat/07-physics/11-combo-chain-engine.js — 11 Combo Chain Engine module. */
+
+// --- Module Execution ---
 (function (root) {
   'use strict';
 
@@ -16,9 +8,6 @@
     ? (window.RYPhysics = window.RYPhysics || {})
     : (root.RYPhysics = root.RYPhysics || {}));
 
-  // --------------------------------------------------------------------------
-  // 1. Deterministic Math & Environment Helpers
-  // --------------------------------------------------------------------------
   var FPS = 60;
   var FRAME_DT = 1 / FPS;
 
@@ -74,11 +63,6 @@
     return null;
   }
 
-  // --------------------------------------------------------------------------
-  // 2. Combo Chain Graph & Cancel-Route Legality Matrix
-  // --------------------------------------------------------------------------
-  // Priority order: light (1) -> directional (2) -> kick (3) -> heavy (4)
-  //                 -> iaido (5) -> grapple (6) -> skill (7) -> ult (8)
   var CATEGORIES = {
     light:       { id: 'light',       rank: 1, label: '轻击', minProration: 0.18, starterProration: 0.88, stepDecay: 0.91, baseRecovery: 0.20, meterCost: 0 },
     directional: { id: 'directional', rank: 2, label: '方向技', minProration: 0.20, starterProration: 0.92, stepDecay: 0.90, baseRecovery: 0.24, meterCost: 0 },
@@ -92,10 +76,6 @@
     dash_cancel: { id: 'dash_cancel', rank: 9, label: '闪取消', minProration: 1.00, starterProration: 1.00, stepDecay: 1.00, baseRecovery: 0.10, meterCost: 25 }
   };
 
-  // Directed cancel-route legality matrix:
-  // mode: 'hit_or_block' | 'hit_only' | 'counter_only' | 'always'
-  // winStart / winEnd: normalized move progress [0..1] during which cancel is legal
-  // maxSelfChain: max times same category can chain into itself in one string
   var CANCEL_MATRIX = {
     light: {
       light:       { mode: 'hit_or_block', winStart: 0.28, winEnd: 0.82, maxSelfChain: 2, label: '连轻' },
@@ -155,9 +135,6 @@
     }
   };
 
-  // --------------------------------------------------------------------------
-  // 3. Directional Attack Modifiers (↑/↓/→ + Light / Heavy / Kick)
-  // --------------------------------------------------------------------------
   var DIRECTIONAL_MODIFIERS = {
     up_light: {
       id: 'up_light',
@@ -325,28 +302,22 @@
     }
   };
 
-  // --------------------------------------------------------------------------
-  // 4. Scaling, Counter-Hit & Team-Synergy Configuration
-  // --------------------------------------------------------------------------
   var CONFIG = {
     comboTimeoutSec: 1.45,          // Max idle gap before active combo string resets
     inputBufferSec: 0.11,           // ~6.6 frames deterministic cancel buffer
     staleMoveFactor: 0.86,          // Penalty for repeating exact same move ID
     maxProrationHits: 18,
 
-    // Hitstun deterioration curve
     hitstunDecayPerHit: 0.045,
     hitstunDecayPerSec: 0.065,
     minHitstunScale: 0.34,
 
-    // Juggle gravity scaling curve
     juggleGravLinear: 0.14,
     juggleGravQuad: 0.026,
     maxJuggleGravScale: 2.65,
     juggleLaunchDecay: 0.075,
     minJuggleLaunchScale: 0.48,
 
-    // Counter-Hit (破招) & Punish (确反) modifiers
     counterDmgMul: 1.18,
     counterHitstunBonusSec: 0.12,
     counterHitstopBonusSec: 0.045,
@@ -358,22 +329,17 @@
     punishHitstopBonusSec: 0.025,
     punishMeterBonus: 5,
 
-    // 2v2 / 8v8 Team-Synergy Assist Chain (合击连携)
     synergyWindowSec: 1.35,         // Max time since ally hit victim to trigger assist chain
     synergyProrationBoost: 0.12,    // Damage floor lift per unique ally in chain
     synergyMaxProrationBoost: 0.32,
     synergyGravRelief: 0.18,        // Reduces juggle gravity on ally handoff hit
     synergyMeterInitiator: 7,
     synergyMeterFollower: 9,
-    synergyDmgBonusPerTier: 0.08    // +8% per extra unique ally (2-man +8%, 3-man +16%, 4+ +24%)
+    synergyDmgBonusPerTier: 0.08
   };
 
-  // --------------------------------------------------------------------------
-  // 5. Serializable Per-Fighter Combo State
-  // --------------------------------------------------------------------------
   function createDefaultState() {
     return {
-      // Attacker-side chain tracking
       currentCategory: '',
       currentMoveId: '',
       currentMoveProgress: 0,
@@ -390,21 +356,18 @@
       usedMoves: {},                // { moveId: count }
       cancelCount: 0,
 
-      // Input cancel buffer
       bufferedCategory: '',
       bufferedMoveId: '',
       bufferedDirX: 0,
       bufferedDirY: 0,
       bufferTimer: 0,
 
-      // Frame advantage telemetry
       lastFrameAdv: 0,
       lastAdvOnBlock: false,
       lastHitQuality: 'normal',     // normal | counter | punish | synergy
       counterHitsTotal: 0,
       punishHitsTotal: 0,
 
-      // Victim-side tracking (for hitstun/juggle scaling & 2v2/8v8 team synergy)
       takenComboHits: 0,
       takenComboTime: 0,
       takenJuggleCount: 0,
@@ -516,9 +479,6 @@
     s.synergyTier = 0;
   }
 
-  // --------------------------------------------------------------------------
-  // 6. Directional Modifier Resolution
-  // --------------------------------------------------------------------------
   function resolveDirectionalModifier(f, baseCategory, inputDir) {
     var cat = baseCategory || 'light';
     if (cat !== 'light' && cat !== 'heavy' && cat !== 'kick') {
@@ -581,9 +541,6 @@
     return out;
   }
 
-  // --------------------------------------------------------------------------
-  // 7. Cancel-Route Legality & Input Buffer Engine
-  // --------------------------------------------------------------------------
   function notifyMoveStart(att, category, moveId, opts) {
     opts = opts || {};
     var s = ensureState(att);
@@ -619,7 +576,6 @@
     var fromCat = s.currentCategory;
     var toCat = targetCategory;
 
-    // Idle / neutral can always start any legal move (subject to meter)
     if (!fromCat || att.state === 'idle' || att.state === 'walk' || att.state === 'air') {
       var catDefNeutral = CATEGORIES[toCat];
       if (!catDefNeutral) return { legal: false, reason: 'unknown_category' };
@@ -635,23 +591,19 @@
     }
     var edge = row[toCat];
 
-    // Meter check (e.g., Ult requires 100 meter, Dash Cancel requires 25 meter)
     var toDef = CATEGORIES[toCat];
     if (toDef && (att.meter || 0) < toDef.meterCost) {
       return { legal: false, reason: 'insufficient_meter', required: toDef.meterCost };
     }
 
-    // Self-chain cap (e.g., light -> light max 2 times)
     if (fromCat === toCat && edge.maxSelfChain !== undefined && s.selfChainCount >= edge.maxSelfChain) {
       return { legal: false, reason: 'self_chain_limit' };
     }
 
-    // Launcher requirement (e.g., heavy -> jump_cancel or grapple -> skill)
     if (edge.requireLauncher && !s.currentMoveIsLauncher) {
       return { legal: false, reason: 'requires_launcher' };
     }
 
-    // Hit / block / counter-hit requirement
     var outcome = opts.outcomeOverride || s.lastHitOutcome;
     if (edge.mode === 'hit_only') {
       if (outcome !== 'hit' && outcome !== 'counter' && outcome !== 'punish') {
@@ -667,7 +619,6 @@
       }
     }
 
-    // Timing window check
     var prog = opts.progressOverride !== undefined ? opts.progressOverride : s.currentMoveProgress;
     if (prog < edge.winStart || prog > edge.winEnd) {
       return { legal: false, reason: 'outside_cancel_window', progress: prog, winStart: edge.winStart, winEnd: edge.winEnd };
@@ -720,9 +671,6 @@
     return result;
   }
 
-  // --------------------------------------------------------------------------
-  // 8. Proration, Hitstun Deterioration & Juggle Gravity Scaling Curves
-  // --------------------------------------------------------------------------
   function getProrationScale(att, def, opts) {
     opts = opts || {};
     var as = ensureState(att);
@@ -730,19 +678,16 @@
     var catDef = CATEGORIES[opts.category] || CATEGORIES.light;
     var hitIndex = ds ? ds.takenComboHits : (as ? as.comboCount : 0);
 
-    // First hit uses starter proration (counter-hits ignore negative starter proration)
     var scale = 1.0;
     if (hitIndex <= 0) {
       scale = opts.isCounter ? Math.max(1.0, catDef.starterProration) : catDef.starterProration;
     } else {
       var starter = as ? as.starterProration : 1.0;
       var effectiveHits = Math.min(hitIndex, CONFIG.maxProrationHits);
-      // Smooth exponential-piecewise decay
       var decay = Math.pow(catDef.stepDecay, effectiveHits);
       scale = starter * decay;
     }
 
-    // Staling penalty for repeating exact same move ID in the same combo
     if (as && opts.moveId) {
       var repeats = as.usedMoves[opts.moveId] || 0;
       if (repeats > 0) {
@@ -750,12 +695,10 @@
       }
     }
 
-    // Counter-hit relief
     if (opts.isCounter) {
       scale += CONFIG.counterProrationRelief;
     }
 
-    // Team-synergy floor boost (2v2 / 8v8合击连携 rewards ally handoffs!)
     var minFloor = catDef.minProration;
     if (ds && ds.synergyTier >= 2) {
       var boost = Math.min(
@@ -799,7 +742,6 @@
     if (!ds || ds.takenJuggleCount <= 0) return 1.0;
     var j = ds.takenJuggleCount;
     var gScale = 1.0 + CONFIG.juggleGravLinear * j + CONFIG.juggleGravQuad * j * j;
-    // Slight gravity relief on active team-synergy handoff
     if (ds.synergyTier >= 2 && ds.lastHitAge < 0.25) {
       gScale *= (1 - CONFIG.synergyGravRelief);
     }
@@ -813,9 +755,6 @@
     return quantize(clamp(scale, CONFIG.minJuggleLaunchScale, 1.0));
   }
 
-  // --------------------------------------------------------------------------
-  // 9. Counter-Hit (破招), Punish (确反) & Frame-Advantage Solver
-  // --------------------------------------------------------------------------
   function evaluateHitContext(att, def, opts) {
     opts = opts || {};
     var defState = (def && def.state) ? def.state : 'idle';
@@ -825,7 +764,6 @@
     var isCrossUp = false;
 
     if (!isBlocked && def) {
-      // Counter-Hit: defender was in startup/active frames of an attack, skill, or grab
       var defMoveProg = (def._ryPhys && def._ryPhys.combo) ? def._ryPhys.combo.currentMoveProgress : 0.2;
       if (defState === 'attack' || defState === 'skill' || defState === 'grapple_start') {
         if (defMoveProg < 0.65) {
@@ -837,7 +775,6 @@
         isPunish = true;
       }
 
-      // Cross-up / Back-attack check
       if (att && typeof att.x === 'number' && typeof def.x === 'number') {
         var attackSide = signOr(att.x - def.x, -signOr(att.face, 1));
         if (attackSide !== signOr(def.face, 1)) {
@@ -874,9 +811,6 @@
     };
   }
 
-  // --------------------------------------------------------------------------
-  // 10. 2v2 / 8v8 Team-Synergy Assist Chain Detector (合击连携)
-  // --------------------------------------------------------------------------
   function countSetBits(mask) {
     var c = 0;
     var m = mask >>> 0;
@@ -900,7 +834,6 @@
       && ds.lastAttackerTeam === attTeam;
 
     if (!victimInCombo) {
-      // Fresh combo chain started by att
       ds.synergyAttackersMask = attBit;
       ds.synergyChainCount = 0;
       ds.synergyTier = 1;
@@ -916,7 +849,6 @@
       ds.synergyChainCount++;
       ds.synergyTriggeredTotal++;
 
-      // Reward both previous ally and current follow-up ally with qi
       var prevAlly = findFighterByIdx(ds.lastAttackerIdx, fighters);
       if (prevAlly) {
         prevAlly.meter = clamp((prevAlly.meter || 0) + CONFIG.synergyMeterInitiator, 0, 100);
@@ -944,9 +876,6 @@
     return { triggered: false, tier: uniqueAllies, label: '' };
   }
 
-  // --------------------------------------------------------------------------
-  // 11. Unified Hit Registration & Per-Frame Stepping
-  // --------------------------------------------------------------------------
   function recordHit(att, def, hitInfo, fighters) {
     hitInfo = hitInfo || {};
     var as = ensureState(att);
@@ -958,10 +887,8 @@
     var moveId = hitInfo.moveId || as.currentMoveId || cat;
     var catDef = CATEGORIES[cat] || CATEGORIES.light;
 
-    // Evaluate 2v2 / 8v8 team synergy on unblocked hits
     var synergy = !ctx.blocked ? evaluateTeamSynergy(att, def, fighters) : { triggered: false, tier: 0, label: '' };
 
-    // Calculate proration & scaled damage
     var proration = getProrationScale(att, def, {
       category: cat,
       moveId: moveId,
@@ -977,7 +904,6 @@
           isPunish: ctx.isPunish
         });
 
-    // Calculate scaled stun & frame advantage
     var baseStun = hitInfo.stunSec !== undefined ? hitInfo.stunSec : 0.28;
     var stunScale = ctx.blocked ? 1.0 : getHitstunScale(def, ctx.isCounter);
     var finalStun = baseStun * stunScale;
@@ -990,7 +916,6 @@
     var recSec = hitInfo.recoverySec !== undefined ? hitInfo.recoverySec : as.currentMoveRecoverySec;
     var frameAdv = solveFrameAdvantage(att, def, finalStun, recSec, ctx.blocked);
 
-    // Update attacker & victim combo states
     as.lastHitOutcome = ctx.blocked ? 'block' : (ctx.isCounter ? 'counter' : (ctx.isPunish ? 'punish' : 'hit'));
     as.lastHitQuality = synergy.triggered ? 'synergy' : ctx.quality;
 
@@ -1049,7 +974,6 @@
     if (!f || f.hidden) return;
     var s = ensureState(f);
 
-    // Tick input cancel buffer
     if (s.bufferTimer > 0) {
       s.bufferTimer = Math.max(0, s.bufferTimer - dt);
       if (s.bufferTimer === 0) {
@@ -1058,7 +982,6 @@
       }
     }
 
-    // Tick attacker combo timeout
     if (s.comboCount > 0) {
       s.comboTimer = Math.max(0, s.comboTimer - dt);
       if (s.comboTimer === 0) {
@@ -1066,7 +989,6 @@
       }
     }
 
-    // Clear current move tracking when back to neutral
     var st = f.state || 'idle';
     if (st === 'idle' || st === 'walk' || st === 'air' || st === 'hitstun' || st === 'knockdown') {
       s.currentCategory = '';
@@ -1077,14 +999,12 @@
       s.selfChainCount = 0;
     }
 
-    // Tick victim-side combo & juggle state
     if (s.takenComboHits > 0) {
       s.lastHitAge += dt;
       var inStunOrAir = st === 'hitstun' || st === 'thrown' || st === 'clinched' || !isFighterGrounded(f);
       if (inStunOrAir) {
         s.takenComboTime += dt;
       } else if (s.lastHitAge > 0.18 && (f.stun || 0) <= 0) {
-        // Victim recovered to neutral on ground -> reset juggle & combo taken counters
         resetVictimCombo(s);
       }
     }
@@ -1117,9 +1037,6 @@
     };
   }
 
-  // --------------------------------------------------------------------------
-  // 12. Public Export on RYPhysics.ComboEngine
-  // --------------------------------------------------------------------------
   RYPhysics.ComboEngine = {
     CONFIG: CONFIG,
     CATEGORIES: CATEGORIES,

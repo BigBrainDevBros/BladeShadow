@@ -1,4 +1,5 @@
-/* Two-Row Hero Selection in Ban/Pick (#bp) */
+/* src/styles/81-page-bp-and-hud-customizer.css — 81 Page Bp And HUD Customizer stylesheet. */
+
 .bp-arch-bar {
   display: flex;
   flex-wrap: wrap;
@@ -18,7 +19,6 @@
   grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
 }
 
-/* Per-Mode HUD Customizer Modal */
 .hud-custom-modal {
   position: fixed;
   inset: 0;
@@ -80,12 +80,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* =====================================================================
-   Large & High-DPI Display Optimization (1680px+ & Apple Studio Display)
-   Apple Studio Display renders at 2560x1440 CSS px (5120x2880 @2x)
-   ===================================================================== */
-
-/* Redesigned Large Battle BP (5v5 & 8v8) — clean two-zone team boards with zero clipping */
 .bpscr.bp-large .bph {
   grid-template-columns: minmax(0, 1fr) minmax(170px, auto) minmax(0, 1fr);
   gap: clamp(8px, 1.2vw, 16px);
@@ -279,4 +273,3 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
-

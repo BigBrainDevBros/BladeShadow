@@ -1,14 +1,13 @@
-/* 第 2 层：通用状态（空 / 出错 / 加载）、确认框、各种弹层，以及点将台（选侠客、山河异境的地利卡）。
-   找 bug 提示：弹层被别的东西盖住，先比 z-index；这层之后的文件可能还改了同一个弹层。 */
-  /* ---------- 通用：空 / 出错 / 加载状态（uiState）---------- */
-  .ui-state { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); color: var(--dim); font-size: var(--fs-sm); line-height: 1.6; padding: var(--sp-3) var(--sp-2); text-align: center; }
+/* src/styles/20-overlays-and-drafts.css — 20 Overlays And Drafts stylesheet. */
+
+.ui-state { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); color: var(--dim); font-size: var(--fs-sm); line-height: 1.6; padding: var(--sp-3) var(--sp-2); text-align: center; }
   .ui-state-ic { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .7; }
   .ui-empty .ui-state-ic { border-style: dashed; }
   .ui-error { color: #ffb0a8; } .ui-error .ui-state-ic { border-color: #ff6a5a; background: radial-gradient(circle, #ff6a5a 0 2px, transparent 2.5px); }
   .ui-loading .ui-state-ic { border-color: var(--gold) transparent var(--gold) transparent; animation: uiSpin .9s linear infinite; }
   @keyframes uiSpin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .ui-loading .ui-state-ic { animation: none; } }
-  /* ---------- 通用：确认框（uiConfirm）---------- */
+  
   .ui-confirm { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 10); background: var(--scrim); display: grid; place-items: center; padding: var(--sp-4); }
   .ui-confirm-box { width: min(420px, 100%); background: linear-gradient(160deg, #142130, #0d151e); border: 1px solid rgba(236,232,225,.14); box-shadow: var(--sh-pop); padding: var(--sp-5) var(--sp-5) var(--sp-4); text-align: center; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); }
   .ui-confirm-box h3 { margin: 0 0 var(--sp-3); font-size: var(--fs-xl); letter-spacing: .06em; color: #fff; }
@@ -255,11 +254,11 @@
   .slot2.pick { border-color: rgba(233, 196, 106, .32); }
   .slot2.on { border-style: solid; border-color: var(--gold); box-shadow: 0 0 0 1px rgba(233, 196, 106, .3); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 3px rgba(233,196,106,.35); } }
-  /* flex, not grid: a grid cannot centre a partial last row, and 13 heroes on a 12-wide grid leaves one orphan card */
+  
   .bpgrid { display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; align-items: stretch;
     gap: var(--bp-gap); width: 100%; --bp-gap: clamp(4px, 0.5vw, 7px); --bp-cols: 12; }
   .bpgrid > .bpcard { flex: 0 0 calc((100% - (var(--bp-cols) - 1) * var(--bp-gap)) / var(--bp-cols) - 0.02px); }
-  @media (max-width: 1080px) { .bpgrid { --bp-cols: 7; } }   /* 13 位侠客排两行；6 列会排成三行，把下面的侠客介绍挤没 */
+  @media (max-width: 1080px) { .bpgrid { --bp-cols: 7; } }   
   .bpcard { position: relative; border: 1px solid var(--faint); border-radius: 10px; padding: clamp(3px, 0.5vw, 5px) clamp(3px, 0.5vw, 5px) clamp(4px, 0.6vw, 6px); background: linear-gradient(170deg, rgba(255,255,255,.07), rgba(255,255,255,.01)); cursor: pointer; color: var(--ink); font-family: var(--body); text-align: center; transition: transform .15s, border-color .15s, box-shadow .15s; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
   .bpcard:hover { transform: translateY(-2px); border-color: rgba(233,196,106,.55); box-shadow: 0 0 0 1px rgba(233,196,106,.26), 0 8px 24px rgba(0,0,0,.4); }
   .bpcard.sel { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(233,196,106,.6), 0 8px 28px rgba(233,196,106,.25); background: linear-gradient(170deg, rgba(233,196,106,.15), rgba(255,255,255,.02)); }
@@ -286,10 +285,10 @@
   .bpcard.picked { opacity: .45; }
   .bpcard .tag { position: absolute; top: 4px; right: 4px; font-family: var(--title); font-size: clamp(12px, 1.1vw, 15px); color: #fbeee0; background: var(--seal); padding: 1px 5px; border-radius: 4px; transform: rotate(6deg); }
   .bpcard .tag.p { background: #2b6f86; }
-  /* 山河异境的点将台：上方一行写这局的地图，地利侠客的卡片描一圈金边。多出来的这一行要在 .bpw 的行里占一格，不然侠客说明那一行（1fr）错位 */
+  
   .bpw.has-map { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; }
   @media (max-width: 760px) { .bpw.has-map { grid-template-rows: none; } }
-  @media (max-height: 500px) { .bp-map .bpm-d { display: none; } }   /* 横着的手机：只留图名和地利侠客，一行放得下 */   /* 窄屏整页滚动，和下面 .bpw 的窄屏规则一样不分行 */
+  @media (max-height: 500px) { .bp-map .bpm-d { display: none; } }      
   .bp-map { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; flex: none; padding: 5px 12px; margin-bottom: 6px; border: 1px solid rgba(233,196,106,.45); border-radius: 8px; background: rgba(20,24,45,.85); font-size: 12px; line-height: 1.35; color: #c9d1df; }
   .bp-map .bpm-n { font-family: var(--title); font-size: clamp(14px, 1.2vw, 17px); color: #f7eedb; letter-spacing: .06em; }
   .bp-map .bpm-f { color: #e9c46a; } .bp-map .bpm-f span:first-child { font-weight: 700; }
@@ -336,7 +335,7 @@
   .bpmovedeck { border: 1px solid rgba(233,196,106,.3); border-radius: 12px; padding: clamp(6px, 1vh, 8px) clamp(8px, 1.2vw, 12px); background: rgba(12,14,24,.88); display: flex; flex-direction: column; gap: clamp(4px, 0.6vh, 6px); min-width: 0; min-height: 0; height: 100%; overflow: hidden; text-align: left; box-sizing: border-box; }
   .deckhead { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; width: 100%; }
   .decktitle { font-family: var(--title); font-size: clamp(13px, 1.1vw, 15px); color: var(--gold); letter-spacing: 0.5px; display: flex; align-items: center; gap: 5px; }
-  .decktabs { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; min-width: 0; }   /* 放不下就折行：横向滚动时后面的招式看不到 */
+  .decktabs { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; min-width: 0; }   
   .decktabs::-webkit-scrollbar { display: none; }
   .decktabs.overflowing { mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); }
   .decktabs button { background: rgba(255,255,255,.06); border: 1px solid var(--faint); color: var(--dim); font-size: 12px; padding: 3px clamp(5px, 0.6vw, 8px); border-radius: 5px; cursor: pointer; white-space: nowrap; transition: all .15s; }
@@ -377,16 +376,16 @@
   .touch { display: none; color: #ffb4a6; font-size: 14px; margin-top: 16px; }
 
   @media (max-width: 560px) { .keys { grid-template-columns: 1fr; gap: 18px; } }
-  @media (max-width: 760px) {   /* 竖着的窄屏：选人页整页往下滚，侠客说明和招式卡上下排，不再挤在一屏里被截掉 */
+  @media (max-width: 760px) {   
     .bpw { height: auto; max-height: none; overflow: visible; grid-template-rows: none; align-self: flex-start; }
     .bpbot { grid-template-columns: minmax(0, 1fr); height: auto; overflow: visible; }
     .bpgrid { --bp-cols: 4; }
     .bpdetail, .bpmovedeck { height: auto; overflow: visible; }
     .bpd { height: auto; }
     .deckstage { min-height: 200px; }
-    .bpdetail dl { grid-template-columns: minmax(0, 1fr); }   /* 小标题单独一行，正文占满宽度 */
+    .bpdetail dl { grid-template-columns: minmax(0, 1fr); }   
     .bpdetail dt { white-space: normal; margin-top: 4px; }
-    .bpact { position: sticky; bottom: 0; z-index: 2; padding: 8px 0; background: linear-gradient(rgba(8,10,18,0), rgba(8,10,18,.94) 35%); }   /* 页面变长以后确认键贴在底部，不用滚到最下面 */
+    .bpact { position: sticky; bottom: 0; z-index: 2; padding: 8px 0; background: linear-gradient(rgba(8,10,18,0), rgba(8,10,18,.94) 35%); }   
   }
 .redeemrow { gap: 8px; margin: 4px 0 10px; align-items: center; }
 .redeemrow input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(233,196,106,.4); background: rgba(0,0,0,.35); color: #f3ead8; font: inherit; }

@@ -1,12 +1,6 @@
-// ======================= 江湖共斗 · 开放世界（一张大地图，谁都能随时进出，分线不限人数） =======================
-// 本文件分四块：开放世界本身（连服务器、收发、画面、HUD）→ 全服肉鸽（投票、车轮战）→ 神行千里（传送）→ 江湖长卷（进度和领奖）。
-// 找 bug 提示：服务器那一边在 cloudflare/worker/70-world-simulation.js；两边的消息格式（t: 'hi' / 's' / …）要一起改。
-// 服务器（cloudflare/worker.js 的 WorldLine）模拟妖物和妖王、转发附近侠客的位置；本机只模拟自己的侠客，手感和单机一样。
-// 别的侠客画成「同道」，按服务器每秒 10 帧插值；妖物出招时服务器广播一次，打没打中自己由本机判定（能格挡、能闪）。
-// 自己打中妖物：本机先显示伤害，再跟着下一次上报一起交给服务器（服务器按距离和每秒上限封顶）。
-// 每线 40 人，满了自动去下一线；可以在弹窗里输入线号去找朋友。
-// 全服肉鸽：每条线一份共享进程（第几轮、第几劫、全线投票选出的秘卷、关键战），都以服务器为准，见文件末尾那一节。
-// 江湖长卷：全服所有分线一起推的剧情线（src/data/13-chron.js），进度、奖励都在服务器，见文件最后一节。
+/** @module src/game/04-modes/22-world-01-net-combat.js — 22 World 01 Net Combat module. */
+
+// --- Constants & State ---
 const WORLD_W = 24000;
 const WORLD_ZONES = [
   { n: '竹林', a: 0, b: 2000, tint: '60,120,80', d: '刀鬼、弓妖、夜枭出没' },
@@ -18,13 +12,15 @@ const WORLD_ZONES = [
   { n: '绝峰', a: 16000, b: 20000, tint: '140,150,180', d: '天风浩荡，云海孤巅' },
   { n: '祭坛', a: 20000, b: 24000, tint: '180,30,40', d: '混沌禁地，万妖祖坛' },
 ];
-const WORLD_SEND = 1 / 8;          // 每秒上报 8 次（免费额度按发上去的消息算）
-const WORLD_RESPAWN = 3;           // 倒下后几秒在这一段的土地庙复活
+const WORLD_SEND = 1 / 8;
+const WORLD_RESPAWN = 3;
 const WORLD_DMG = { blade: 7, shot: 5, trap: 4, fire: 9, dive: 6, slam: 18, charge: 16, bfire: 12 };
 const WORLD = {
   on: false, ws: null, sess: 0, line: 1, id: 0, n: 0, kills: 0, nb: 40, myKills: 0, status: '', sendT: 0, hits: [],
   roster: new Map(), ghosts: new Map(), rosterPos: new Map(), mons: new Map(), boss: null, shots: [], deadT: 0, hurtT: 9, zone: -1, calm: 0, tries: 0,
 };
+
+// --- Internal Helpers ---
 const worldZoneAt = x => Math.max(0, Math.min(WORLD_ZONES.length - 1, WORLD_ZONES.findIndex(z => x < z.b)));
 const worldShrineX = zi => WORLD_ZONES[zi].a + 160;
 function worldUrl(line) {
@@ -33,7 +29,7 @@ function worldUrl(line) {
 }
 function worldSend(o) { const ws = WORLD.ws; if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(o)); } catch (e) {} } }
 function worldHello() {
-  const tk = window.CloudSave && CloudSave.worldToken ? CloudSave.worldToken() : '';   // 云端账号的登录令牌：服务器用它认人发奖励，游客不带
+  const tk = window.CloudSave && CloudSave.worldToken ? CloudSave.worldToken() : '';
   worldSend({ t: 'hi', v: VERSION, name: rkOwner() || '', ch: CHARS[WORLD.hero] ? CHARS[WORLD.hero].id : A.ch.id, skin: WORLD.skin || A.skinKey || '', tk });
 }
 function worldConnect(line) {
@@ -51,13 +47,11 @@ function worldConnect(line) {
     WORLD.ws = null; WORLD.id = 0;
     if (!opened) { worldProbe(); return; }
     if (WORLD.full) { WORLD.full = false; worldConnect(WORLD.line + 1); return; }
-    // 掉线了：几秒后回原来那条线（满了会自动顺延）
     WORLD.status = '与江湖失联，正在重连…';
     if (++WORLD.tries <= 6) setTimeout(() => { if (sess === WORLD.sess && WORLD.on) worldConnect(WORLD.line); }, 1500 * WORLD.tries);
     else WORLD.status = '连不上服务器，退出后再进试试';
   };
 }
-// 一开始就连不上：看看是服务器还没更新（没有这个接口）还是网络不通
 async function worldProbe() {
   try {
     const base = (window.CloudSave && CloudSave.getEndpoint ? CloudSave.getEndpoint() : '') || '';
@@ -79,7 +73,7 @@ function worldMsg(o) {
     W_.roster.clear(); for (const p of o.roster || []) W_.roster.set(p[0], p);
     try { localStorage.setItem('renying-world-line', String(o.line)); } catch (e) {}
     say(`江湖共斗 · ${o.line} 线`, 1.4, 'big', `已有 ${W_.roster.size} 位侠客在这条线上`);
-    cqLoad(true);   // 进线（含重连）：看一眼长卷，有没领的就领
+    cqLoad(true);
   } else if (o.t === 'full') {
     W_.full = true; W_.status = `${o.line} 线已满，去 ${o.line + 1} 线…`;
   } else if (o.t === 're') worldHello();
@@ -107,7 +101,6 @@ function worldEvent(e) {
   else if (e.t === 'qa') cqAdvanced(e);
   else rgEvent(e);
 }
-// 服务器的血量减去自己还没交上去的伤害；刚打过的 0.6 秒内只降不升，免得血条来回跳（服务器没认的伤害之后会补回来）
 function worldHp(m, srv) {
   const h = WORLD.hits.find(q => q[0] === m.id), pend = h ? h[1] : 0;
   const v = srv - pend;
@@ -137,7 +130,7 @@ function worldFrame(o) {
     g.state = st; g.moveName = mv; g.move = st === 'attack' && mv && g.moves[mv] ? g.moves[mv] : null;
     g.skill = sk || null; g.sp = sp || null; g.skPh = ph;
   }
-  for (const id of [...W_.ghosts.keys()]) if (!seen.has(id)) W_.ghosts.delete(id);   // 走出视野
+  for (const id of [...W_.ghosts.keys()]) if (!seen.has(id)) W_.ghosts.delete(id);
   const ms = new Set();
   for (const r of o.m || []) {
     const [id, key, x, y, hp, mh, f, warn, zi] = r;
@@ -156,7 +149,6 @@ function worldFrame(o) {
   if (o.q) cqFrame(o.q);
   for (const e of o.e || []) worldEvent(e);
 }
-// 服务器说某只妖物出招了：本机把这一招放出来，只判定会不会打到自己
 function worldAttack(e) {
   const S = WORLD.shots, dk = e.dk || 1;
   const m = WORLD.mons.get(e.m);
@@ -174,7 +166,6 @@ function worldAttack(e) {
     if (Math.abs(A.x - e.x) < e.r && A.y > -60) worldHurt(e.x, WORLD_DMG.slam * dk, 0, 0.5, true, false, '255,90,70');
   } else if (e.k === 'charge') S.push({ charge: true, x: e.x, vx: e.vx, life: e.len, dmg: WORLD_DMG.charge * dk });
 }
-// 妖物打到自己（和斩妖列传一样能格挡、能腾空闪躲开，只是这里真的会倒下）
 function worldHurt(fromX, dmg, kb, stun, launch, root, rgb) {
   const tf = A;
   if (paused || tf.invul > 0 || tf.escInvul || tf.hp <= 0 || WORLD.hurtT < 0.25) return;
@@ -191,7 +182,6 @@ function worldHurt(fromX, dmg, kb, stun, launch, root, rgb) {
   hitstop = Math.max(hitstop, 0.05); shake = Math.max(shake, 6); SFX.hit(1);
   if (tf.hp <= 0) { WORLD.deadT = WORLD_RESPAWN; tf.invul = 99; say('力竭', 1.2, 'big', `${WORLD_RESPAWN} 秒后在土地庙复活`); }
 }
-// 自己的招式打中「代理」B：伤害算到离出手的人最近的那只妖物（或妖王）身上
 function worldTargets() {
   const out = [...WORLD.mons.values()].filter(m => m.hp > 0);
   if (WORLD.boss && WORLD.boss.hp > 0) out.push(WORLD.boss);
@@ -217,7 +207,6 @@ function worldHit(att, mv, pt, target) {
   addP({ type: 'text', text: String(Math.round(dmg * 10) / 10), x: mon.x, y: (mon.T ? mon.y - mon.T.h : -230) - 20, life: 0.5, max: 0.5, rgb: '255,240,220' });
   comboUI[0].n++; comboUI[0].dmg += dmg; comboUI[0].t = 1.6;
 }
-// 进大地图（刚进来，或打完关键战回来）：本机的对局换成开放世界，B 当妖物的代理
 function worldEnterMode(heroIdx, x) {
   FOREST.on = false; B.forestProxy = false; M.worldKey = null;
   initAudio(); paused = false; showScreen(null);
@@ -244,7 +233,7 @@ function worldStart(heroIdx) {
     try {
       const s = localStorage.getItem('renying-world-line');
       line = s !== null && s !== '' ? Math.max(0, Math.min(9999, +s || 0)) : 0;
-      localStorage.setItem('renying-world-last-hero', String(heroIdx));   // 记住这次选的侠客
+      localStorage.setItem('renying-world-last-hero', String(heroIdx));
     } catch (e) { line = 0; }
   }
   worldConnect(line);
@@ -254,7 +243,6 @@ function worldLeave() {
   WORLD.on = false; worldClose(); M.worldKey = null; rgVoteUI();
   B.worldProxy = false; B.hidden = false; B.invul = 0;
 }
-// 每个逻辑步（1/120 秒）：插值同道和妖物、处理本机这边的妖物攻击、复活、上报
 function worldUpdate() {
   const W_ = WORLD;
   M.t += STEP; W_.hurtT += STEP; W_.calm += STEP;
@@ -268,17 +256,14 @@ function worldUpdate() {
   }
   const b = W_.boss;
   if (b) { b.x += (b.tx - b.x) * k; b.ph += STEP; b.flash = Math.max(0, b.flash - STEP); b.warn = Math.max(0, (b.warn || 0) - STEP); }
-  // 自己的近身招式扫过哪只妖物就算哪只（和斩妖列传一样）
   if (A.state === 'attack' && A.move && !A.hitDone && A.t >= A.move.su && A.t < A.move.su + A.move.ac) {
     const hb = hitbox(A, A.move.box), hit = worldTargets().find(m => overlap(hb, worldBox(m)));
     if (hit) { A.hitDone = true; worldHit(A, A.move, [hit.x, (hit.T ? hit.y : -50) - 50], hit); }
   }
-  // 代理 B 放在离自己最近的妖物身上，技能、飞行道具、大招都能自动瞄准它
   const near = worldTargets().sort((p, q) => Math.abs(p.x - A.x) - Math.abs(q.x - A.x))[0];
   if (near && Math.abs(near.x - A.x) < 900) { B.x = near.x; B.y = near.T ? near.y : 0; B.vx = B.vy = 0; B.invul = 0; B.hp = B.maxHp; B.state = near.T && near.T.fly ? 'launched' : 'idle'; }
   else { B.x = clamp(A.x + A.face * 600, WALL, STAGE_W - WALL); B.y = 0; B.invul = 99; }
   worldShots();
-  // 倒下：几秒后在这一段的土地庙满血站起来；不挨打 5 秒后慢慢回血
   if (W_.deadT > 0) {
     W_.deadT -= STEP; human[0].clear();
     if (A.onGround() && A.state !== 'knockdown' && A.state !== 'launched') { A.state = 'knockdown'; A.t = 0; A.vx *= 0.5; A.move = null; A.skill = null; }
@@ -326,7 +311,6 @@ function worldShots() {
   }
   WORLD.shots = S.filter(q => (q.trap || q.fire) ? !(q.done && q.life <= 0) : q.life > 0);
 }
-// 镜头：跟着自己，把附近的妖物框进来
 function worldCamera(dt) {
   const near = worldTargets().filter(m => Math.abs(m.x - A.x) < 700).map(m => m.x);
   const xs = [A.x, ...near], lo = Math.min(...xs), hi = Math.max(...xs);
@@ -334,4 +318,3 @@ function worldCamera(dt) {
   cam.x = damp(cam.x, fx, 6, dt); cam.zoom = damp(cam.zoom, clamp(1.1 - (hi - lo) / 1700, 0.62, 1.02), 3, dt);
   cam.y = damp(cam.y, Math.min(0, A.y * 0.4), 6, dt);
 }
-// 地面上的东西：每段的颜色、界碑、土地庙、妖物、飞行物、妖王（在侠客后面画）

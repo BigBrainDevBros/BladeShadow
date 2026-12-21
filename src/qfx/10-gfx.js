@@ -1,12 +1,11 @@
-/* ---------------- 渲染器 / 后期 / 材质 ---------------- */
-// 本文件：渲染器和后期（initGfx）、程序生成的贴图（makeCanvas / canvasTex）、材质（stdMat 带边缘光、windMat 随风摆）、几何缓存和合批（Batch）。
-// 找 bug 提示：画面发黑或闪烁先看 initGfx 里的色调映射和雾；卡顿先看合批数量（每种几何只建一次，存在 _geo）。
+/** @module src/qfx/10-gfx.js — 10 Gfx module. */
+
+// --- Constants & State ---
 const GFX = { time: { value: 0 }, quality: typeof dbg('quality') === 'number' ? dbg('quality') : 2 };
 const SUN_DIR = new V3(-.72, .36, -.6).normalize();
 const FOG_COL = new T.Color(0xb9a2a8);
-/* 颜色管线（一处说清）：渲染器输出 sRGB；贴图里的颜色一律当 sRGB（canvasTex 默认打上 sRGBEncoding，法线、星点这类数据贴图传 false）；
-   材质颜色分两种写法——场景里的 stdMat(hex) 按线性值直接用（地图的配色就是这么调出来的），人物、兵器按 sRGB 写，
-   传 { srgb: true } 由 stdMat 统一转成线性。要转颜色只走 srgbCol / stdMat，别在各处自己调 convertSRGBToLinear。 */
+
+// --- Internal Helpers ---
 const srgbCol = h => new T.Color(h).convertSRGBToLinear();
 
 function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -25,7 +24,10 @@ function normalFromCanvas(src, strength = 2) {
   ctx.putImageData(img, 0, 0); return out;
 }
 
+// --- Constants & State ---
 const RIM_FRAG = 'float rimF = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.6);\n outgoingLight += uRim * rimF;\n gl_FragColor = vec4( outgoingLight, diffuseColor.a );';
+
+// --- Internal Helpers ---
 function rimHook(shader) { terrU(shader); shader.uniforms.uRim = this.userData.rim; shader.fragmentShader = 'uniform vec3 uRim;\n' + shader.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', RIM_FRAG); }
 function stdMat(color, o = {}) {
   const m = new T.MeshStandardMaterial({ color, roughness: o.rough === undefined ? .82 : o.rough, metalness: o.metal || 0, flatShading: !!o.flat, side: o.side || T.FrontSide });
@@ -37,8 +39,11 @@ function stdMat(color, o = {}) {
   if (o.opacity !== undefined) { m.transparent = true; m.opacity = o.opacity; }
   return m;
 }
-/* 风：草、竹叶的顶点摆动 + 被玩家拨开 */
+
+// --- Constants & State ---
 const WIND_U = { uTime: GFX.time, uPlayer: { value: new V3() } };
+
+// --- Internal Helpers ---
 function windMat(mat, amp, hScale, push) {
   mat.onBeforeCompile = sh => {
     terrU(sh); sh.uniforms.uTime = WIND_U.uTime; sh.uniforms.uPlayer = WIND_U.uPlayer;
@@ -77,7 +82,6 @@ function initGfx(canvas) {
   scene.fog = new T.FogExp2(FOG_COL.getHex(), .0052);
   const cam = GFX.camera = new T.PerspectiveCamera(52, 1, .2, 1400);
 
-  // 光
   const hemi = GFX.hemi = new T.HemisphereLight(0x93aede, 0x6f5a48, .78); scene.add(hemi);
   const sun = GFX.sun = new T.DirectionalLight(0xffc48a, 1.22); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 10; sc.far = 220;
@@ -86,7 +90,6 @@ function initGfx(canvas) {
   const fill = GFX.fill = new T.DirectionalLight(0x6f8fd0, .32); fill.position.set(.7, .5, .6); scene.add(fill);
   GFX.flash = [0, 1].map(() => { const l = new T.PointLight(0xffffff, 0, 16, 2); l.userData.v = 0; scene.add(l); return l; });
 
-  // 天空：颜色全走 uniform，换地图时整套替换（GFX.setEnv）
   const C3 = () => ({ value: new T.Color() });
   const SU = GFX.skyU = { uSun: { value: SUN_DIR }, uTime: GFX.time, uZen: C3(), uMid: C3(), uHor: C3(), uHor2: C3(), uGlow: C3(), uHalo: C3(), uDisc: C3(), uDiscK: { value: .9992 }, uCloudD: C3(), uCloudL: C3(), uCloudG: C3(), uCov: { value: .46 }, uGround: C3(), uStars: { value: 0 }, uMoon: { value: 0 } };
   const sky = new T.Mesh(new T.SphereGeometry(1200, 40, 20), new T.ShaderMaterial({
@@ -113,7 +116,6 @@ function initGfx(canvas) {
         c = mix(uGround, c, smoothstep(-.03, .05, d.y));
         gl_FragColor = vec4(c, 1.); }`
   })); sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky); GFX.sky = sky;
-  // 环境反射：一条竖向渐变 + 几团日光，经 PMREM 预滤波
   const makeEnv = (grad, glow) => {
     const ec = makeCanvas(256, 128), eg = ec.getContext('2d'); let gr = eg.createLinearGradient(0, 0, 0, 128); for (const [o, c] of grad) gr.addColorStop(o, c); eg.fillStyle = gr; eg.fillRect(0, 0, 256, 128);
     for (const sx of [60, 316, -196]) { gr = eg.createRadialGradient(sx, 50, 0, sx, 50, 70); gr.addColorStop(0, glow[0]); gr.addColorStop(.12, glow[1]); gr.addColorStop(1, glow[2]); eg.fillStyle = gr; eg.fillRect(sx - 70, 0, 140, 110); }
@@ -126,13 +128,11 @@ function initGfx(canvas) {
     fill.color.setHex(e.fill[0]); fill.intensity = e.fill[1]; R.toneMappingExposure = e.exp || 1.02; GFX.shaft = e.shaft || 0; if (e.shaftC) mFinal.uniforms.uShaftC.value.fromArray(e.shaftC);
     FOGX.U.uFogH.value.fromArray(e.fogH || [0, 0, 0, 0]); FOGX.U.uFogSunC.value.fromArray(e.fogSun || [1, .8, .6]);
     for (const k in e.sky) { const u = SU[k], v = e.sky[k]; if (!u) continue; if (u.value && u.value.isColor) u.value.setRGB(v[0], v[1], v[2]); else u.value = v; }
-    // 预滤波结果是一张渲染目标，换图时连目标一起释放
     const old = GFX.env, oldRT = GFX.envRT; GFX.envRT = makeEnv(e.envGrad, e.envGlow); GFX.env = GFX.envRT ? GFX.envRT.texture : null;
     if (old) scene.traverse(o => { if (!o.material) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.envMap === old) m.envMap = GFX.env; });
     if (oldRT) oldRT.dispose();
   };
 
-  // ---- 后期：泛光 + 暗角 + 调色 ----
   const tri = new T.BufferGeometry();
   tri.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   tri.setAttribute('uv', new T.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
@@ -142,7 +142,6 @@ function initGfx(canvas) {
   const mBlur = pm(`varying vec2 vUv; uniform sampler2D tD; uniform vec2 uDir;
     void main(){ vec3 c = texture2D(tD, vUv).rgb * .2270; c += (texture2D(tD, vUv + uDir*1.385).rgb + texture2D(tD, vUv - uDir*1.385).rgb) * .3162;
       c += (texture2D(tD, vUv + uDir*3.231).rgb + texture2D(tD, vUv - uDir*3.231).rgb) * .0703; gl_FragColor = vec4(c, 1.); }`, { tD: { value: null }, uDir: { value: new T.Vector2() } });
-  /* 体积光：把亮部朝太阳在屏幕上的位置做径向拖影，被山、树挡住的地方自然留出暗条 */
   const mShaft = pm(`varying vec2 vUv; uniform sampler2D tD; uniform vec2 uSun; uniform float uK;
     void main(){ vec2 d = (uSun - vUv) * (1. / 48.); vec2 uv = vUv; float w = 1.; vec3 s = vec3(0.);
       for (int i = 0; i < 48; i++) { s += texture2D(tD, uv).rgb * w; w *= .962; uv += d; }
@@ -166,7 +165,7 @@ function initGfx(canvas) {
   GFX.resize = (w, h, pr) => {
     R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
     const W = Math.max(2, Math.floor(w * pr)), H = Math.max(2, Math.floor(h * pr)), key = W + 'x' + H + ':' + (GFX.quality >= 1 ? 4 : 0);
-    if (key === GFX.rtKey) return;   // 尺寸和抗锯齿都没变：留着现有的离屏缓冲，不重建
+    if (key === GFX.rtKey) return;
     GFX.rtKey = key;
     [rtS, rtA, rtB, rtC, rtD, rtE, rtF].forEach(r => r && r.dispose());
     if (R.capabilities.isWebGL2) { rtS = new T.WebGLMultisampleRenderTarget(W, H, { minFilter: T.LinearFilter, magFilter: T.LinearFilter }); rtS.samples = GFX.quality >= 1 ? 4 : 0; }
@@ -184,21 +183,20 @@ function initGfx(canvas) {
     mBlur.uniforms.tD.value = rtB.texture; mBlur.uniforms.uDir.value.set(0, 1 / rtC.height); pass(mBlur, rtC);
     mBlur.uniforms.tD.value = rtC.texture; mBlur.uniforms.uDir.value.set(1.6 / rtD.width, 0); pass(mBlur, rtD);
     mBlur.uniforms.tD.value = rtD.texture; mBlur.uniforms.uDir.value.set(0, 1.6 / rtE.height); pass(mBlur, rtE);
-    // 体积光：太阳在镜头前方才画
     let sk = 0; if (GFX.shaft > 0) { _sv.copy(SUN_DIR).multiplyScalar(1000).add(cam.position); _sv.project(cam); cam.getWorldDirection(_sd); const front = _sd.dot(SUN_DIR); if (front > 0 && _sv.z < 1) { const ox = Math.max(0, Math.abs(_sv.x) - 1), oy = Math.max(0, Math.abs(_sv.y) - 1); sk = GFX.shaft * sstep(0, .5, front) * (1 - sstep(0, .8, Math.hypot(ox, oy))); } }
     mFinal.uniforms.uShaft.value = sk; if (sk > 0) { mShaft.uniforms.tD.value = rtA.texture; mShaft.uniforms.uSun.value.set(_sv.x * .5 + .5, _sv.y * .5 + .5); mShaft.uniforms.uK.value = 1; pass(mShaft, rtF); mFinal.uniforms.tR.value = rtF.texture; }
     mFinal.uniforms.tS.value = rtS.texture; mFinal.uniforms.tB1.value = rtC.texture; mFinal.uniforms.tB2.value = rtE.texture; pass(mFinal, null);
   };
-  // 太阳阴影跟随
   const tmp = new V3();
   GFX.followSun = p => { tmp.set(Math.round(p.x), gH(p.x, p.z), Math.round(p.z)); sun.target.position.copy(tmp); sun.position.copy(tmp).addScaledVector(SUN_DIR, 110); sun.target.updateMatrixWorld(); };
   GFX.flashAt = (pos, color, intensity) => { const l = GFX.flash[0].userData.v <= GFX.flash[1].userData.v ? GFX.flash[0] : GFX.flash[1]; l.position.copy(pos); l.position.y += 1.2 + gH(pos.x, pos.z); l.color.set(color); l.userData.v = intensity; };
   GFX.updateFlash = dt => { for (const l of GFX.flash) { l.userData.v = Math.max(0, l.userData.v - dt * 14 * (l.userData.v + .3)); l.intensity = l.userData.v; } };
 }
 
-/* ---------------- 几何缓存 ---------------- */
-/* 共用几何缓存：打上 cached 标记，换地图时不释放 */
+// --- Constants & State ---
 const _geo = {};
+
+// --- Internal Helpers ---
 function geoC(k, mk) { let g = _geo[k]; if (!g) { g = _geo[k] = mk(); g.userData.cached = true; } return g; }
 function cylG(rt, rb, h, seg = 10, open = false) { return geoC('c' + rt + '_' + rb + '_' + h + '_' + seg + open, () => new T.CylinderGeometry(rt, rb, h, seg, 1, open)); }
 function sphG(r, w = 14, h = 10) { return geoC('s' + r + '_' + w + '_' + h, () => new T.SphereGeometry(r, w, h)); }
@@ -208,7 +206,6 @@ function icoG(r, d = 1) { return geoC('i' + r + '_' + d, () => new T.Icosahedron
 function mesh(geo, mat, x = 0, y = 0, z = 0, parent) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); if (parent) parent.add(m); return m; }
 function group(x = 0, y = 0, z = 0, parent) { const g = new T.Group(); g.position.set(x, y, z); if (parent) parent.add(g); return g; }
 
-/* 实例批次：攒矩阵，一次绘制 */
 class Batch {
   constructor(geo, mat, shadow = true) { this.geo = geo; this.mat = mat; this.m = []; this.c = []; this.shadow = shadow; }
   add(pos, quat, scale, color) { const mt = new T.Matrix4(); mt.compose(pos, quat || Batch.Q0, scale || Batch.S1); this.m.push(mt); this.c.push(color || null); return this; }
@@ -218,5 +215,7 @@ class Batch {
     im.castShadow = this.shadow; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im;
   }
 }
+
+// --- Module Execution ---
 Batch.Q0 = new T.Quaternion(); Batch.S1 = new V3(1, 1, 1);
 

@@ -1,18 +1,11 @@
-/* ---------------- 同袍肉鸽：两到四人一起闯同一张路线图 ----------------
-// 本文件：同袍肉鸽的联机（两到四人）：PeerJS 传输（或本机调试用 BroadcastChannel）、房主 / 同袍的收发、
-// 伤害和弹反的拦截、同袍的身影（ghost*）、敌人由房主计算再同步给大家。
-// 找 bug 提示：联机只有房主算敌人，同袍那边的敌人是照着房主发来的状态摆的；两边不一致先查 coopOut / coopIn。
-   房主的网页说了算：路线、出敌、敌人的一举一动都在房主这边算，每秒十五次发给同袍；
-   每个人只管自己的剑：自己砍中了敌人，把伤害报给房主；敌人的刀砍到谁，房主告诉谁，由那人自己的网页判定弹反、闪避。
-   飞行物和地面预警每台都放一份，各自只算打没打中自己。
-   直连走 PeerJS（和刃影同一套），房主用「前缀 + 4 位房间码」登记，同袍按房间码找过来。
-   每多一位同袍：敌人气血 +35%（首领 +45%）、伤害 +6%，每拨多约两成人。 */
+/** @module src/qfx/69-coop.js — 69 Coop module. */
+
+// --- Constants & State ---
 const COOP_V = 1, COOP_MAX = 4, COOP_PREFIX = 'qfx-coop-';
 const COOP_ICE = [
   { urls: 'stun:stun.qq.com:3478' }, { urls: 'stun:stun.miwifi.com:3478' }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' },
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
 ];
-/* 同袍的衣色：0 号是房主 */
 const COOP_COLORS = [
   { robe: 0xeeebe4, coat: 0xd3e2dc, accent: 0xb3261e, jade: 0x7fd8b8 },
   { robe: 0x2f5d62, coat: 0x9cc7c0, accent: 0xe0b24a, jade: 0xf0e2b6 },
@@ -24,11 +17,12 @@ const Net = {
   on: false, host: false, me: 0, code: '', started: false, peer: null, link: null, links: new Map(),
   players: [], ghosts: new Map(), byId: new Map(), nid: 1, sendT: 0, snapT: 0, tgt: null, ready: new Set(), votes: {}, mapAt: 0, revT: {},
 };
+
+// --- Internal Helpers ---
 const coopN = () => Net.on ? Math.max(1, Net.players.length) : 1;
 const coopName = id => (Net.players.find(p => p.id === id) || {}).name || '同袍';
 const coopSlot = id => Math.max(0, Net.players.findIndex(p => p.id === id));
 
-/* ---------- 传输：PeerJS；调试时可换成同一浏览器里的 BroadcastChannel ---------- */
 function coopLoadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
 async function coopPeerLib() {
   if (window.Peer) return window.Peer;
@@ -38,7 +32,6 @@ async function coopPeerLib() {
   }
   throw new Error('联机组件没加载上，检查一下网络');
 }
-/* 刃影的服务器能发中转（TURN）凭据：在刃影里打开时借来用，打不通直连的网络（校园网等）也能走中转 */
 async function coopIce() {
   let base = ''; try { const cs = window.CloudSave || (parent !== window && parent.CloudSave); base = cs && cs.getEndpoint ? cs.getEndpoint() || '' : ''; } catch (_) {}
   if (!base || typeof fetch !== 'function') return COOP_ICE;
@@ -53,11 +46,13 @@ function coopWrap(c) {
   c.on('data', m => { if (m && typeof m === 'object' && L.onmsg) L.onmsg(m); }); c.on('close', bye); c.on('error', bye);
   return L;
 }
+
+// --- Constants & State ---
 const CoopPJ = {
   async host(code, onConn, done) {
     const P = await coopPeerLib(), peer = new P(COOP_PREFIX + code, await coopPeerOpts());
     peer.on('open', () => done(null)); peer.on('error', e => done(e && e.type === 'unavailable-id' ? 'taken' : (e && e.type) || 'error'));
-    peer.on('connection', c => c.on('open', () => { if (c._qfx) return; c._qfx = 1; onConn(coopWrap(c)); }));   // 有的版本 open 会报两次
+    peer.on('connection', c => c.on('open', () => { if (c._qfx) return; c._qfx = 1; onConn(coopWrap(c)); }));
     return { close: () => { try { peer.destroy(); } catch (_) {} } };
   },
   async join(code, done) {
@@ -83,15 +78,17 @@ const CoopBC = {
     setTimeout(() => done(null, L), 0); return { close: () => ch.close() };
   },
 };
+
+// --- Internal Helpers ---
 const coopT = () => dbg('coopBC') ? CoopBC : CoopPJ;
 
-/* ---------- 收发 ---------- */
-Net.send = m => { if (!Net.on) return; if (Net.host) Net.recv(0, m); else if (Net.link) Net.link.send(m); };   // 同袍 → 房主
-Net.bcast = (m, skip) => { for (const [id, L] of Net.links) if (id !== skip) L.send(m); };                        // 房主 → 所有同袍
+// --- Module Execution ---
+Net.send = m => { if (!Net.on) return; if (Net.host) Net.recv(0, m); else if (Net.link) Net.link.send(m); };
+Net.bcast = (m, skip) => { for (const [id, L] of Net.links) if (id !== skip) L.send(m); };
 Net.sendTo = (id, m) => { if (id === Net.me) Net.onMsg(m); else { const L = Net.links.get(id); if (L) L.send(m); } };
 Net.lobby = () => { const m = { t: 'lob', ps: Net.players, code: Net.code }; Net.bcast(m); coopLobbyUI(); };
 
-/* 建房：随机四位房间码，被占了就换一个 */
+// --- Internal Helpers ---
 async function coopHost() {
   coopLeave(); coopSaveName(); Net.host = true; Net.me = 0; Net.players = [{ id: 0, name: coopMyName() }]; coopMsg('正在登记房间……');
   for (let k = 0; k < 4; k++) {
@@ -104,7 +101,11 @@ function coopHostDone(code, e) {
   if (e === 'taken') return; if (e) { coopMsg('建房失败：' + e + '。换个网络再试试'); Net.on = false; Net.host = false; return; }
   Net.on = true; Net.code = code; coopBeatOn(); coopMsg('把房间码告诉同袍，人齐了点「开局」'); coopLobbyUI();
 }
+
+// --- Constants & State ---
 let coopNextId = 1;
+
+// --- Internal Helpers ---
 function coopOnConn(L) {
   L.seen = performance.now();
   L.onmsg = m => {
@@ -140,15 +141,17 @@ function coopLeave() {
   Object.assign(Net, { on: false, host: false, me: 0, code: '', started: false, peer: null, link: null, links: new Map(), players: [], ghosts: new Map(), byId: new Map(), nid: 1, tgt: null, ready: new Set(), votes: {}, revT: {} });
   coopNextId = 1;
 }
-/* 心跳：两秒一次；十五秒没动静就当断了（关掉网页、断网时连接不一定会报） */
 function coopBeatOn() { clearInterval(Net.hbI); Net.hbI = setInterval(coopBeat, 2000); }
 function coopBeat() {
   if (!Net.on) return; const now = performance.now();
   if (Net.host) { Net.bcast({ t: 'hb' }); for (const [id, L] of [...Net.links]) if (now - (L.seen || now) > 15000) { L.onclose = null; L.close(); Net.links.delete(id); coopDrop(id); } }
   else { Net.send({ t: 'hb' }); if (now - (Net.hostSeen || now) > 15000) coopLost(); }
 }
+
+// --- Module Execution ---
 addEventListener('pagehide', () => { if (Net.on) coopLeave(); });
-/* 有人走了：房主把他从名单里拿掉；房主走了，大家这一局就散了 */
+
+// --- Internal Helpers ---
 function coopDrop(id) {
   Net.players = Net.players.filter(p => p.id !== id); const g = Net.ghosts.get(id); if (g) ghostDrop(g); Net.ghosts.delete(id); Net.ready.delete(id); delete Net.votes[id];
   Net.bcast({ t: 'gone', id }); Net.lobby(); if (Net.started) { UI.toast(`${coopNameOf(id)}离开了`, 2.4); coopMapInfo(); }
@@ -160,7 +163,7 @@ function coopLost() {
   else coopMsg('和房主断开了');
 }
 
-/* ---------- 房主收到同袍的消息 ---------- */
+// --- Module Execution ---
 Net.recv = (id, m) => {
   const g = Net.ghosts.get(id);
   switch (m.t) {
@@ -173,7 +176,6 @@ Net.recv = (id, m) => {
     case 'rev': if (m.to === Net.me) coopRevived(coopNameOf(id)); else Net.sendTo(m.to, { t: 'rev', by: id }); return;
   }
 };
-/* ---------- 同袍收到房主（或房主自己转来）的消息 ---------- */
 Net.onMsg = m => {
   switch (m.t) {
     case 'wel': Net.me = m.id; return;
@@ -196,8 +198,11 @@ Net.onMsg = m => {
     case 'over': if (G.state !== 'over' && G.state !== 'title') Game.over(false); return;
   }
 };
-/* 房主替某位同袍做事：把「玩家」暂时换成他（位置、状态），敌人的刀就落在他身上 */
+
+// --- Constants & State ---
 const _sv = {};
+
+// --- Internal Helpers ---
 function coopIn(g) {
   Object.assign(_sv, { pos: Pl.pos, vel: Pl.vel, state: Pl.state, st: Pl.st, iframe: Pl.iframe, yaw: Pl.yaw, speedN: Pl.speedN, lock: Pl.lock });
   Pl.pos = g.pos; Pl.vel = g.vel; Pl.state = g.state; Pl.st = g.pst; Pl.iframe = g.ifr; Pl.yaw = g.yaw; Pl.speedN = g.speedN; Net.tgt = g;
@@ -205,8 +210,10 @@ function coopIn(g) {
 function coopOut() { const lock = Pl.lock; Object.assign(Pl, _sv); if (lock === null) Pl.lock = null; Net.tgt = null; }
 function coopAs(g, f) { if (!g) return f(); coopIn(g); try { return f(); } finally { coopOut(); } }
 
-/* ---------- 拦截：伤害、弹反、挨打都绕一道 ---------- */
+// --- Constants & State ---
 const hurtLocal = hurtPlayer, dmgLocal = damageEnemy, parryLocal = parriedBy, pdmgLocal = playerDamage, projLocal = spawnProj;
+
+// --- Module Execution ---
 hurtPlayer = function (dmg, sx, sz, o = {}) {
   const g = Net.tgt; if (!g) return hurtLocal(dmg, sx, sz, o);
   if (g.state === 'dead') return false;
@@ -216,7 +223,6 @@ damageEnemy = function (e, dmg, o = {}) {
   if (!Net.on || Net.host || Net.applying || !e.nid) return dmgLocal(e, dmg, o);
   if (e.state === 'dead' || e.state === 'spawn' && e.st < .25) return false;
   Net.send({ t: 'dmg', id: e.nid, d: Math.round(dmg * 10) / 10, c: o.crit ? 1 : 0, kx: o.kx, kz: o.kz, po: o.poise, cl: o.cls });
-  // 先在本机报个数、闪一下；真正的气血以房主为准
   const d = Math.max(1, Math.round(dmg * (e.stun > 0 ? 1.3 : 1))); e.hp = Math.max(1, e.hp - d); e.flash = 1;
   FX.num({ x: e.pos.x, y: e.hitY + .7, z: e.pos.z }, '' + d, o.crit ? 'crit' : (o.cls || ''), o.crit ? 1 : .8);
   return true;
@@ -231,15 +237,14 @@ playerDamage = function (e, mult, o) {
   if (r && (e.slowT > s0 || e.burnT > b0)) Net.send({ t: 'stt', id: e.nid, s: e.slowT > s0 ? e.slowT : 0, b: e.burnT > b0 ? e.burnT : 0, bd: e.burnDps });
   return r;
 };
-/* 敌人的飞行物记下是冲谁去的：追踪弹在每台网页上都追同一个人 */
 spawnProj = function (o) { const p = projLocal(o); if (Net.on && Net.host && p.enemy && p.tgt === undefined) p.tgt = Net.tgt ? Net.tgt.id : Net.me; return p; };
+
+// --- Internal Helpers ---
 function coopAim(p) { if (Net.on && p.tgt !== undefined && p.tgt !== Net.me) { const g = Net.ghosts.get(p.tgt); if (g && g.state !== 'dead') return g.pos; } return Pl.pos; }
 
-/* ---------- 同袍的身影 ---------- */
 function nameTag(name, slot) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const g = cv.getContext('2d');
   g.font = '600 34px "Noto Serif SC", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(name, 128, 32); g.fillStyle = COOP_TAG[slot % 4]; g.fillText(name, 128, 32);
-  // 用一块面片当名牌（每帧转向镜头）
   const s = new T.Mesh(new T.PlaneGeometry(1.6, .4), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), depthWrite: false, transparent: true, fog: false, toneMapped: false })); s.position.y = 2.2; s.renderOrder = 9; return s;
 }
 function ghostMake(id) {
@@ -254,7 +259,11 @@ function ghostState(id, m) {
   if (!g.net) g.pos.set(m.x, 0, m.z); g.net = m; g.seen = performance.now();
   g.vel.set(m.vx || 0, 0, m.vz || 0); g.state = m.st; g.pst = m.ps || 0; g.ifr = m.i ? .2 : 0; g.speedN = m.s || 0; g.busy = !!m.bz; g.hp = m.hp; g.mhp = m.mh; g.lv = m.lv;
 }
+
+// --- Constants & State ---
 const _gb = new V3(), _gt = new V3();
+
+// --- Internal Helpers ---
 function ghostTick(g, dt) {
   const m = g.net; if (!m) return; const vis = G.state !== 'title';
   g.rig.root.visible = vis; if (!vis) return;
@@ -269,12 +278,12 @@ function ghostTick(g, dt) {
   if (a && a.u > (a.w || 0) * .9 && a.u < (a.a || 1) + .05) { g.rig.bladePts(_gb, _gt); g.trail.push(_gb, _gt); } g.trail.update(dt);
 }
 
-/* ---------- 敌人：房主照常算，同袍只摆姿势 ---------- */
+// --- Constants & State ---
 const COOP_ST = ['spawn', 'idle', 'chase', 'windup', 'active', 'recover', 'stagger', 'down', 'dead', 'return'];
+
+// --- Internal Helpers ---
 function coopPickTarget(e) {
-  // 盯住一个人，隔一会儿看看有没有更近的（近了三成才换），倒下的不打
   e.tgtT = (e.tgtT || 0) - 1; const cur = e.tgtId === undefined ? null : e.tgtId;
-  // 正在挑机缘、暂停的人先不打
   const alive = id => { if (id === Net.me) return Pl.state !== 'dead' && G.state === 'playing'; const g = Net.ghosts.get(id); return !!(g && g.net && g.state !== 'dead' && !g.busy); };
   const pos = id => id === Net.me ? Pl.pos : Net.ghosts.get(id).pos;
   if (cur === null || !alive(cur) || e.tgtT <= 0) {
@@ -294,7 +303,6 @@ function coopEnemies(dt) {
     if (!ok) { if (e.nid && !e.nk) Net.bcast({ t: 'k', id: e.nid }); Net.byId.delete(e.nid); G.enemies.splice(i, 1); }
   }
 }
-/* 房主：新出的敌人、飞行物、地面预警，倒下的敌人，按帧广播；敌人的位置姿态每秒十五次 */
 function coopHostSync(dt) {
   for (const e of G.enemies) {
     if (!e.nid) { e.nid = Net.nid++; Net.byId.set(e.nid, e); Net.bcast({ t: 'sp', id: e.nid, ty: e.type, x: e.pos.x, z: e.pos.z, y: e.yaw, el: e.elite ? 1 : 0, lv: e.lv, hp: e.hp, mh: e.maxHp, dk: e.dmgK, cl: e.clone ? 1 : 0, nm: e.name }); }
@@ -332,7 +340,6 @@ function coopSnap(m) {
     e.phase = r[10]; e.poiseD = r[11];
   }
 }
-/* 出手那一下的声音和刀光（伤害由房主判） */
 function coopActFx(e, tx, tz) {
   const a = e.atk; if (!a) return; const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw); if (e.tele && a.kind !== 'leap') e.tele = null;
   if (a.kind === 'melee') { Snd.swing(e.cfg.mass > 2 ? 1 : 0); if (a.anim === 'sweepRL' || a.anim === 'sweepLR') FX.slash({ x: e.pos.x, y: e.hitY, z: e.pos.z, yaw: e.yaw, dir: a.anim === 'sweepRL' ? 1 : -1, roll: a.anim === 'sweepRL' ? .1 : -.3, r: a.shape.r * .98, arc: a.shape.arc, color: 0xff5a32, dur: .2, inten: 1.2 }); }
@@ -343,7 +350,6 @@ function coopActFx(e, tx, tz) {
   else if (a.kind === 'cast' || a.kind === 'rain') Snd.cast();
   else if (a.kind === 'summon') { UI.banner('喽啰何在', '', 'red'); Snd.gong(); }
 }
-/* 同袍这边的敌人：位置跟着房主走，动作按房主给的状态和进度放 */
 function puppetEnemy(e, dt, t) {
   const c = e.cfg, rig = e.rig; e.st += dt; e.flash = Math.max(0, e.flash - Math.max(dt, .004) * 9); e.stun -= dt;
   let speed = 0, action = null, rate = 14, rootY = c.float ? c.float + Math.sin(t * 2 + rig.phase) * .12 : 0, fall = 0, hurt = 0, glow = 0, trail = false;
@@ -388,7 +394,6 @@ function puppetEnemy(e, dt, t) {
   return true;
 }
 
-/* ---------- 每帧：发自己的状态、画同袍、扶人 ---------- */
 function coopTick(dt, rdt) {
   if (!Net.on || !Net.started) return;
   if (Net.host) coopHostSync(dt);
@@ -401,23 +406,19 @@ function coopTick(dt, rdt) {
   }
   for (const g of Net.ghosts.values()) ghostTick(g, rdt);
   Net.hudT = (Net.hudT || 0) - rdt; if (Net.hudT <= 0) { Net.hudT = .25; coopHud(); }
-  // 倒下的同袍：站到他身边两秒半就扶起来
   if (Pl.state !== 'dead' && G.state === 'playing') for (const g of Net.ghosts.values()) {
     if (g.state !== 'dead') { Net.revT[g.id] = 0; continue; }
     const near = Math.hypot(g.pos.x - Pl.pos.x, g.pos.z - Pl.pos.z) < 2.4; Net.revT[g.id] = near ? (Net.revT[g.id] || 0) + dt : 0;
     if (near && Math.floor((Net.revT[g.id] - dt) * 2) !== Math.floor(Net.revT[g.id] * 2)) UI.toast(`正在扶起${g.name} · ${Math.min(100, Math.round(Net.revT[g.id] / 2.5 * 100))}%`, .8);
     if (Net.revT[g.id] >= 2.5) { Net.revT[g.id] = -9; Net.send({ t: 'rev', to: g.id }); FX.pillar(g.pos, 0x8be0a0, 4); Snd.level(); }
   }
-  // 房主：全都倒了，这一局就结束
   if (Net.host && Pl.state === 'dead' && G.state === 'playing' && [...Net.ghosts.values()].every(g => g.state === 'dead' || !g.net) && G.deathT > 2.4) { Net.bcast({ t: 'over' }); Game.over(false); }
 }
-/* 左上角：同袍的气血 */
 function coopHud() {
   const el = $('coopHud'), gs = [...Net.ghosts.values()].filter(g => g.net); el.hidden = !gs.length; if (!gs.length) return;
   el.innerHTML = gs.map(g => `<div class="${g.state === 'dead' ? 'down' : ''}"><span style="color:${COOP_TAG[g.slot % 4]}">${g.name}${g.state === 'dead' ? ' · 倒地' : g.busy ? ' · 挑机缘' : ''}</span><i><b style="width:${Math.round(sat((g.hp || 0) / (g.mhp || 1)) * 100)}%"></b></i></div>`).join('');
 }
 function coopAnyAlive() { return Pl.state !== 'dead' || [...Net.ghosts.values()].some(g => g.net && g.state !== 'dead'); }
-/* 自己倒下：画面发灰，等人扶或者等这一处打完 */
 function coopDeadTick(rdt) {
   G.deathT += rdt; GFX.final.uniforms.uGray.value = Math.min(.75, G.deathT / 1.5); G.slowT = 0; G.enemyTS = 1;
   if (G.deathT - rdt <= .6 && G.deathT > .6) { UI.banner('力竭倒地', '同袍站到身边能扶你起来 · 这一处打完也会醒', 'red'); }
@@ -428,16 +429,21 @@ function coopRevive(k) {
 }
 function coopRevived(by) { if (Pl.state !== 'dead') return; coopRevive(.35); UI.banner('起身', `${by}把你扶了起来`, 'gold'); }
 function coopReviveAll() { if (Pl.state === 'dead') { coopRevive(.3); UI.toast('缓过一口气 · 气血三成', 2); } }
-/* 同袍那边只跑两个计时：一章打完的过场、一处打完的结算 */
 function coopClientStage(dt) {
   if (G.clearT > 0) { G.clearT -= dt; if (G.clearT <= 0) Game.chapterClear(); return; }
   if (G.rlDoneT > 0) { G.rlDoneT -= dt; if (G.rlDoneT <= 0) Run.afterFight(); }
 }
 
-/* ---------- 路线：房主择路，同袍只能提建议 ---------- */
+// --- Constants & State ---
 const runGo = Run.go.bind(Run), runFight = Run.fight.bind(Run), runWon = Run.won.bind(Run), runShowMap = Run.showMap.bind(Run), runSave = Run.save.bind(Run), runEvent = Run.event.bind(Run), runNext = Run.nextChapter.bind(Run), runTip = Run.tip.bind(Run);
+
+// --- Module Execution ---
 Run.save = function () { if (!Net.on) runSave(); };
+
+// --- Internal Helpers ---
 const coopWait = () => Net.players.filter(p => p.id !== 0 && !Net.ready.has(p.id)).map(p => p.name);
+
+// --- Module Execution ---
 Run.go = function (id) {
   if (!Net.on) return runGo(id);
   if (G.state !== 'rlmap' || !this.reach().includes(id)) return;
@@ -447,8 +453,9 @@ Run.go = function (id) {
   const n = this.map.nodes[id], m = { t: 'go', n: id }; if (n.t === 'event') m.ev = coopPickEv();
   Run.forceEv = m.ev; Net.ready.clear(); Net.votes = {}; Net.bcast(m); runGo(id);
 };
+
+// --- Internal Helpers ---
 function coopPickEv() { const seen = Run.seenEv || new Set(), pool = EVENTS.filter(e => !seen.has(e.id) && (!e.ch || e.ch.includes(Run.ch))); return pick(pool.length ? pool : EVENTS).id; }
-/* 同袍：跟着房主走。遇上战斗就等房主那边开打的消息 */
 function coopGo(m) {
   if (G.state === 'title' || G.state === 'over') return;
   for (const id of ['levelup', 'shop', 'event', 'rlmap', 'interlude']) $(id).hidden = true;
@@ -456,6 +463,8 @@ function coopGo(m) {
   if (n.t === 'fight' || n.t === 'elite' || n.t === 'boss') { Run.at = m.n; Run.path.push(m.n); Run.step++; Run.node = n; G.state = 'coopwait'; return; }
   G.state = 'rlmap'; runGo(m.n);
 }
+
+// --- Module Execution ---
 Run.fight = function (n, waves) {
   if (!Net.on) return runFight(n, waves);
   if (Net.host) {
@@ -464,11 +473,15 @@ Run.fight = function (n, waves) {
   }
   runFight(n, waves); G.queue = [];
 };
+
+// --- Internal Helpers ---
 function coopFight(m) {
   for (const id of ['levelup', 'shop', 'event', 'rlmap', 'interlude']) $(id).hidden = true;
   clearField(); const base = Run.map.nodes[m.n] || Run.node; Run.node = base; Run.bounty = m.b;
   Run.fight({ ...base, t: m.nt }, m.w);
 }
+
+// --- Module Execution ---
 Run.won = function () { if (Net.on && Net.host) { Net.bcast({ t: 'won' }); coopReviveAll(); } return runWon(); };
 Run.event = function () {
   if (!Net.on || !Run.forceEv) return runEvent();
@@ -481,15 +494,21 @@ Run.nextChapter = function () {
   if (!Net.host) { UI.toast('等房主启程', 1.8); $('btnIlGo').textContent = '等房主启程'; return; }
   this.ch++; this.map = genMap(); this.at = -1; this.path = []; this.node = null; Net.ready.clear(); Net.bcast({ t: 'chap', ch: this.ch, map: this.map }); Game.enterChapter(this.ch);
 };
+
+// --- Internal Helpers ---
 function coopChapter(m) {
   if (G.state === 'title' || G.state === 'over') return; $('btnIlGo').textContent = '启程';
   Run.ch = m.ch; Run.map = m.map; Run.at = -1; Run.path = []; Run.node = null; Game.enterChapter(m.ch);
 }
+
+// --- Module Execution ---
 Run.showMap = function () {
   runShowMap(); if (!Net.on) return;
   Net.mapAt = performance.now(); if (!Net.host) Net.send({ t: 'rdy', at: Run.at }); coopMapInfo();
 };
 Run.tip = function (n) { runTip(n); if (Net.on && !n) $('rmTip').textContent = Net.host ? '你是房主：由你择路，同袍的建议显示在下面' : '由房主择路 · 点一处可以给房主提个建议'; };
+
+// --- Internal Helpers ---
 function coopMapInfo() {
   const el = $('rmCoop'); if (!el) return; el.hidden = !Net.on; $('btnRmLeave').textContent = Net.on ? '退出联机' : '暂离 · 已存档'; if (!Net.on || G.state !== 'rlmap') return;
   const ns = Run.map.nodes, lines = Net.players.map(p => {
@@ -497,12 +516,10 @@ function coopMapInfo() {
     return `<span style="color:${COOP_TAG[coopSlot(p.id) % 4]}">${p.name}${p.id === 0 ? '（房主）' : ''}</span>${Net.host ? (ok ? ' 已到' : ' 还在路上') : ''}${v !== undefined && v !== null && ns[v] ? ' · 想走' + NODE[ns[v].t].n : ''}`;
   });
   el.innerHTML = lines.join('<br>');
-  // 同袍想走的那一处，在图上描一圈
   const want = new Set(Object.values(Net.votes).concat(Net.myVote ?? []));
   for (const g of document.querySelectorAll('#rmSvg .nd')) g.classList.toggle('voted', want.has(+g.dataset.n));
 }
 
-/* ---------- 大厅 ---------- */
 const coopMyName = () => (($('coopName') && $('coopName').value.trim()) || Save.load().coopName || '无名侠客').slice(0, 8);
 function coopSaveName() { const v = $('coopName').value.trim().slice(0, 8); if (v) { Save.load().coopName = v; Save.write(); } }
 function coopMsg(s) { const el = $('coopMsg'); if (el) el.textContent = s; }
@@ -515,7 +532,6 @@ function coopLobbyUI() {
   $('coopList').innerHTML = Net.players.map(p => `<span style="border-color:${COOP_TAG[coopSlot(p.id) % 4]};color:${COOP_TAG[coopSlot(p.id) % 4]}">${p.name}${p.id === 0 ? ' · 房主' : ''}${p.id === Net.me ? ' · 你' : ''}</span>`).join('');
   $('btnCoopGo').textContent = `开局 · ${Net.players.length} 人`;
 }
-/* 房主开局：把第一章的路线图发给大家，各自带着自己藏经阁的修为上路 */
 function coopGoAll() {
   if (!Net.on || !Net.host || Net.started) return;
   const asc = 0; Run.begin(asc); const m = { t: 'start', asc, map: Run.map, ps: Net.players }; Net.bcast(m); coopStart(m);
@@ -525,14 +541,23 @@ function coopStart(m) {
   resetGame(); Run.begin(m.asc || 0); Run.map = m.map; applyMetaStart(); Net.ready.clear(); Net.votes = {};
   Game.enterChapter(0);
 }
-/* 清场时顺手清掉编号 */
+
+// --- Constants & State ---
 const clearLocal = clearField;
+
+// --- Module Execution ---
 clearField = function () { clearLocal(); Net.byId.clear(); };
-/* 出生点按座次错开一点 */
+
+// --- Constants & State ---
 const placeLocal = placePlayer;
+
+// --- Module Execution ---
 placePlayer = function () { placeLocal(); if (Net.on && Net.started) { const s = coopSlot(Net.me); Pl.pos.x += (s - (coopN() - 1) / 2) * 1.8; Cam.look.set(Pl.pos.x, 1.5, Pl.pos.z); } };
-/* 难度：每多一人，敌人气血 +35%（首领 +45%），伤害 +6% */
+
+// --- Constants & State ---
 const spawnLocal = spawnEnemy;
+
+// --- Module Execution ---
 spawnEnemy = function (type, x, z, o) {
   const e = spawnLocal(type, x, z, o); const k = coopN() - 1;
   if (Net.on && Net.host && Net.started && k > 0) { e.maxHp = Math.round(e.maxHp * (1 + (e.boss ? .45 : .35) * k)); e.hp = e.maxHp; e.dmgK *= 1 + .06 * k; }

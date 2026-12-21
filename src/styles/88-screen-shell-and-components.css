@@ -1,15 +1,5 @@
-/* 第 88 层：统一页面骨架和基础组件。新页面和迁移过来的页面都用这里的写法，不要在页面自己的样式里再写一遍。
-   页面骨架（docs/design/screen-shell.md 有完整说明）：
-     <div class="panel shell">
-       <header class="shell-head"> 标题 .shell-title（h2 + 可选 .shell-sub）和右上角 .shell-actions（返回等）</header>
-       <nav class="shell-tabs"> 可选：分页条 </nav>
-       <div class="shell-body"> 内容区：内容多了只滚这一块，页眉和底栏不动 </div>
-       <footer class="shell-foot"> 主操作栏：主按钮放最右边 </footer>
-     </div>
-   放在样式表最后，靠层叠顺序取胜，不需要 !important。
-   找 bug 提示：页面整页滚动而不是内容区滚动，多半是 .panel.shell 外面还有一层限高的容器，或者 .shell-body 少了 min-height: 0。 */
+/* src/styles/88-screen-shell-and-components.css — 88 Screen Shell And Components stylesheet. */
 
-/* ---------- 页面骨架 ---------- */
 .panel.shell {
   display: flex; flex-direction: column; text-align: left;
   max-height: calc(100% - var(--sp-5)); margin: var(--sp-2) auto; padding: 0;
@@ -34,9 +24,9 @@
   padding: var(--sp-3) var(--sp-6) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line);
 }
 .shell-foot .go { margin: 0; }
-.shell-foot > :first-child:not(:only-child) { margin-right: auto; }   /* 一排按钮时最左边那个靠左，主按钮留在右边 */
+.shell-foot > :first-child:not(:only-child) { margin-right: auto; }   
 #help .shell-foot { justify-content: center; }
-/* 内容区里的网格和弹性子项允许收窄，英文长标签在手机上折行而不是把卡片撑出屏幕 */
+
 @media (max-width: 859px) { .shell-body .setlist { grid-template-columns: minmax(0, 1fr); } }
 .shell-body .setlist > *, .shell-body .setting-group > * { min-width: 0; }
 .shell-body .seg, .shell-body .setting-presets { flex-wrap: wrap; }
@@ -52,10 +42,6 @@
   .shell-foot { padding: var(--sp-2) var(--sp-4) calc(var(--sp-2) + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* ---------- 基础组件 ----------
-   按钮沿用已有的三种：.go（朱砂主按钮）、.ghost（次要按钮）、.small（小号），危险操作加 .ui-danger。
-   空状态、读取中、出错统一用 uiState()（src/game/05-ui/21-buttons-03-dialogs.js）画出来的 .ui-state。
-   下面只补以前各页自己写、写法不一致的几样。 */
 .ui-danger { color: #ffd9d4; border-color: rgba(255,74,95,.55); background: rgba(255,74,95,.12); }
 .ui-danger:hover:not(:disabled) { background: rgba(255,74,95,.22); border-color: var(--p2); }
 .ui-tag {

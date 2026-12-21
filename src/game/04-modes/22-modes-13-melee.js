@@ -1,10 +1,12 @@
-// ======================= 群雄会战：3v3 ~ 16v16 大型同屏团战 =======================
-// 支持 3v3 ~ 16v16（最多 32 人同屏），带兵力积分、复活机制（每人复活一次，统帅只有一条命）、战术指令与自标定位。
+/** @module src/game/04-modes/22-modes-13-melee.js — 22 Modes 13 Melee module. */
+
+// --- Internal Helpers ---
 const meleeOn = () => M.mode === 'melee' || (M.mode === 'replay' && REPLAY.on && !!(REPLAY.m && (REPLAY.m.mode === 'melee' || REPLAY.m.room === 'melee'))) || !!(typeof netRoom === 'function' && netRoom() && netRoom().rule === 'melee');
 
-// 复活规则（群雄会战、四象争锋共用）：每人一共两条命（倒下能复活一次），统帅只有一条命，倒下就不再回来。
-// 兵力 = 这一队所有人还剩的命数（场上活着的那条也算），兵力清零就是全队覆灭。
+// --- Constants & State ---
 const TEAM_LIVES = 2, CMDR_LIVES = 1;
+
+// --- Internal Helpers ---
 const teamLivesOf = f => (typeof cmdIs === 'function' && cmdIs(f)) ? CMDR_LIVES : TEAM_LIVES;
 function teamLivesLeft(S, f) { return Math.max(0, teamLivesOf(f) - (S.deaths[f.idx] || 0)); }
 function teamTickets(S, team) { return sideFighters(team).reduce((n, f) => n + teamLivesLeft(S, f), 0); }
@@ -36,7 +38,7 @@ function meleeMatch() {
       if (S.respawn[f.idx] <= 0) {
         S.deaths[f.idx] = (S.deaths[f.idx] || 0) + 1;
         const canReturn = teamLivesLeft(S, f) > 0;
-        S.respawn[f.idx] = canReturn ? 3.2 : 1e9;   // 命用完了：不再复活
+        S.respawn[f.idx] = canReturn ? 3.2 : 1e9;
         if (typeof cmdOnFall === 'function') cmdOnFall(f);
         if (!RESIM && f.idx === localIdx()) say(canReturn ? '即将重返战场…（最后一条命）' : '阵亡 · 观战队友', 1.3, 'go');
       } else {
@@ -45,7 +47,6 @@ function meleeMatch() {
           const team = fighterTeam(f);
           const slot = Math.floor(f.idx / 2);
           const bm = typeof battleMapDef === 'function' ? battleMapDef() : null;
-          // 大型团战（10v10 / 16v16）采用前沿分流复活点（地面 + 一层廊台），减少长距离跑图时间
           const baseOffset = S.size >= 10 ? Math.min(STAGE_W * 0.22, 920) : (WALL + 140);
           const col = S.size >= 10 ? Math.floor(slot / 2) : slot;
           const stepX = S.size >= 10 ? 72 : 56;

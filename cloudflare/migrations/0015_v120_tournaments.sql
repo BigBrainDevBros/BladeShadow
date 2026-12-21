@@ -1,4 +1,5 @@
--- v1.2.0 持久化公开锦标赛签表（0015）：支持网页端持久保存、观赛链接分享与 60 秒内存缓存读取。
+-- cloudflare/migrations/0015_v120_tournaments.sql — 0015 V120 Tournaments SQL.
+
 CREATE TABLE IF NOT EXISTS public_tournaments (
     id TEXT PRIMARY KEY,
     host_uid TEXT NOT NULL,
@@ -12,6 +13,3 @@ CREATE TABLE IF NOT EXISTS public_tournaments (
 );
 CREATE INDEX IF NOT EXISTS idx_public_tournaments_updated ON public_tournaments (updated_at DESC);
 
--- 回滚：
--- DROP INDEX IF EXISTS idx_public_tournaments_updated;
--- DROP TABLE IF EXISTS public_tournaments;

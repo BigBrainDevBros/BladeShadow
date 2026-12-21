@@ -1,14 +1,19 @@
+/** @module src/armory/02-render-and-inspect.js — 02 Render And Inspect module. */
+
+// --- Internal Helpers ---
   function itemName(it) {
     const heir = C.isHeirloom(it.k), star = heir ? '★ 传世 · ' : (tierOf(it.k) === 'gold' ? '★ ' : ''), stp = (it.st >= 0 || C.isStOnly(it.k)) ? '斩数 · ' : '';
     return `${star}${stp}${charName(it.k)} | ${skinName(it.k)}`;
   }
   const tc = k => C.TIER[tierOf(k)].c;
   const today = () => C.day(NOW());
-  // 卡面按屏幕的像素密度画：格子和卡片用的那张在视网膜屏上也是一比一；货郎、开箱亮相这种一次只看一件的另画一张大的；
-  // 一排小图（武器箱内容、市场列表、熔铸格子）只截人物那一块再一半一半地缩下来，比整张卡缩成邮票清楚
+
+// --- Constants & State ---
   const DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
   const ART_W = Math.round(Math.min(640, Math.max(360, 210 * DPR))), BIG_W = Math.round(Math.min(900, Math.max(360, 300 * DPR))), TH_W = Math.round(Math.max(96, 80 * DPR));
   const ART = new Map(), BIG = new Map(), THUMB = new Map();
+
+// --- Internal Helpers ---
   const cardCanvas = (k, w) => makeCardArt(CHAR_IDX[C.charOf(k)], w, Math.round(w * 4 / 3), k);
   function shrink(src, x, y, w, h, ow, oh) {   // 每次最多缩一半，缩得再多也不起锯齿
     let cv = src;
@@ -44,14 +49,11 @@
   const markSeen = () => { try { localStorage.setItem(seenKey(), String(NOW())); } catch (e) {} };
   const tagLeft = s => { const g = C.STORE[0], b = s.buys[g.id]; return Math.max(0, g.lim - (b && b.k === 'w' + C.week(today()) ? b.n : 0)); };
 
-  /* ---------- 弹窗 ---------- */
   function modal(html, cls = '') { const m = $id('arModal'); m.innerHTML = `<div class="ar-box ${cls}">${html}</div>`; m.hidden = false; return m; }
   function closeModal() { const m = $id('arModal'); m.hidden = true; m.innerHTML = ''; REEL.on = false; }
-  // 确认用通用确认框：Esc、点遮罩取消，焦点停在“取消”；取消时下面的弹窗还在，确定了才关掉再做
   function confirmBox(title, body, okText, fn) {
     uiConfirm('', { title, html: body, ok: okText }).then(async ok => { if (!ok) return; if (!$id('arModal').hidden) closeModal(); await fn(); });
   }
-  // 空、出错、加载中：用通用的 uiState，样式类照旧（ar-empty 是虚线框，ar-banner 是左边一道色条）
   const empty = (t, cls = 'ar-empty') => uiState('empty', t, cls);
   function tile(it, extra = '') {
     const eq = ST && Object.values(ST.eq).includes(it.i), fresh = it.t && it.t > seenAt() && it.i;
@@ -60,14 +62,16 @@
       <b>${tierOf(it.k) === 'gold' ? '★ ' : ''}${escapeHTML(skinName(it.k))}</b><small>${charName(it.k)}${it.n ? ` · ‘${escapeHTML(it.n)}’` : ''}</small><i class="ar-bar"></i></button>`;
   }
 
-  /* ---------- 页面 ---------- */
+// --- Constants & State ---
   const TABS = [['inv', '库存'], ['codex', '皮肤图鉴'], ['badges', '武学'], ['cases', '武器箱'], ['term', '货郎'], ['market', '玩家市场'], ['trade', '熔铸契'], ['op', '江湖行动']];
+
+// --- Internal Helpers ---
   function dots() {
     if (!ST || MODE === 'none') return {};
     const d = {};
     d.inv = ST.inv.some(x => x.t > seenAt());
     d.op = (ST.drop.g >= C.SUPPLY_GAMES && !ST.drop.sup) || ST.op.ms.some((m, i) => !ST.op.done.includes(i) && (ST.op.prog[i] || 0) >= m.n);
-    d.cases = !ST.gift || C.CASES.some(c => ST.cases[c] > 0 && C.openLeft(ST, c, CF()) > 0);   // 有箱子、今天（这周）还能开
+    d.cases = !ST.gift || C.CASES.some(c => ST.cases[c] > 0 && C.openLeft(ST, c, CF()) > 0);
     d.term = ST.term > 0 || !!ST.tm;
     d.any = d.inv || d.op || d.cases || d.term;
     return d;
@@ -93,13 +97,19 @@
     if (TAB === 'term') termTick();
     renderTopNav();
   }
+
+// --- Constants & State ---
   let seenTm = 0;
+
+// --- Internal Helpers ---
   function markSeenSoon() { clearTimeout(seenTm); seenTm = setTimeout(() => { if (TAB === 'inv' && $id('armory').classList.contains('on')) markSeen(); }, 2500); }
   function blankS() { return ST || C.normalize(C.blank(), { now: NOW(), uid: '' }); }
 
-  // 库存
+// --- Constants & State ---
   const INV = { char: '', tier: '', sort: 'new', stat: '' };
   const CODEX = { col: '', char: '', tier: '', state: '', sort: 'set' };
+
+// --- Internal Helpers ---
   function pInv() {
     const s = blankS();
     let list = s.inv.filter(x => (!INV.char || C.charOf(x.k) === INV.char) && (!INV.tier || tierOf(x.k) === INV.tier) && (!INV.stat || (INV.stat === 'st' ? x.st >= 0 : x.st < 0)));
@@ -163,15 +173,16 @@
       ${cards ? `<div class="ar-grid">${cards}</div>` : empty('没有符合筛选条件的皮肤。')}`;
   }
 
-  // 检视：左边是会动的侠客（穿着这一件），右边是详细信息
+// --- Constants & State ---
   let INS = null;
+
+// --- Internal Helpers ---
   function inspect(it, from) {
     INS = { it, from };
     const box = $id('arIns'); box.hidden = false;
     const cv = $id('arInsCv'); cv._w = 0; cv._h = 0;
     insInfo();
   }
-  // 玩家市场上这一款现在的行情（打开过市场才有）：普通版和斩数版分开算
   function mkInfo(k, st) {
     const x = MKD.items && MKD.items[k]; if (!x) return null;
     return st >= 0 ? { n: x.sn, lo: x.slo, last: x.slast, d: x.d } : { n: x.n, lo: x.lo, last: x.last, d: x.d };
@@ -272,7 +283,6 @@
     });
   }
 
-  // 武器箱
   const goodName = k => k === 'term' ? '货郎' : `${C.COLS[k].name}武器箱`;
   const goodHave = (s, k) => k === 'term' ? s.term : s.cases[k] || 0;
   const pips = (n, max) => Array.from({ length: Math.min(20, max) }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');

@@ -1,3 +1,6 @@
+/** @module src/game/03-render/15-skin-weapons/04-fx-and-projectiles.js — 04 Fx And Projectiles module. */
+
+// --- Internal Helpers ---
 function drawTrail(f) {
   const tr = f.trail; if (tr.length < 2) return;
   if (f.look.fx && M.mode !== 'mayhem') return skinTrail(f, tr);
@@ -6,15 +9,12 @@ function drawTrail(f) {
   const trailRgb = (typeof INK_PALETTE_RGB !== 'undefined' && SETTINGS && INK_PALETTE_RGB[SETTINGS.inkPalette]) || f.look.slash;
   for (let i = 1; i < tr.length; i++) {
     const a = tr[i - 1], b = tr[i], al = Math.max(0, b.life);
-    // 外层气韵柔光带
     if (a.h && b.h) {
       ctx.fillStyle = `rgba(${trailRgb},${Math.min(0.42, 0.22 * al * mul)})`;
       ctx.beginPath(); ctx.moveTo(a.h[0], a.h[1]); ctx.lineTo(a.t[0], a.t[1]); ctx.lineTo(b.t[0], b.t[1]); ctx.lineTo(b.h[0], b.h[1]); ctx.closePath(); ctx.fill();
     }
-    // 中层主锋芒缎带
     ctx.fillStyle = `rgba(${trailRgb},${Math.min(1, 0.58 * al * mul)})`;
     ctx.beginPath(); ctx.moveTo(a.b[0], a.b[1]); ctx.lineTo(a.t[0], a.t[1]); ctx.lineTo(b.t[0], b.t[1]); ctx.lineTo(b.b[0], b.b[1]); ctx.closePath(); ctx.fill();
-    // 内锋高亮刃尖线
     ctx.strokeStyle = M.mode === 'mayhem' ? `rgba(255,220,90,${0.96 * al})` : `rgba(255,255,255,${0.9 * al})`;
     ctx.lineWidth = (2.6 * al + 0.6) * (M.mode === 'mayhem' ? 2.5 : 1.15);
     ctx.beginPath(); ctx.moveTo(a.t[0], a.t[1]); ctx.lineTo(b.t[0], b.t[1]); ctx.stroke();
@@ -26,7 +26,7 @@ const circle = (p, r) => { ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 
 function drawParticles(glowOnly) {
   const cullOn = typeof RENDER_CULL !== 'undefined' && RENDER_CULL.active;
   for (const p of particles) {
-    if (glowOnly && (p.ng || !(p.type === 'spark' || p.type === 'slash' || p.type === 'ring' || p.type === 'glyph' || p.type === 'lightning' || p.type === 'beam' || SKIN_GLOW_P[p.type]))) continue;   // ng：品质特效不进泛光；命中闪光本身就是一团柔光，再泛一遍就糊成一团白
+    if (glowOnly && (p.ng || !(p.type === 'spark' || p.type === 'slash' || p.type === 'ring' || p.type === 'glyph' || p.type === 'lightning' || p.type === 'beam' || SKIN_GLOW_P[p.type]))) continue;
     if (cullOn) {
       const pad = Math.max(120, (p.r || p.len || 40) * 1.5);
       if (p.x2 !== undefined) {
@@ -51,7 +51,7 @@ function drawParticles(glowOnly) {
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1.15 - k * 0.8), 0, Math.PI * 2); ctx.stroke();
     } else if (p.type === 'flash') {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const R = p.r * 1.7, g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);   // 亮的只有中间一小团，外圈很快淡下去：击倒慢放时闪光停得久，整块白圆盘会把人盖住
+      const R = p.r * 1.7, g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
       g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(0.22, `rgba(255,255,255,${k * 0.55})`); g.addColorStop(0.55, `rgba(255,255,255,${k * 0.14})`); g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g; ctx.fillRect(p.x - R, p.y - R, R * 2, R * 2); ctx.restore();
     } else if (p.type === 'dmg') {
@@ -73,7 +73,7 @@ function drawParticles(glowOnly) {
     } else if (p.type === 'text') {
       ctx.save(); ctx.font = `28px ${TITLE_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.globalAlpha = k; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-      const txt = typeof p.text === 'string' && p.text.length > 1 ? cvT(p.text) : p.text;   // 单个字（闪、破、斩）是印章式的字眼，英文也照原样
+      const txt = typeof p.text === 'string' && p.text.length > 1 ? cvT(p.text) : p.text;
       const yy = p.y - (1 - k) * 30; ctx.strokeText(txt, p.x, yy); ctx.fillStyle = `rgb(${p.rgb})`; ctx.fillText(txt, p.x, yy); ctx.restore();
     } else if (p.type === 'mag') {   // 磁仙的小磁石
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot || 0); ctx.globalAlpha = Math.min(1, k * 1.5);
@@ -153,11 +153,11 @@ function drawProjs(glowOnly) {
         continue;
       }
     }
-    const L = fighterByIdx(p.owner).look;   // 多人团战里最多 16 名侠客的技能也会生成弹道
+    const L = fighterByIdx(p.owner).look;
     ctx.save();
     if (p.kind === 'popcorn') {   // 爆米花：落下时一小撮，半秒后噼啪炸开
       if (p.delay > 0) {
-        const j = p.delay < 0.15 ? Math.sin(p.age * 90) * 2 : 0;   // 快炸的时候抖一抖
+        const j = p.delay < 0.15 ? Math.sin(p.age * 90) * 2 : 0;
         for (let k = 0; k < 4; k++) {
           const a = p.seed + k * 1.7, x = p.x + Math.cos(a) * 7 + j, y = p.y + Math.sin(a) * 5;
           ctx.fillStyle = k % 2 ? '#fff6dc' : '#ffe9a8'; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.fill();
@@ -271,19 +271,19 @@ function drawProjs(glowOnly) {
         const k = 1 - i / pts.length, w = 6 + k * 34;
         ctx.strokeStyle = `rgba(12,12,20,${0.25 + 0.7 * k})`; ctx.lineWidth = w; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(pts[i - 1][0], pts[i - 1][1]); ctx.stroke();
-        if (i % 3 === 0) { ctx.strokeStyle = `rgba(200,190,170,${0.18 * k})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(pts[i][0], pts[i][1] - w * 0.2, w * 0.35, 3.6, 5.8); ctx.stroke(); }   // 鳞光
+        if (i % 3 === 0) { ctx.strokeStyle = `rgba(200,190,170,${0.18 * k})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(pts[i][0], pts[i][1] - w * 0.2, w * 0.35, 3.6, 5.8); ctx.stroke(); }
       }
       for (const [i, s2] of [[5, 1], [10, -1]]) {               // 爪子
         const [x0, y0] = pts[i]; ctx.strokeStyle = 'rgba(12,12,20,0.8)'; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + 8, y0 + 24 * s2); ctx.lineTo(x0 + 16, y0 + 20 * s2); ctx.stroke();
       }
-      ctx.fillStyle = '#0c0c14';                                // 龙头
+      ctx.fillStyle = '#0c0c14';
       ctx.beginPath(); ctx.moveTo(-8, -26); ctx.quadraticCurveTo(40, -30, 66, -10); ctx.lineTo(50, 0); ctx.lineTo(70, 10); ctx.quadraticCurveTo(36, 30, -8, 22); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(232,220,190,0.85)'; ctx.lineWidth = 2;   // 角
+      ctx.strokeStyle = 'rgba(232,220,190,0.85)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(14, -22); ctx.quadraticCurveTo(0, -48, -18, -52); ctx.moveTo(24, -24); ctx.quadraticCurveTo(16, -46, 2, -58); ctx.stroke();
-      ctx.strokeStyle = 'rgba(232,220,190,0.6)'; ctx.lineWidth = 1.2;   // 须
+      ctx.strokeStyle = 'rgba(232,220,190,0.6)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(58, 2); ctx.bezierCurveTo(40, 30 + Math.sin(t * 7) * 8, 10, 26, -20, 40 + Math.sin(t * 5) * 10); ctx.moveTo(56, -6); ctx.bezierCurveTo(40, -30, 10, -20 + Math.sin(t * 6) * 8, -26, -36); ctx.stroke();
-      ctx.fillStyle = '#e9c46a'; ctx.beginPath(); ctx.arc(34, -10, 3.5, 0, 7); ctx.fill();   // 金眼
+      ctx.fillStyle = '#e9c46a'; ctx.beginPath(); ctx.arc(34, -10, 3.5, 0, 7); ctx.fill();
       ctx.fillStyle = 'rgba(233,196,106,0.25)'; ctx.beginPath(); ctx.arc(34, -10, 9, 0, 7); ctx.fill();
       if (Math.random() < 0.8) { const q = pts[4 + (Math.random() * 12 | 0)]; addP({ type: 'smoke', x: p.x + q[0] * dir, y: p.y + q[1], vx: -p.vx * 0.05, vy: rand(-30, 30), drag: 2, life: 0.6, max: 0.6, r: rand(8, 16) }); }
     } else if (p.kind === 'dragonOld') {
@@ -377,7 +377,6 @@ function drawProjs(glowOnly) {
       ctx.fillStyle = L.metal || '#e056b0'; ctx.fillRect(-3, -2.5, 6, 5);
       ctx.strokeStyle = `rgba(${L.slash},0.85)`; ctx.lineWidth = 1.5;
       line([-15, 0], [15, 0]);
-      // 尾部牵引丝线
       ctx.strokeStyle = `rgba(${L.slash},0.6)`; ctx.lineWidth = 1.2;
       line([-15, 0], [-45, 0]);
     } else if (p.kind === 'needle') {  // 千机暴雨梨花钢针
@@ -391,7 +390,6 @@ function drawProjs(glowOnly) {
       const tierCol = tier >= 4 ? '#e8d0ff' : tier === 3 ? '#ff9d5c' : tier === 2 ? '#ffd25a' : '#d49b42';
       const tierRgb = tier >= 4 ? '205,155,255' : tier === 3 ? '255,120,65' : tier === 2 ? '255,205,80' : '235,165,70';
       const ownerF = fighterByIdx(p.owner);
-      // 金丝牵引连线
       if (ownerF && !p.dead) {
         ctx.save();
         const yoyoBurst = p.yoyoPhase === 'lash' || p.yoyoPhase === 'ult-pass' || p.yoyoPhase === 'ult-return' || tier >= 3;
@@ -406,7 +404,6 @@ function drawProjs(glowOnly) {
         ctx.stroke();
         ctx.restore();
       }
-      // 高速残影流光（零数组分配，按速度方向拉伸）
       const spd = Math.hypot(p.vx || 0, p.vy || 0);
       if (spd > 1500) {
         const ang = Math.atan2(p.vy || 0, p.vx || 1);
@@ -421,7 +418,6 @@ function drawProjs(glowOnly) {
         ctx.lineTo(r * 0.6, r * (0.55 + tier * 0.08));
         ctx.closePath();
         ctx.fill();
-        // Tier 3-4 马赫音爆锥（Mach shock cones）
         if (tier >= 3) {
           ctx.strokeStyle = tier >= 4 ? 'rgba(255,255,255,0.88)' : 'rgba(255,230,150,0.75)';
           ctx.lineWidth = tier >= 4 ? 2.4 : 1.8;
@@ -446,12 +442,10 @@ function drawProjs(glowOnly) {
         ctx.restore();
       }
       ctx.rotate(Number.isFinite(p.ang) ? p.ang : p.age * (p.resting ? 0.5 : (p.vx * 0.015)));
-      // 外层青铜/高能齿轮边缘
       ctx.fillStyle = tierCol;
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = tier >= 4 ? '#341e52' : '#261e17';
       ctx.beginPath(); ctx.arc(0, 0, r * 0.74, 0, Math.PI * 2); ctx.fill();
-      // 内部旋转十字金枢与核心
       ctx.strokeStyle = tier >= 2 ? '#ffffff' : '#e5a558'; ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(-r * 0.7, 0); ctx.lineTo(r * 0.7, 0);
@@ -459,7 +453,6 @@ function drawProjs(glowOnly) {
       ctx.stroke();
       ctx.fillStyle = tier >= 3 ? '#ffffff' : '#e5a558';
       ctx.beginPath(); ctx.arc(0, 0, r * (0.28 + tier * 0.04), 0, Math.PI * 2); ctx.fill();
-      // 渐进能量外环
       if (tier >= 2) {
         ctx.strokeStyle = `rgba(${tierRgb},${0.55 + tier * 0.1})`;
         ctx.lineWidth = 1.8 + tier * 0.45;

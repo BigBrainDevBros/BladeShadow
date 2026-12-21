@@ -1,6 +1,6 @@
-// ======================= 禁选、选人和开局流程 =======================
-// 本文件：点将台的流程：开始（bpStart）、合法性检查（bpValid）、执行一步（bpApply）、结束开局（bpFinish / launchBpMatch）、电脑的选择、倒计时。
-// 找 bug 提示：联机时每一步都要两边一致，bpApply 是唯一改点将状态的地方。
+/** @module src/game/05-ui/23-prematch-03-ban-pick-flow.js — 23 Prematch 03 Ban Pick Flow module. */
+
+// --- Internal Helpers ---
 function bpStart(mode, customOpts = null) {
   currentPreMatch = null;
   customOpts = { ...(customOpts || {}) };
@@ -15,11 +15,10 @@ function bpStart(mode, customOpts = null) {
   }
   if (bpFinishTimer) { clearTimeout(bpFinishTimer); bpFinishTimer = null; }
   if (isLocalBp(mode)) netDropWaiting();
-  watch2v2Bp = null;   // 进入任何常规禁选都先取消可能残留的 2v2 禁选
+  watch2v2Bp = null;
   ensurePortraits(); chatClear();
   bpMode = mode;
   bpCustomOpts = customOpts;
-  // 顺序和每边选几个人都按模式表来（src/data/10-modes.js、11-bp-orders.js）
   const md = bpModeDef(mode);
   const squad = customOpts && customOpts.teamSize ? clamp(customOpts.teamSize | 0, 2, 16) : (customOpts && customOpts.squadSize === 2 ? 2 : 3);
   const steps = BP_ORDERS[mode === 'tag3' && customOpts.quickRelay ? 'trioQuick' : (md.squadBp && md.squadBp[squad]) || md.bp].map(st => st.slice());
@@ -44,7 +43,6 @@ function bpStart(mode, customOpts = null) {
   if (['cpu', 'cpuWatch', 'chaos', 'mayhem', 'maps', 'tag3', '2v2'].includes(mode) || (mode === 'net' && !md.raid)) {
     BP.preMatch = preMatchCreate(BP.mapId, BP.matchSeed === null ? (Math.random() * 0x100000000) >>> 0 : BP.matchSeed >>> 0);
   }
-  // Online map and scroll candidates share the match seed sent in the BP state.
   bpSel = -1; bpCpuT = bpCpuDelayForStep();
   showScreen('bp'); renderBP();
   if (mode === 'net') send({ bps: BP });
@@ -61,7 +59,7 @@ function bpValid(i) {
   const stepDef = bpSteps()[BP.step];
   if (!stepDef) return false;
   const mirror = bpAllowMirror();
-  if (stepDef[1] === 'ban' && isMultiPickBP() && [...BP.picks[0], ...BP.picks[1]].includes(i)) return false;   // 已经选定的人不能禁
+  if (stepDef[1] === 'ban' && isMultiPickBP() && [...BP.picks[0], ...BP.picks[1]].includes(i)) return false;
   if (stepDef[1] === 'pick') {
     if (isMultiPickBP()) {
       const taken = mirror ? (BP.picks[stepDef[0]] || []) : [...(BP.picks[0] || []), ...(BP.picks[1] || [])];
@@ -80,7 +78,7 @@ function bpValid(i) {
   }
   return true;
 }
-const bpValidList = () => CHARS.map((c, i) => i).filter(bpValid);   // 这一步还能点的角色
+const bpValidList = () => CHARS.map((c, i) => i).filter(bpValid);
 function bpUndoQuickPick() {
   if (currentScreen !== 'bp' || !BP || bpMode !== 'tag3' || !bpCustomOpts || !bpCustomOpts.quickRelay || BP.step < 1 || BP.step > 2 || !isMyTurnBP()) return false;
   const slot = BP.step - 1;
@@ -110,7 +108,6 @@ function bpRotateQuickPicks() {
   return true;
 }
 function bpAutoFillLarge() {
-  // 已禁用自动补全阵容：保持真实禁选与自主组队体验
   return false;
 }
 function bpApply(i) {
@@ -162,7 +159,7 @@ function bpFinish() {
   const bans = Array.isArray(BP.bans) ? BP.bans.filter(x => x >= 0) : [];
   const mode = bpMode;
   const opts = bpCustomOpts || {};
-  const mapId = BP.mapId;   // 通览时定好的地图；联机开局也复用这个 id
+  const mapId = BP.mapId;
   currentPreMatch = BP.preMatch || null;
   if (currentPreMatch && !currentPreMatch.candidates[0].length && !preMatchSetPicks(currentPreMatch, picks)) currentPreMatch = null;
   if ((mode === 'tag3' || mode === '2v2') && MAPS[mapId]) M.map = mapId;
@@ -171,7 +168,7 @@ function bpFinish() {
   showScreen(null);
   MSTAT.maxcombo = 0; MSTAT.ults = 0;
   if (currentPreMatch && mode === 'net') {
-    if (NET.role !== 'host') return; // The host starts the shared draft; the client waits for its authoritative state.
+    if (NET.role !== 'host') return;
     const matchSeed = Number.isInteger(opts.matchSeed) ? opts.matchSeed : ((Math.random() * 0x7fffffff) | 0);
     const complete = state => {
       const competitiveScrolls = competitiveScrollMap(state);
@@ -213,11 +210,10 @@ function launchBpMatch(mode, opts, picks, bans, mapId, preMatch) {
       const seed = Number.isInteger(opts.matchSeed) ? opts.matchSeed : ((Math.random() * 2147483647) | 0);
       const is2v2Net = !!roomDef().four, raidNet = !!roomDef().raid;
       const duo = !is2v2Net && !raidNet && Array.isArray(picks[0]) ? picks : null;
-      // 同袍肉鸽：A 房主、C 好友、D 房主替电脑同袍选的；B 先放房主的人占位，开打时换成魔首
       const flatCh = raidNet ? [picks[0][0], picks[0][0], picks[1][0], picks[0][1]]
         : is2v2Net && Array.isArray(picks[0]) ? [picks[0][0], picks[1][0], picks[0][1], picks[1][1]]
         : (duo ? [duo[0][0], duo[1][0]] : picks);
-      const mv = netMapVotes();   // 山河异境：两边的票（别的房间规则用不上）
+      const mv = netMapVotes();
       const mut = netTeamMutator();
       const competitiveScrolls = preMatch ? competitiveScrollMap(preMatch) : null;
       const loadouts = [typeof armoryCombatLoadoutMap === 'function' ? armoryCombatLoadoutMap() : {}, NET.peerLoadout || {}];
@@ -260,7 +256,7 @@ function launchBpMatch(mode, opts, picks, bans, mapId, preMatch) {
     startStage(opts.stageCh !== undefined ? opts.stageCh : stageCh, opts.stageL !== undefined ? opts.stageL : (STAGE ? STAGE.l : 1), !!opts.isWatch, picks[0]);
   } else if (mode === 'train') {
     trainChar = picks[0];
-    startTraining('dummy', !!opts.isWatch);   // 点将台里的「木人试剑」只会是木人桩，专项训练在 startTrainTarget 里直接去对应模式的点将台
+    startTraining('dummy', !!opts.isWatch);
   } else if (mode === 'world') {
     worldStart(picks[0]);
   } else if (mode === 'raid') {
@@ -272,11 +268,9 @@ function launchBpMatch(mode, opts, picks, bans, mapId, preMatch) {
   }
   applySkins();
 }
-// 电脑选人：禁掉一个随机角色；选人时六成概率挑 beats 里写着你这位侠客的角色
 function bpCpuChoice() {
   const valid = bpValidList();
   if (!valid.length) {
-    // 终极保底：任何未禁未选的角色
     for (let i = 0; i < CHARS.length; i++) {
       if (bpValid(i)) return i;
     }
@@ -284,8 +278,8 @@ function bpCpuChoice() {
   }
   if (pickLevel === 'adaptive') {
     const fav = adaptFav(), type = bpSteps()[BP.step][1];
-    if (type === 'ban' && fav.best >= 0 && valid.includes(fav.best)) return fav.best;       // 禁你胜率最高的
-    if (type === 'pick' && fav.most >= 0 && valid.includes(fav.most)) return fav.most;      // 用你最常用的
+    if (type === 'ban' && fav.best >= 0 && valid.includes(fav.best)) return fav.best;
+    if (type === 'pick' && fav.most >= 0 && valid.includes(fav.most)) return fav.most;
   }
   if (bpSteps()[BP.step][1] === 'pick') {
     let enemyHero = -1;

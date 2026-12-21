@@ -1,24 +1,24 @@
-// ======================= 纯键盘：菜单、弹窗、点将台、暂停和结算都不用鼠标 =======================
-// 找 bug 提示：键盘焦点跳错，先看 KBN_FOCUSABLE（哪些元素能被选中）和 kbnRoots（当前页面在哪）；在菜单里按 F1 或 ? 打开键盘帮助。
-// 当前页面（有弹窗时只在最上层弹窗里）：方向键或 WASD 按位置移动选中框，Enter / 空格按下，Esc 返回，Tab 按顺序走。
-// 按过这些键就进入键盘模式，页面上始终有一个金色选中框；用鼠标或手指点一下就退出（选中框隐藏），鼠标、触屏照旧。
-// 对局中（没有页面盖在上面）键盘照旧是出招，这里一概不管。
+/** @module src/game/01-engine/26-kbnav.js — 26 Kbnav module. */
+
+// --- Constants & State ---
 const KBN = { on: false, root: null, key: '', rect: null, mem: new Map() };
 const KBN_FOCUSABLE = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 const KBN_DIR = { ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r', KeyW: 'u', KeyS: 'd', KeyA: 'l', KeyD: 'r' };
 const KBN_DIALOGS = '#teamCmdPanel:not(.hidden), #dummyBar:not(.hidden), .rk-info:not(.hidden), .rk-reveal:not(.hidden), #arModal:not([hidden]), #arIns:not([hidden]), .ui-confirm, #kbHelp:not([hidden])';
-const KBN_BACK = { bp: 'bpQuit', acc: 'accBack', lb: 'lbBack', replays: 'rpBack', settings: 'setDone', towerModal: '' };   // 各页的返回键；空串表示这一页 Esc 不返回
+const KBN_BACK = { bp: 'bpQuit', acc: 'accBack', lb: 'lbBack', replays: 'rpBack', settings: 'setDone', towerModal: '' };
 const kbnRing = document.createElement('div');
+
+// --- Module Execution ---
 kbnRing.id = 'kbRing'; kbnRing.setAttribute('aria-hidden', 'true');
 document.body.appendChild(kbnRing);
 
+// --- Internal Helpers ---
 function kbnShown(el) {
   if (!el || !el.isConnected || el.closest('[hidden], .hidden')) return false;
   const r = el.getBoundingClientRect();
   if (r.width < 2 || r.height < 2) return false;
   return getComputedStyle(el).visibility !== 'hidden';
 }
-// 键盘该在哪些地方走：最上层的弹窗；否则是当前页面，加上顶栏和右上角账号栏
 function kbnRoots() {
   const dlg = [...document.querySelectorAll(KBN_DIALOGS)].filter(d => { const s = d.closest('.scr'); return (!s || s.classList.contains('on')) && kbnShown(d); }).pop();
   if (dlg) return [dlg];
@@ -33,7 +33,6 @@ function kbnCands(roots) {
   for (const r of roots) for (const el of r.querySelectorAll(KBN_FOCUSABLE)) if (!el.disabled && el.tabIndex >= 0 && kbnShown(el)) out.push(el);
   return out;
 }
-// 记住选中的是哪一个：页面重画（innerHTML 换掉）以后按 id / data-* 找回同一个
 function kbnKey(el) {
   if (el.id) return '#' + CSS.escape(el.id);
   let s = '';
@@ -55,7 +54,6 @@ function kbnRemember(el) {
   KBN.root = roots[0]; KBN.key = kbnKey(el); KBN.rect = el.getBoundingClientRect();
   KBN.mem.set(roots[0], el);
 }
-// 一进页面先选中哪个：上次在这一页选的 → 标了 data-kb-default 的 → 主按钮 → 第一个
 function kbnDefault(roots, cands) {
   const main = roots[0], mine = cands.filter(el => main.contains(el));
   const prev = KBN.mem.get(main);
@@ -79,8 +77,6 @@ function kbnRestore(roots, cands) {
   }
   return kbnDefault(roots, cands);
 }
-// 按方向找下一个：这个方向上离得近的、和当前这个横（竖）向有重叠的优先；
-// 只有中心点在那一边、身子还压着当前这个的（错位叠着的按钮），要多算一段距离
 function kbnPick(cands, cur, dir) {
   const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2, horiz = dir === 'l' || dir === 'r';
   let best = null, bs = Infinity;
@@ -104,7 +100,7 @@ function kbnOn() {
   requestAnimationFrame(kbnRingLoop);
 }
 function kbnOff() {
-  if (!KBN.on || kbOnly()) return;   // 纯键盘模式：鼠标点了选中框也不收
+  if (!KBN.on || kbOnly()) return;
   KBN.on = false; document.body.classList.remove('kbnav'); kbnRing.classList.remove('on');
 }
 function kbnRingDraw() {
@@ -115,7 +111,6 @@ function kbnRingDraw() {
   kbnRing.classList.add('on');
 }
 function kbnRingLoop() { if (!KBN.on) return; kbnRingDraw(); requestAnimationFrame(kbnRingLoop); }
-// 键盘模式下页面换了、列表重画了、弹窗关了：马上把选中框放回去，不用先按一下才看得到
 function kbnTick() {
   if (!KBN.on) return;
   const roots = kbnRoots(); if (!roots) return;
@@ -124,32 +119,37 @@ function kbnTick() {
   const cands = kbnCands(roots);
   if (cands.length) kbnFocus(kbnRestore(roots, cands));
 }
+
+// --- Module Execution ---
 setInterval(kbnTick, 120);
-// Esc：关弹窗，或者回上一页
+
+// --- Internal Helpers ---
 function kbnBack(roots) {
   const main = roots[0];
-  if (main.id === 'arModal' || main.id === 'arIns') return false;   // 武库自己会用 Esc 收起弹窗和检视
+  if (main.id === 'arModal' || main.id === 'arIns') return false;
   if (main.id === 'teamCmdPanel') { if (typeof teamCmdClose === 'function') teamCmdClose(); return true; }
   if (main.id === 'kbHelp') { kbHelpShow(false); return true; }
   const close = main.matches('.rk-info, .rk-reveal') && [...main.querySelectorAll('#modal2v2Close, #modalRougeClose, .mm-cancel, [data-close]')].find(kbnShown);
   if (close) { close.click(); return true; }
   if (!main.classList.contains('scr')) return false;
   const id = main.id;
-  if (id === 'pause' || id === 'end' || id === 'sagaTalk' || id === 'menu') return false;   // 暂停、结算、剧情对话有自己的 Esc
+  if (id === 'pause' || id === 'end' || id === 'sagaTalk' || id === 'menu') return false;
   if (id === 'help' && typeof settingsBack !== 'undefined' && settingsBack === 'pause' && M.mode !== 'demo') { showScreen('settings'); return true; }
-  if (id === 'bp' && bpMode === 'net') return false;   // 联机禁选时按 Esc 不会把人带出房间
+  if (id === 'bp' && bpMode === 'net') return false;
   const btn = KBN_BACK[id] !== undefined ? (KBN_BACK[id] && $id(KBN_BACK[id])) : [...main.querySelectorAll('[data-back]')].find(kbnShown);
   if (KBN_BACK[id] === '') return true;
   if (btn && kbnShown(btn)) { btn.click(); return true; }
   if (MENU_SCREENS.includes(id) || NAV_SCREENS.includes(id)) { backToMenu(); return true; }
   return false;
 }
+
+// --- Module Execution ---
 window.addEventListener('keydown', e => {
-  if (typeof rebindingKey !== 'undefined' && rebindingKey) return;   // 设置里正在改键，按键全给它
-  if (typeof bastion2dActive === 'function' && bastion2dActive()) return;   // 天枢守境盖在菜单上面：WASD、方向键要给它走路，不能被菜单选中框吃掉
+  if (typeof rebindingKey !== 'undefined' && rebindingKey) return;
+  if (typeof bastion2dActive === 'function' && bastion2dActive()) return;
   if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   const roots = kbnRoots();
-  if (!roots) { if (e.isTrusted && e.code !== 'KeyM') kbnOn(); return; }   // 对局中用键盘打的人，暂停、结算页一出来就有选中框
+  if (!roots) { if (e.isTrusted && e.code !== 'KeyM') kbnOn(); return; }
   const t = e.target, tag = t && t.tagName, type = t && t.type;
   const typing = tag === 'TEXTAREA' || (tag === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset|color|file)$/i.test(type));
   const cands = kbnCands(roots), inside = cands.includes(document.activeElement);
@@ -178,7 +178,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (dir) {
-    if (typing && !(e.code === 'ArrowUp' || e.code === 'ArrowDown')) return;   // 输入框里左右键、WASD 是打字
+    if (typing && !(e.code === 'ArrowUp' || e.code === 'ArrowDown')) return;
     if (tag === 'INPUT' && type === 'range' && (dir === 'l' || dir === 'r')) {   // 滑块：左右调大小
       if (e.code.startsWith('Key')) { if (dir === 'l') t.stepDown(); else t.stepUp(); t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); stop(); }
       kbnOn(); return;
@@ -204,8 +204,8 @@ window.addEventListener('keydown', e => {
       kbnOn(); stop(); kbnFocus(kbnRestore(roots, cands)); return;
     }
     kbnOn();
-    e.stopImmediatePropagation();   // 按下的是选中的按钮，别再被当成游戏快捷键
-    if (e.repeat) { e.preventDefault(); return; }   // 按住不放不连点
+    e.stopImmediatePropagation();
+    if (e.repeat) { e.preventDefault(); return; }
     const el = document.activeElement;
     const native = el.matches('button, a[href], summary, select, input[type="button"], input[type="submit"], input[type="reset"]') || (e.code === 'Space' && el.matches('input[type="checkbox"], input[type="radio"]'));
     if (!native) { e.preventDefault(); el.click(); }
@@ -214,9 +214,9 @@ window.addEventListener('keydown', e => {
 document.addEventListener('focusin', e => { if (KBN.on) kbnRemember(e.target); });
 window.addEventListener('pointerdown', e => { if (e.isTrusted) kbnOff(); }, true);
 
-// ======================= 纯键盘模式：设置里的开关（首页次入口也有一个） =======================
-// 打开后选中框一直亮着，用鼠标点了也不收；按 ? 或 F1 看快捷键；对局里鼠标不再出招，1P 只用键盘的攻击键。记在本机设置里。
 if (SETTINGS.kbOnly === undefined) SETTINGS.kbOnly = false;
+
+// --- Internal Helpers ---
 function kbOnly() { return SETTINGS.kbOnly === true; }
 function kbOnlyApply() {
   try { document.body.classList.toggle('kb-only', kbOnly()); } catch (e) {}
@@ -226,16 +226,27 @@ function kbOnlySet(on) {
   SETTINGS.kbOnly = !!on; saveSettings(); kbOnlyApply();
   toast(on ? '纯键盘模式已打开：方向键走、Enter 按下、Esc 返回，按 ? 看快捷键' : '纯键盘模式已关闭', on ? 4 : 2.6);
 }
-// 快捷键说明：菜单里的走法，加上 1P 对局按键（跟着设置里改过的键走）
+
+// --- Constants & State ---
 const kbHelp = document.createElement('div');
+
+// --- Module Execution ---
 kbHelp.id = 'kbHelp'; kbHelp.className = 'kb-help'; kbHelp.hidden = true;
 if (kbHelp.setAttribute) { kbHelp.setAttribute('role', 'dialog'); kbHelp.setAttribute('aria-modal', 'true'); kbHelp.setAttribute('aria-label', '快捷键'); }
 document.body.appendChild(kbHelp);
+
+// --- Constants & State ---
 const kbHint = document.createElement('button');
+
+// --- Module Execution ---
 kbHint.id = 'kbHint'; kbHint.type = 'button'; kbHint.className = 'kb-hint'; kbHint.textContent = '? 快捷键';
 document.body.appendChild(kbHint);
 if (kbHint.addEventListener) kbHint.addEventListener('click', () => kbHelpShow(true));
+
+// --- Constants & State ---
 let kbHelpFrom = null;
+
+// --- Internal Helpers ---
 function kbHelpShow(on) {
   if (on) {
     const k = a => escapeHTML(keyLabel(custom1PKeys[a]));
@@ -255,5 +266,7 @@ function kbHelpShow(on) {
     kbHelpFrom = null;
   }
 }
+
+// --- Module Execution ---
 if (kbHelp.addEventListener) kbHelp.addEventListener('click', e => { if (e.target === kbHelp) kbHelpShow(false); });
 kbOnlyApply();

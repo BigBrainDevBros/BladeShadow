@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Deterministic AI-only relay exploration. This is not a substitute for player testing.
+/** @module tools/ai/relay-study.mjs — Relay Study module. */
+
 import { makeEnv } from './ai-arena.mjs';
 
 const overrides = ['AI_BAL', 'AI_EXP', 'AI_SNAP', 'AI_FULL', 'TWEAKS'].filter(k => process.env[k]);

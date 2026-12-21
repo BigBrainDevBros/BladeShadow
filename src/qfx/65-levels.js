@@ -1,5 +1,5 @@
-/* ---------------- 章节，和每一处战斗里一拨接一拨的来敌 ---------------- */
-// 本文件：章节表 CHAPTERS 和每处战斗里一拨接一拨的来敌（fillQueue / spawnFromQueue / updateStage）。
+/** @module src/qfx/65-levels.js — 65 Levels module. */
+
 const CHAPTERS = [
   { id: 'gate', n: '山门', idx: '第一章', sub: '暮山试剑',
     story: '暮色四合，黑风寨夜袭青云剑宗。师兄弟尽数下山未归，偌大试剑坪上，只剩你一人一剑。' },
@@ -27,7 +27,6 @@ function updateStage(dt) {
   if (!Run.node) return;
   const alive = G.enemies.filter(e => e.state !== 'dead').length;
   if (G.queue.length && alive < G.cap) { G.spawnT -= dt; if (G.spawnT <= 0) { spawnFromQueue(); G.spawnT = alive < 3 ? .25 : .7; } }
-  // 前一拨快清完（只剩一两个）就压上下一拨
   if (!G.queue.length && G.sub < G.waves.length - 1 && alive <= (G.waves.length > 2 ? 2 : 1)) {
     G.subT += dt; if (G.subT > 1.4) { G.subT = 0; G.sub++; fillQueue(G.waves[G.sub]); G.spawnT = .6; UI.toast(G.sub === G.waves.length - 1 ? '敌军殿后压上' : '援兵将至', 2.2); Snd.gong(); }
   }

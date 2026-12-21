@@ -1,6 +1,6 @@
-// ============ 2v2 天道演武专用 HUD ============
-// 四名角色分左右两队两行排布：每行 = 名字 + 血量数值 + 势值，下面依次是血条、架势条、真气条。
-// 中线只留给计时器；"👁️ 2v2 天道演武 · 禁选" 挪到屏幕底部，避免与任何顶部信息打架。
+/** @module src/game/03-render/16-hud-02-bars.js — 16 HUD 02 Bars module. */
+
+// --- Internal Helpers ---
 function combatLoadoutLabel(f) {
   const stance = f && f.stance && HERO_STANCES[f.ch.id] ? HERO_STANCES[f.ch.id].name : '本式';
   const relic = f && f.relicStanceUnlocked && f.relicStance ? (f.relicStance === 1 ? '攻境' : '守境') : '';
@@ -21,14 +21,12 @@ function drawHUD2v2() {
   const hpSubH = Math.max(8, Math.round(bh * 0.7));
   const gmH = Math.max(4, Math.round(bh * 0.32));
   const txtGap = 8, rowGap = Math.max(7, Math.round(bh * 0.55));
-  // 行 1（先锋 A/B）与行 2（次锋 C/D）的纵向节奏
   const r1 = { y: top, fs: fsTop, hpY: top + fsTop + 4, hpH: hpTopH };
   r1.gmY = r1.hpY + r1.hpH + 2;
   const hasLocalHudPlayer = [A, B, C, D].some(hudLocalPlayer);
   const r2 = { y: r1.gmY + gmH + rowGap + (hasLocalHudPlayer ? 15 : 0), fs: fsSub, hpH: hpSubH };
   r2.hpY = r2.y + fsSub + 4; r2.gmY = r2.hpY + r2.hpH + 2;
 
-  // —— 中央计时（正好落在左右两队之间的空档里）
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = `700 ${Math.round(bh * 2.3)}px ${BODY_FONT}`;
@@ -45,7 +43,6 @@ function drawHUD2v2() {
   if (M.ot) { ctx.font = `${Math.max(12, Math.round(bh * 0.8))}px ${TITLE_FONT}`; ctx.fillStyle = '#ff6a5a'; ctx.fillText(cvT('加时'), cx, top - bh * 0.75); }
   ctx.restore();
 
-  // 通用条：黑底 + 残影 + 填充；rev 表示从右端开始填充（右队）
   const bar = (x, y, w, h, ratio, style, rev, lag) => {
     ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
     if (lag > 0) { ctx.fillStyle = 'rgba(255,240,220,0.7)'; ctx.fillRect(rev ? x + w - w * lag : x, y, w * lag, h); }
@@ -77,7 +74,7 @@ function drawHUD2v2() {
           fTag = (f === A || f === C) ? (NET.role === 'host' ? ' [我方]' : ' [敌方]') : (NET.role === 'client' ? ' [我方]' : ' [敌方]');
         }
       }
-      const loadout = combatLoadoutLabel(f), dispName = cvT(f.look.name) + (fTag && window.I18N ? fTag.replace(/\[(.+)\]/, (m0, w) => `[${I18N.t(w)}]`) : fTag) + ` · ${loadout}`;   // 显示双方当前架势与徽记
+      const loadout = combatLoadoutLabel(f), dispName = cvT(f.look.name) + (fTag && window.I18N ? fTag.replace(/\[(.+)\]/, (m0, w) => `[${I18N.t(w)}]`) : fTag) + ` · ${loadout}`;
       ctx.font = `bold ${fsN}px ${TITLE_FONT}`; const nameW = ctx.measureText(dispName).width;
       ctx.font = `${fsNum}px ${BODY_FONT}`; const hpW = ctx.measureText(hpTxt).width, gW = ctx.measureText(gTxt).width;
       const total = nameW + hpW + gW + txtGap * 2;
@@ -99,7 +96,6 @@ function drawHUD2v2() {
       if (!rev) { grad.addColorStop(0, '#2a8fb0'); grad.addColorStop(1, '#8ff0ff'); }
       else { grad.addColorStop(0, '#ff8a70'); grad.addColorStop(1, '#c42a45'); }
       bar(x, R.hpY, blk, R.hpH, clamp(f.hp / f.maxHp, 0, 1), dead ? 'rgba(120,120,130,0.45)' : grad, rev, clamp(f.lagHp / f.maxHp, 0, 1));
-      // 架势（外侧）与真气（内侧）并排在同一条窄带上，不占用额外高度
       const gW2 = Math.round(blk * 0.46), mW2 = Math.round(blk * 0.46);
       const gMax = f.maxGuard || 100, gRatio = clamp(clamp(f.guard !== undefined ? f.guard : gMax, 0, gMax) / gMax, 0, 1);
       let gCol = '#e9c46a';
@@ -124,7 +120,6 @@ function drawHUD2v2() {
   team(A, C, 0);
   team(B, D, 1);
 
-  // —— 底部标签与模式
   ctx.save();
   ctx.font = `bold ${Math.max(12, Math.round(H * 0.018))}px ${TITLE_FONT}`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
@@ -282,7 +277,6 @@ function drawHUDLargeTeam() {
   if (max0 < 1) max0 = 1; if (max1 < 1) max1 = 1;
   const bw = Math.min(340, Math.round(W * 0.28)), bh = 14, gap = 64;
   ctx.save();
-  // 左右两队总气血与存活人数
   const drawTeamBar = (x, ratio, rev, label, colA, colB) => {
     ctx.fillStyle = 'rgba(6,8,18,0.78)'; ctx.fillRect(x - 2, top - 2, bw + 4, bh + 4);
     const g = ctx.createLinearGradient(x, 0, x + bw, 0);
@@ -297,7 +291,6 @@ function drawHUDLargeTeam() {
   const sz = M.teamSize || s0.length;
   drawTeamBar(cx - gap - bw, hp0 / max0, false, `${cvT('我方')} ${alive0}/${s0.length}`, '#2a8fb0', '#6ff0c8');
   drawTeamBar(cx + gap, hp1 / max1, true, `${cvT('敌方')} ${alive1}/${s1.length}`, '#ff8a70', '#c42a45');
-  // 计时器与规模标签
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = `700 26px ${BODY_FONT}`; ctx.fillStyle = M.timer < 15 ? '#ff7868' : '#efe8d8';
   ctx.fillText(Math.ceil(M.timer), cx, top + 12);
@@ -319,7 +312,6 @@ function drawHUDLargeTeam() {
   drawFiveArtsHUD();
   ctx.restore();
 }
-// 顶部战场小地图条（一眼定位自己、队友与敌人；四象争锋里每个阵营一种颜色）
 function drawLargeMiniMap(top, cx) {
   if (typeof hudShow === 'function' && !hudShow('minimap')) return;
   ctx.save();
@@ -367,7 +359,6 @@ function drawLargeMiniMap(top, cx) {
   if (lf) drawDot(lf);
   ctx.restore();
 }
-// 左下角：本机玩家专属状态卡
 function drawLocalCard() {
   if (typeof hudShow === 'function' && !hudShow('skillBar')) return;
   const lf = fighterByIdx(localIdx());
@@ -488,7 +479,6 @@ function drawHUDQuiet() {
     ctx.fillStyle = g;
     const fw = barW * clamp(ratio, 0, 1);
     ctx.fillRect(rev ? barW - fw : 0, 0, fw, bh);
-    // Fury bar
     ctx.fillStyle = 'rgba(0,0,0,0.52)'; ctx.fillRect(-1, bh + 5, barW + 2, 6);
     const mw = barW * clamp((fury || 0) / 100, 0, 1);
     ctx.fillStyle = (fury || 0) >= 100 ? '#ffe066' : '#e9c46a';
@@ -526,7 +516,6 @@ function drawHUD() {
       ctx.fillStyle = f.hp < f.maxHp * 0.25 && Math.sin(clock * 12) > 0 ? '#ffd0c0' : g;
       para(i === 0 ? x0 : x0 + barW - hpW, hpW, top, bh);
 
-      // 顶部血量数值显示（Top Bar exact numeric HP right next to health bar）
       ctx.save();
       ctx.font = `bold ${Math.max(12, Math.round(bh * 0.95))}px ${BODY_FONT}`;
       ctx.textBaseline = 'middle';
@@ -546,7 +535,6 @@ function drawHUD() {
       ctx.restore();
     }
 
-    // 格挡架势条（Guard Posture Bar）：紧贴血条下方，显示英雄防御耐力
     const gh = Math.max(4, Math.round(bh * 0.3)), gy = top + bh + 3;
     const maxG = f.maxGuard || 100, curG = clamp(f.guard !== undefined ? f.guard : maxG, 0, maxG);
     const gRatio = curG / maxG;
@@ -570,10 +558,9 @@ function drawHUD() {
       ctx.fillStyle = low ? `rgba(200,80,70,${0.55 + 0.25 * Math.sin(clock * 8)})` : 'rgba(205,200,225,0.9)';
       ctx.fillRect(i === 0 ? ix + iw - iw * k : ix, iy, iw * k, ih);
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
-      for (let n = 1; n < INK_MAX / INK_COST; n++) ctx.fillRect(ix + iw * n * INK_COST / INK_MAX - 0.5, iy, 1, ih);   // 每一格是一团墨
+      for (let n = 1; n < INK_MAX / INK_COST; n++) ctx.fillRect(ix + iw * n * INK_COST / INK_MAX - 0.5, iy, 1, ih);
       ctx.font = `${Math.round(ih * 2.2)}px ${BODY_FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = i === 0 ? 'right' : 'left';
       ctx.fillStyle = 'rgba(239,232,216,0.7)'; ctx.fillText('墨', i === 0 ? ix - 5 : ix + iw + 5, iy + ih / 2);
-      // 符条：墨水条下面一排小黄符，和墨水分开算
       const fy = iy + ih * 1.9, fh = Math.max(9, ih * 1.6), gap = 3, fw = (iw - gap * (FU_MAX - 1)) / FU_MAX, fu = f.fu || 0;
       for (let n = 0; n < FU_MAX; n++) {
         const fx = i === 0 ? ix + iw - (n + 1) * (fw + gap) + gap : ix + n * (fw + gap);
@@ -583,7 +570,6 @@ function drawHUD() {
       }
       ctx.font = `${Math.round(fh * 1.2)}px ${BODY_FONT}`; ctx.fillStyle = 'rgba(239,232,216,0.7)'; ctx.fillText('符', i === 0 ? ix - 5 : ix + iw + 5, fy + fh / 2);
     }
-    // 名字和回合
     ctx.font = `${Math.round(bh * 2)}px ${TITLE_FONT}`; ctx.textBaseline = 'top';
     ctx.fillStyle = `rgb(${f.look.slash})`;
     ctx.textAlign = i === 0 ? 'left' : 'right';
@@ -601,7 +587,6 @@ function drawHUD() {
       ctx.font = `${Math.round(bh * 0.95)}px ${BODY_FONT}`; ctx.fillStyle = 'rgba(239,232,216,0.6)';
       ctx.fillText(pn, i === 0 ? x0 + cw + 10 : x0 + barW - cw - 10, top + bh + 8 + bh * 0.6);
     }
-    // 车轮战三人、联机接力三人（或两人）：名字旁边一排圆点，正在打的亮起，被击倒的打叉
     const roster = M.mode === 'tag3' && M.teams && M.teams[i] ? { titles: ['先', '中', '大'], out: M.teamIdx[i] }
       : isDuo() ? { titles: M.duo[i].length >= 3 ? ['先', '中', '大'] : ['首', '接'], out: Math.min(M.duo[i].length, M.wins[1 - i]) } : null;
     if (roster) {
@@ -666,9 +651,7 @@ function drawHUD() {
         ctx.fillStyle = M.wins[i] > r ? '#e9c46a' : 'rgba(255,255,255,0.14)'; ctx.fillRect(-5, -5, 10, 10); ctx.restore();
       }
     }
-    // 气槽
     const mw = barW * 0.55, my = top + bh + 44, mx = i === 0 ? x0 : x0 + barW - mw;
-    // 角色资源条（玉箫·音律 / 醉翁·醉意）：紧贴在大招气槽下面
     let resH = 0;
     if (f.ch.passive === 'rhythm' || f.ch.passive === 'drunk' || f.ch.passive === 'magnet') {
       resH = 9;
@@ -702,7 +685,7 @@ function drawHUD() {
         ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx0 - 1, ry0 - 1, bw + 2, 5);
         ctx.fillStyle = d >= 0.5 ? 'rgba(255,170,70,' + (0.8 + 0.2 * Math.sin(clock * 7)) + ')' : 'rgb(230,160,90)';
         ctx.fillRect(i === 0 ? bx0 : bx0 + bw - dw, ry0, dw, 3);
-        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(bx0 + bw * 0.5 - 0.5, ry0 - 1, 1, 5);   // 50 醉意刻度
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(bx0 + bw * 0.5 - 0.5, ry0 - 1, 1, 5);
       }
       ctx.restore();
     }
@@ -711,7 +694,6 @@ function drawHUD() {
     const full = f.meter >= 100;
     const fw = mw * clamp(f.meter / 100, 0, 1);
     if (full) {
-      // 沸腾真气火焰光效与高亮脉冲
       const pulse = 0.5 + 0.5 * Math.sin(clock * 14);
       const auraG = ctx.createLinearGradient(mx, 0, mx + mw, 0);
       auraG.addColorStop(0, '#e9c46a');
@@ -736,10 +718,9 @@ function drawHUD() {
       ctx.fillStyle = `rgba(${f.look.slash}, 0.75)`;
       ctx.fillRect(i === 0 ? mx : mx + mw - fw, my, fw, 5);
     }
-    // 技能冷却（木人桩不显示）
     if (!f.dummy) {
       ctx.font = `${Math.round(bh * 0.85)}px ${BODY_FONT}`; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
-      const ry = my + resH + (full ? 9 + bh * 1.3 : 12), fs = bh * 0.85;   // 有角色资源条就往下让一行
+      const ry = my + resH + (full ? 9 + bh * 1.3 : 12), fs = bh * 0.85;
       const S = SKILLS[f.ch.skill];
       const S2 = SKILLS[f.ch.skill2];
       const hasBall = f.ch.id === 'qianji' && projs.some(p => p.kind === 'ironball' && p.owner === f.idx && !p.dead);
@@ -748,7 +729,6 @@ function drawHUD() {
       const items = [[s1Nm + keyHint(i, 'sk'), hasBall ? 1 : f.skillCD, hasBall ? 1 : (S.cd || 1)], [s2Nm + keyHint(i, 'sk2'), f.skill2CD, S2.cd], [cvT('腾空闪') + keyHint(i, 'esc'), f.breakCD, f.ch.escCD || BREAK_CD]];
       if (f.ch.fly) items.push([cvT('飞行'), f.ch.fly - f.flyT, f.ch.fly]);
       const widths = items.map(it => ctx.measureText(it[0]).width + 8 + 46 + 16);
-      // 一行放到场地中线还放不下（英文名字长、窄屏）就折到下一行，别和对面那一排撞上
       const room = i === 0 ? cx - gap / 2 - mx : mx + mw - (cx + gap / 2);
       const rows = [[]]; let rowW = 0;
       for (const k of items.keys()) { if (rows[rows.length - 1].length && rowW + widths[k] - 16 > room) { rows.push([]); rowW = 0; } rows[rows.length - 1].push(k); rowW += widths[k]; }
@@ -768,7 +748,6 @@ function drawHUD() {
         }
       });
     }
-    // 连击
     const cu = comboUI[i];
     if (cu.t > 0 && cu.n >= 2) {
       const a = clamp(cu.t / 0.4, 0, 1), pop = 1 + Math.max(0, cu.t - 1.25) * 3;
@@ -785,7 +764,6 @@ function drawHUD() {
       ctx.restore();
     }
   });
-  // 计时
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = `700 ${Math.round(bh * 2.3)}px ${BODY_FONT}`;
   ctx.fillStyle = M.timer < 10 ? '#ff8a78' : '#efe8d8';
@@ -814,7 +792,6 @@ function drawHUD() {
   drawFiveArtsHUD();
 }
 
-// 底部五诀战术状态条（= / + / - / * / /）与千机/玄武专属实时遥测
 function drawFiveArtsHUD() {
   if (typeof hudShow === 'function' && !hudShow('skillBar')) return;
   if (M.mode === 'demo' || M.watchAi || M.phase === 'end') return;
@@ -935,7 +912,6 @@ function drawFiveArtsHUD() {
     while (clipped.length > 2 && ctx.measureText(clipped).width > maxTxtW) clipped = clipped.slice(0, -1);
     ctx.fillText(clipped, x + keyW, y + ph / 2);
   });
-  // 训练场 AI 实战对练：右上角实时展示对手 AI 的态势推演与战术姿态
   if (M.mode === 'train' && typeof B !== 'undefined' && B && !B.dummy && B.ctrl && B.ctrl.brain && B.ctrl.brain.sit) {
     const sit = B.ctrl.brain.sit;
     const pNames = { press: '压制', kite: '拉扯', defend: '防守', retreat: '撤退', support: '援护' };

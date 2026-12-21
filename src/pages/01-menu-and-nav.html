@@ -1,8 +1,7 @@
-  <!-- 顶部导航（菜单类页面常驻）：左边标志，中间分区，右边墨锭、玩家名片和设置 -->
-  <nav class="topnav hidden" id="topNav" aria-label="主导航">
+<!-- src/pages/01-menu-and-nav.html — 01 Menu And Nav markup. -->
+<nav class="topnav hidden" id="topNav" aria-label="主导航">
     <button class="tn-logo" type="button" data-nav="menu" aria-label="回到首页"><span class="tn-mark">刃影</span><span class="tn-en">RENYING</span></button>
-    <!-- 五组入口：组按钮直接去这一组的主页面；悬停、键盘选中或点一下后，下面展开组里的其他页面。
-         旧的 data-nav 名字一个不少，都在组里，外部链接和测试照旧能用。 -->
+    
     <div class="tn-tabs">
       <div class="tn-group" data-group="home">
         <button type="button" class="tn-gbtn" data-nav="menu">首页</button>
@@ -76,11 +75,11 @@
             <stop offset="100%" stop-color="rgba(10, 14, 24, 0)"/>
           </radialGradient>
         </defs>
-        <!-- 月晕水墨天幕 -->
+        
         <rect x="0" y="0" width="1440" height="380" fill="url(#inkMoonHalo)"/>
-        <!-- 远黛群峰 -->
+        
         <path d="M0,380 L0,165 Q120,75 260,145 T540,92 T840,155 T1130,78 T1360,138 L1440,118 L1440,380 Z" fill="url(#mtnFar)"/>
-        <!-- 孤峰古塔剪影 -->
+        
         <g fill="rgba(18, 25, 40, 0.78)" transform="translate(1112, 40)">
           <path d="M18,0 L20,12 L16,12 Z"/>
           <path d="M6,16 Q18,11 30,16 L26,21 L10,21 Z"/>
@@ -88,16 +87,16 @@
           <path d="M-2,35 Q18,28 38,35 L32,42 L4,42 Z"/>
           <rect x="12" y="16" width="12" height="32"/>
         </g>
-        <!-- 中景奇峰与断崖云海 -->
+        
         <path d="M0,380 L0,215 Q180,128 360,198 T720,142 T1060,205 T1340,158 L1440,188 L1440,380 Z" fill="url(#mtnMid)"/>
-        <!-- 悬崖飞亭剪影 -->
+        
         <g fill="rgba(12, 17, 28, 0.88)" transform="translate(338, 128)">
           <path d="M-8,14 Q16,2 40,14 L34,18 L-2,18 Z"/>
           <rect x="4" y="18" width="3" height="16"/>
           <rect x="25" y="18" width="3" height="16"/>
           <rect x="0" y="32" width="32" height="5"/>
         </g>
-        <!-- 近景苍山墨岭与崖松 -->
+        
         <path d="M0,380 L0,268 Q220,195 450,255 T910,218 T1320,275 L1440,248 L1440,380 Z" fill="url(#mtnNear)"/>
       </svg>
       <div class="home-mist"></div>
@@ -130,15 +129,15 @@
         </ul>
       </details>
     </div>
-    <!-- 首页两个入口：大的「联机对战」直接去联机，下面小一点的「习武」进对战电脑和其他模式；换侠客在正中侠客脚下 -->
+    
     <div class="home-entries" id="homeEntries">
       <button class="mcard right" id="mMatch" data-go="netp" data-kb-default><span class="mk">联机对战</span><span class="ms">3v3 车轮战 · 排位与好友约战</span></button>
       <button class="mcard left" id="mPlay" data-go="single"><span class="mk">习武</span><span class="ms">人机切磋 · 3v3–16v16 团战 · 历练闯关</span></button>
     </div>
 
-    <div class="home-hero" id="homeHero">   <!-- 跟着首页正中那位侠客的脚下走：上面是名字，下面是换侠客 -->
+    <div class="home-hero" id="homeHero">   
       <div class="hh-name" id="heroName"></div>
-      <div class="hh-swapwrap" id="homeSub">   <!-- 点开一排头像，选谁首页正中就站谁，进点将台也先指着他 -->
+      <div class="hh-swapwrap" id="homeSub">   
         <button class="hh-swap" id="heroSwap" type="button" aria-haspopup="true">换侠客</button>
         <div class="hh-pick" id="heroPick" hidden></div>
       </div>
@@ -149,4 +148,3 @@
     </div>
     <p class="touch">这游戏得用键盘和鼠标，请在电脑上打开。</p>
   </div>
-

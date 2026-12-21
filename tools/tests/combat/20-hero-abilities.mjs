@@ -1,6 +1,6 @@
-// 战斗测试第 20 组：个别侠客的特殊技能：凌雀的换影、受击可放的技能、磁仙的磁极、千机的傀丸。
-// 由 tools/tests/combat-test.mjs 按文件名顺序载入；每项 { name, fn }，fn 是在沙盒里执行的代码字符串，返回 { pass, error }。
-// 找 bug 提示：测试失败时报的是 name，在本文件里搜这个 name 就能找到它的代码。
+/** @module tools/tests/combat/20-hero-abilities.mjs — 20 Hero Abilities module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: 'Vajra Armor counters close melee only and its lightning grants quick recovery',

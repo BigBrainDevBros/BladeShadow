@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/qianji.js — Qianji module. */
+
 Object.assign(ULTS, {
-  // ---- 千机 · E：机轮三穿（recallball） ----
   recallball: { name: '机轮三穿', desc: '傀丸沿战场往返疾驰三次，再顺着金丝回到千机手中。每名敌人在本次大招中最多受到 120 点伤害；回手后傀丸收起并刷新 Q。若傀丸不在场，则先召出再发动。',
     begin(f) {
       f.sp = 'cast'; f.spN = 0; f.spPose = 'fy_seal'; f.invul = 0.8; f.vx = 0; f.hitDone = false;

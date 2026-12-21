@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- index.html — Index markup. -->
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -6,16 +7,11 @@
 <meta name="author" content="Even, Luffy, Opus 5.5, Gemini 4 Argon">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>刃影</title>
-<!-- 刃影主页面的骨架：tools/build.py 把下面几个 @ 占位标记换成样式和脚本，生成根目录的 index.html（每个标记只能有一个）。
-     @style 全部样式（src/style.css + src/styles/）；@music 背景音乐（只有离线版内嵌）；@scripts 游戏和各模块的脚本；@qfx 青锋行。
-     每个界面是 #wrap 里一个 class="scr" 的 div（菜单 #menu、单人 #single、联机 #netp、点将台 #bp、账号 #acc、
-     武库 #armory、任务 #tasks、结算 #end ……），showScreen(id)（src/game/05-ui/21-buttons-01-screen-controls.js）按一张固定的名单
-     切换 on，新加的界面要记得加进那张名单。
-     找 bug 提示：某个界面打不开，先看这里有没有那个 id；按钮没反应去 src/game/21-buttons-*.js 找它的 id。 -->
-<script>try { if (localStorage.getItem('renying-lang') === 'en') document.documentElement.classList.add('boot-en'); } catch (e) {}</script>   <!-- 以前选过英文：首页一开始就给顶栏留位置（style.css 的 html.boot-en） -->
+
+<script>try { if (localStorage.getItem('renying-lang') === 'en') document.documentElement.classList.add('boot-en'); } catch (e) {}</script>   
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600..700&family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400..700&family=Oswald:wght@500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">   <!-- 后台加载：连不上 Google 也不会卡住页面 -->
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600..700&family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400..700&family=Oswald:wght@500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">   
 <style id="bootCss">
 /* 启动画面和通用加载幕（#boot 在 body 最前面，网页一到就画；加载幕 .ry-veil 由 src/game/05-ui/21-buttons-04-loading.js 按需放进某个容器）。
    只用 transform / opacity 做动画：主线程忙着解析脚本时，这些动画仍然由合成线程继续播，不会停住。 */
@@ -5641,11 +5637,10 @@ window.RYBoot = (function () {
   <canvas id="c" tabindex="0"></canvas>
 
   <div class="accbar hidden" id="accBar"></div>
-  <!-- 顶部导航（菜单类页面常驻）：左边标志，中间分区，右边墨锭、玩家名片和设置 -->
+  
   <nav class="topnav hidden" id="topNav" aria-label="主导航">
     <button class="tn-logo" type="button" data-nav="menu" aria-label="回到首页"><span class="tn-mark">刃影</span><span class="tn-en">RENYING</span></button>
-    <!-- 五组入口：组按钮直接去这一组的主页面；悬停、键盘选中或点一下后，下面展开组里的其他页面。
-         旧的 data-nav 名字一个不少，都在组里，外部链接和测试照旧能用。 -->
+    
     <div class="tn-tabs">
       <div class="tn-group" data-group="home">
         <button type="button" class="tn-gbtn" data-nav="menu">首页</button>
@@ -5719,11 +5714,11 @@ window.RYBoot = (function () {
             <stop offset="100%" stop-color="rgba(10, 14, 24, 0)"/>
           </radialGradient>
         </defs>
-        <!-- 月晕水墨天幕 -->
+        
         <rect x="0" y="0" width="1440" height="380" fill="url(#inkMoonHalo)"/>
-        <!-- 远黛群峰 -->
+        
         <path d="M0,380 L0,165 Q120,75 260,145 T540,92 T840,155 T1130,78 T1360,138 L1440,118 L1440,380 Z" fill="url(#mtnFar)"/>
-        <!-- 孤峰古塔剪影 -->
+        
         <g fill="rgba(18, 25, 40, 0.78)" transform="translate(1112, 40)">
           <path d="M18,0 L20,12 L16,12 Z"/>
           <path d="M6,16 Q18,11 30,16 L26,21 L10,21 Z"/>
@@ -5731,16 +5726,16 @@ window.RYBoot = (function () {
           <path d="M-2,35 Q18,28 38,35 L32,42 L4,42 Z"/>
           <rect x="12" y="16" width="12" height="32"/>
         </g>
-        <!-- 中景奇峰与断崖云海 -->
+        
         <path d="M0,380 L0,215 Q180,128 360,198 T720,142 T1060,205 T1340,158 L1440,188 L1440,380 Z" fill="url(#mtnMid)"/>
-        <!-- 悬崖飞亭剪影 -->
+        
         <g fill="rgba(12, 17, 28, 0.88)" transform="translate(338, 128)">
           <path d="M-8,14 Q16,2 40,14 L34,18 L-2,18 Z"/>
           <rect x="4" y="18" width="3" height="16"/>
           <rect x="25" y="18" width="3" height="16"/>
           <rect x="0" y="32" width="32" height="5"/>
         </g>
-        <!-- 近景苍山墨岭与崖松 -->
+        
         <path d="M0,380 L0,268 Q220,195 450,255 T910,218 T1320,275 L1440,248 L1440,380 Z" fill="url(#mtnNear)"/>
       </svg>
       <div class="home-mist"></div>
@@ -5773,15 +5768,15 @@ window.RYBoot = (function () {
         </ul>
       </details>
     </div>
-    <!-- 首页两个入口：大的「联机对战」直接去联机，下面小一点的「习武」进对战电脑和其他模式；换侠客在正中侠客脚下 -->
+    
     <div class="home-entries" id="homeEntries">
       <button class="mcard right" id="mMatch" data-go="netp" data-kb-default><span class="mk">联机对战</span><span class="ms">3v3 车轮战 · 排位与好友约战</span></button>
       <button class="mcard left" id="mPlay" data-go="single"><span class="mk">习武</span><span class="ms">人机切磋 · 3v3–16v16 团战 · 历练闯关</span></button>
     </div>
 
-    <div class="home-hero" id="homeHero">   <!-- 跟着首页正中那位侠客的脚下走：上面是名字，下面是换侠客 -->
+    <div class="home-hero" id="homeHero">   
       <div class="hh-name" id="heroName"></div>
-      <div class="hh-swapwrap" id="homeSub">   <!-- 点开一排头像，选谁首页正中就站谁，进点将台也先指着他 -->
+      <div class="hh-swapwrap" id="homeSub">   
         <button class="hh-swap" id="heroSwap" type="button" aria-haspopup="true">换侠客</button>
         <div class="hh-pick" id="heroPick" hidden></div>
       </div>
@@ -5800,7 +5795,7 @@ window.RYBoot = (function () {
         <p class="sub" id="singleSub" style="margin:4px 0 0">选择 AI 难度与对手境界，在实战对局中锤炼招式攻防</p>
       </div>
 
-      <!-- 习武大厅：对练、大型团战、训练场、江湖历练 -->
+      
       <div class="xiwu-studio">
       <div class="single-nav-deck play-deck">
         <div class="xiwu-category-tabs" id="xiwuCatTabs" role="tablist">
@@ -5827,7 +5822,7 @@ window.RYBoot = (function () {
         </div>
 
         <div class="single-tabs xiwu-mode-deck" id="singleTabs">
-          <!-- 实战切磋分区模式 (6 张主卡) -->
+          
           <div class="xiwu-cat-group" data-cat-group="combat">
             <div class="xiwu-cards-row">
               <button data-tab="cpu" class="sel" type="button"><span class="tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#ic-swords"/></svg></span><b class="pt-n">对战电脑</b><span class="pt-d">1v1（2人）· 难度自选</span><span class="mode-info-btn" role="button" tabindex="0" data-mode-info="cpu" title="玩法说明" aria-label="玩法说明">i</span></button>
@@ -5840,7 +5835,7 @@ window.RYBoot = (function () {
             </div>
           </div>
 
-          <!-- 大型团战与新玩法分区 -->
+          
           <div class="xiwu-cat-group" data-cat-group="large" style="display:none">
             <div class="xiwu-cards-row">
               <button data-tab="melee" type="button" id="cardMelee"><span class="tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#ic-squad"/></svg></span><b class="pt-n">群雄会战</b><span class="pt-d">3v3–16v16（6–32人同屏）</span><span class="mode-info-btn" role="button" tabindex="0" data-mode-info="melee" title="玩法说明" aria-label="玩法说明">i</span></button>
@@ -5860,7 +5855,7 @@ window.RYBoot = (function () {
             </div>
           </div>
 
-          <!-- 江湖历练分区模式 (3 张主卡) -->
+          
           <div class="xiwu-cat-group" data-cat-group="story" style="display:none">
             <div class="xiwu-cards-row">
               <button data-tab="stage" type="button"><span class="tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#ic-pine"/></svg></span><b class="pt-n">守关挑战</b><span class="pt-d">六章三十关</span><span class="mode-info-btn" role="button" tabindex="0" data-mode-info="stage" title="玩法说明" aria-label="玩法说明">i</span></button>
@@ -5869,7 +5864,7 @@ window.RYBoot = (function () {
             </div>
           </div>
 
-          <!-- 测试兼容保留标签 -->
+          
           <button data-tab="maps" style="display:none" type="button" aria-hidden="true"></button>
           <button data-act="rouge" style="display:none" type="button" aria-hidden="true"></button>
         </div>
@@ -5883,7 +5878,7 @@ window.RYBoot = (function () {
         </div>
         <p class="xiwu-info-body" id="xiwuInfoBody"></p>
       </div>
-      <!-- 电脑境界：大厅最上面，对电脑的各模式（论剑、3v3、2v2、天机、山河异境、神决）共用这一条，选了会记住。见 src/game/05-ui/21-buttons-01-screen-controls.js 的 setPickLevel -->
+      
       <div id="aiLvHome">
         <div class="ai-lv-bar" id="aiLvBar">
           <div class="sec-head-row">
@@ -5919,7 +5914,7 @@ window.RYBoot = (function () {
               <div class="xiwu-preset-meta"><span class="xiwu-preset-lbl">当前配置</span><span id="xiwuQuickInfo"></span></div>
               <div class="xiwu-presets"><label for="xiwuPresetSelect">常用方案</label><select id="xiwuPresetSelect"><option value="">读取或保存方案</option></select><button class="ghost small" id="xiwuPresetSave" type="button">保存当前</button><button class="ghost small" id="xiwuPresetDelete" type="button" disabled>删除方案</button></div>
             </div>
-            <!-- 战场规则变式：常规标准（融合动态天机异变） / 通天神决 -->
+            
             <div class="xiwu-mutator-row">
               <span class="mutator-label">战场规则：</span>
               <div class="mutator-pills seal-group" id="mutatorPills" role="group" aria-label="战场规则">
@@ -5928,7 +5923,7 @@ window.RYBoot = (function () {
               </div>
               <span class="mutator-hint">常规标准已融合动态天机异变，全模式同步生效</span>
             </div>
-            <!-- 默认团队战术：仅在含 AI 队友的多人对抗模式显示 -->
+            
             <div class="xiwu-tactic-row" id="xiwuTacticRow" hidden>
               <span class="mutator-label">默认战术：</span>
               <div class="xiwu-tactic-pills" id="xiwuTacticPills" role="group" aria-label="默认团队战术">
@@ -5940,9 +5935,8 @@ window.RYBoot = (function () {
               <span class="xiwu-tactic-hint" id="xiwuTacticHint">根据阵容、地形与战局实时切换最优战术与分工</span>
             </div>
 
-
       <div class="xiwu-mode-content">
-      <!-- 对战电脑 (Choosing AI) -->
+      
       <div data-sec="cpu" class="single-sec-pane">
         <div class="sec-head-row">
           <h3 class="spt">对战电脑</h3>
@@ -5968,7 +5962,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 3v3 门派车轮战 -->
+      
       <div data-sec="tag3" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">3v3 门派车轮战</h3>
@@ -5989,7 +5983,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 2v2 组队对决 (Inline Right-hand Panel) -->
+      
       <div data-sec="watch2v2" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">2v2 组队对决</h3>
@@ -6017,7 +6011,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 群雄会战 · 3v3 / 5v5 / 8v8 / 10v10 / 16v16 -->
+      
       <div data-sec="melee" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">群雄会战 · 大型同屏混战</h3>
@@ -6044,7 +6038,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 夺旗争锋 · 2v2–10v10 -->
+      
       <div data-sec="ctf" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">夺旗争锋 · 团队护旗战</h3>
@@ -6071,7 +6065,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 四象争锋 · 2v2v2v2–8v8v8v8 -->
+      
       <div data-sec="quad" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">四象争锋 · 四方混战</h3>
@@ -6097,7 +6091,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 无尽试炼 · 逐波递增生存战 -->
+      
       <div data-sec="gauntlet" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">无尽试炼 · 车轮生存战</h3>
@@ -6116,7 +6110,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 闯关模式（已与同袍肉鸽多人模式深度融合：二十侠客专属斩妖列传） -->
+      
       <div data-sec="stage" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">二十侠客斩妖传 · 同袍肉鸽共斗</h3>
@@ -6130,7 +6124,7 @@ window.RYBoot = (function () {
         <p class="netnote" id="stNote"></p>
       </div>
 
-      <!-- 侠客列传 -->
+      
       <div data-sec="saga" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">侠客列传</h3>
@@ -6140,7 +6134,7 @@ window.RYBoot = (function () {
         <div class="saga-wrap"><div class="saga-heroes" id="sagaHeroes"></div><div class="saga-route" id="sagaRoute"></div></div>
       </div>
 
-      <!-- 训练场：连招试炼、招式教学、自由与情景、天道演武（四大独立入口与入场前配置） -->
+      
       <div data-sec="train train-trials train-lesson train-free train-watch" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt" id="trainPaneHeading">连招试炼</h3>
@@ -6267,7 +6261,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 问剑密卷 · 肉鸽无尽试炼 -->
+      
       <div data-sec="tower" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">问剑密卷 · 肉鸽无尽试炼</h3>
@@ -6287,7 +6281,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 天机乱斗 · 乾坤异变 -->
+      
       <div data-sec="chaos" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">天机乱斗 · 乾坤异变</h3>
@@ -6306,7 +6300,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 墨球蹴鞠 · 把墨球打进对方球门（src/game/04-modes/22-modes-09-cuju/） -->
+      
       <div data-sec="cuju" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">墨球蹴鞠 · 先进三球</h3>
@@ -6338,7 +6332,7 @@ window.RYBoot = (function () {
         <p class="netnote" style="text-align:left">本地双人：1P 用 WASD + X 或鼠标，2P 用方向键 + K 攻击、U 和 O 放技能、I 放大招。</p>
       </div>
 
-      <!-- 灵坛争锋 · 占领灵坛 + 无限复活 -->
+      
       <div data-sec="koth" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">灵坛争锋 · 占领灵坛</h3>
@@ -6352,7 +6346,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 江湖百戏 · 趣味小游戏轮换 -->
+      
       <div data-sec="party" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">江湖百戏 · 五局三胜</h3>
@@ -6365,7 +6359,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 武林大会 · 4/8/16人单败淘汰赛 -->
+      
       <div data-sec="tournament" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">武林大会 · 单败淘汰赛</h3>
@@ -6394,7 +6388,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 山河异境 · 投票选地图 -->
+      
       <div data-sec="maps" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">山河异境 · 投票选地图</h3>
@@ -6408,7 +6402,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- 通天神决 · 神魔乱斗 -->
+      
       <div data-sec="mayhem" class="single-sec-pane" style="display:none">
         <div class="sec-head-row">
           <h3 class="spt">通天神决 · 神魔乱斗</h3>
@@ -6444,15 +6438,14 @@ window.RYBoot = (function () {
         </span>
       </div>
 
-      <!-- 对战页：一张 3v3 卡（快速匹配、排位、好友约战），进了房间下面再露出候战厅 -->
+      
       <div class="mm-hero" id="mmHero">
         <div class="season-bar">
           <span class="season-tag" id="seasonName">第二赛季</span>
           <span class="season-range" id="seasonRange">11.22 – 12.22</span>
           <span class="season-left" id="seasonLeft"></span>
         </div>
-        <!-- 联机对战只有这一张 3v3 卡：快速匹配、排位赛都是 3v3 车轮战（各禁 1 人、蛇形各选 3 人，输一回合换下一人）；
-             好友约战直接在卡上建房、输房号加入，2v2、天机、神决、山河异境、联机打魔首这些规则收在「更多规则」里 -->
+        
         <div class="tag-portal" id="tagPortal">
           <div class="tp-head">
             <span class="mm-kicker">联机对战</span>
@@ -6535,7 +6528,7 @@ window.RYBoot = (function () {
       </div>
 
       <div id="roomWrap" class="hidden">
-      <!-- 战绩与段位概览条 -->
+      
       <div class="net-profile-strip" id="netProfileStrip">
         <div class="nps-item">
           <span class="nps-label">天梯段位</span>
@@ -6568,7 +6561,7 @@ window.RYBoot = (function () {
           <span><b>WebRTC 免服务器对战</b>：点击「设擂建房」生成 4 位房间码分享给好友，或输入好友的房间码加入，无需下载或配置服务器！</span>
         </div>
 
-        <!-- 交互式等待室卡片（建房/加入后展示双方状态） -->
+        
         <div class="wuxia-card lobby-card hidden" id="netLobbyBox" style="margin-top:12px;padding:18px 22px;">
           <div class="lobby-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
             <span class="lobby-title" style="font-family:var(--title);font-size:20px;color:var(--gold);display:inline-flex;align-items:center;gap:6px">
@@ -6579,20 +6572,20 @@ window.RYBoot = (function () {
           </div>
 
           <div class="lobby-duo" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;margin:14px 0">
-            <!-- 房主方 -->
+            
             <div class="lobby-side host-side" style="padding:12px 16px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);text-align:center">
               <div class="lobby-role" style="font-size:12px;color:var(--gold);margin-bottom:4px">【擂主】</div>
               <div class="lobby-name" id="lobbyHostName" style="font-family:var(--title);font-size:20px;color:var(--p1)">侠客 (房主)</div>
               <div class="lobby-state" id="lobbyHostState" style="font-size:12px;color:#2bd49a;margin-top:4px">● 设擂就绪</div>
             </div>
 
-            <!-- 对决剑标 -->
+            
             <div class="lobby-vs" style="display:flex;flex-direction:column;align-items:center;gap:4px">
               <span style="font-family:var(--title);font-size:24px;color:var(--dim);letter-spacing:1px">VS</span>
               <span class="lobby-ping" id="lobbyPingText" style="font-size:12px;color:var(--dim);white-space:nowrap">延迟检测中</span>
             </div>
 
-            <!-- 应战方 -->
+            
             <div class="lobby-side peer-side" style="padding:12px 16px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);text-align:center">
               <div class="lobby-role" style="font-size:12px;color:var(--dim);margin-bottom:4px">【应战侠士】</div>
               <div class="lobby-name" id="lobbyPeerName" style="font-family:var(--title);font-size:20px;color:var(--p2)">静候对手入局…</div>
@@ -6601,14 +6594,14 @@ window.RYBoot = (function () {
           </div>
 
           <div id="lobbyMutator" class="mutator-pills" role="group" aria-label="战场规则"><span>战场规则：</span><button type="button" data-mut="normal">常规标准</button><button type="button" data-mut="mayhem">通天神决</button></div>
-          <!-- 山河异境：两边各投一票 -->
+          
           <div class="lobby-map-vote hidden" id="lobbyMapVote">
             <div class="sec-sub-label">地图投票：双方各一票，按票数决定选到哪张图</div>
             <button class="ghost small" id="lobbyMapRandom" type="button" aria-pressed="true">全部随机</button>
             <div class="map-vote" id="lobbyMapCards"></div>
           </div>
 
-          <!-- 擂台操作 -->
+          
           <div style="display:flex;justify-content:center;gap:12px;margin-top:12px">
             <button class="ghost small" id="lobbyCancelBtn" type="button" style="padding:6px 20px;font-size:13px">解散擂台 / 退出</button>
           </div>
@@ -6616,7 +6609,7 @@ window.RYBoot = (function () {
 
         <p id="netStatus" class="netstatus" role="status"></p>
 
-        <!-- 网络诊断状态条 -->
+        
         <div class="net-diag-bar" id="netDiagBar">
           <div class="diag-item">
             <span class="diag-dot" id="diagRttDot"></span>
@@ -6636,7 +6629,7 @@ window.RYBoot = (function () {
         </div>
 
       </div>
-      </div><!-- /roomWrap -->
+      </div>
       <div class="row" style="margin-top:0"><button class="ghost" data-back>返回主菜单</button></div>
       <div class="rk-info hidden" id="rkInfo" role="dialog" aria-modal="true" aria-label="段位与战绩">
         <div class="rk-info-panel">
@@ -6762,7 +6755,7 @@ window.RYBoot = (function () {
     </div>
   </div>
 
-  <!-- 战场通览与地图快报 -->
+  
   <div id="mapBriefing" class="scr map-briefing-scr" role="dialog" aria-modal="true" aria-label="战场通览">
     <div class="mb-wrap">
       <div class="mb-header">
@@ -6790,7 +6783,7 @@ window.RYBoot = (function () {
     </div>
   </div>
 
-  <!-- 顿悟密卷 (Insight Scroll Draft) -->
+  
   <div id="buffDraft" class="scr buff-draft-scr" role="dialog" aria-modal="true" aria-label="顿悟密卷">
     <div class="bd-wrap">
       <div class="bd-header">
@@ -6816,7 +6809,7 @@ window.RYBoot = (function () {
 
   <div id="bp" class="scr bpscr">
     <div class="bpw">
-      <div class="bp-map hidden" id="bpMap" role="note" aria-live="polite"></div>   <!-- 山河异境：这局的地图和地利侠客（renderBP 里的 bpMapBanner 填；别的点将台藏着） -->
+      <div class="bp-map hidden" id="bpMap" role="note" aria-live="polite"></div>   
       <div class="bph">
         <div class="bps" id="bpS0"></div>
         <div class="bpc0"><div class="bpstep" id="bpStep" role="status" aria-live="polite"></div><div class="bptime" id="bpTime"></div></div>
@@ -7036,7 +7029,7 @@ window.RYBoot = (function () {
         <button data-ttab="guide" type="button"><span class="tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 18 3 22 9 12 22 2 9 6 3"/><polyline points="2 9 12 13 22 9"/><line x1="12" y1="22" x2="12" y2="13"/></svg></span>墨锭秘笈</button>
       </div>
 
-      <!-- Tab 1: 挑战任务 -->
+      
       <div id="taskTabQuests" class="task-tab-pane">
         <div class="task-sec-card evt-card" id="tEvtCard" hidden style="margin-bottom:14px">
           <div class="sec-head-row">
@@ -7061,7 +7054,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- Tab 2: 礼包兑换 -->
+      
       <div id="taskTabRedeem" class="task-tab-pane" style="display:none">
         <div class="task-sec-card">
           <div class="sec-head-row">
@@ -7077,7 +7070,7 @@ window.RYBoot = (function () {
         </div>
       </div>
 
-      <!-- Tab 3: 墨锭秘笈 -->
+      
       <div id="taskTabGuide" class="task-tab-pane" style="display:none">
         <div class="task-sec-card">
           <div class="sec-head-row">
@@ -7161,7 +7154,7 @@ window.RYBoot = (function () {
   <div class="tutbox hidden" id="tutBox"><div class="tn" id="tutN"></div><div class="tt" id="tutT"></div><div class="td" id="tutD"></div></div>
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="rk-reveal hidden" id="rkReveal" role="dialog" aria-modal="true" aria-label="段位"></div>
-  <!-- 2v2 组队：唯一的 2v2 入口（对战页的 2v2 卡片打开它；离线版从单人页打开）。先选对阵，再选在哪打 -->
+  
   <div class="rk-info hidden" id="modal2v2" role="dialog" aria-modal="true" aria-label="2v2 组队">
     <div class="rk-info-panel m2-panel">
       <div class="rk-info-head">
@@ -7179,7 +7172,7 @@ window.RYBoot = (function () {
         <div class="sec-sub-label">战场规则</div><div class="mutator-pills" id="m2Mutator" role="group" aria-label="战场规则"><button type="button" data-mut="normal">常规标准</button><button type="button" data-mut="mayhem">通天神决</button></div>
         <div id="m2LvWrap">
           <div class="sec-sub-label">电脑的境界</div>
-          <!-- 弹窗开着时，模式大厅那一条电脑境界（#levels）会挪到这里，关了再放回去：全游戏只有一条 -->
+          
         </div>
         <div class="sec-sub-label">在哪打</div>
         <div class="m2-ways" id="modal2v2Options">
@@ -7233,7 +7226,7 @@ window.RYBoot = (function () {
       </div>
     </div>
   </div>
-  <!-- 木人试剑：对手行为栏（src/game/05-ui/21-buttons-02-training.js 的 dummyBar*，动作表在 src/data/14-dummy.js） -->
+  
   <button class="dummy-bar-btn hidden" id="dummyBarBtn" type="button">对手行为</button>
   <div class="dummy-bar hidden" id="dummyBar" role="dialog" aria-modal="true" aria-label="对手行为">
     <div class="db-head"><b>对手行为与 AI 难度</b><span class="db-key" id="dummyBarKey"></span><button class="mm-cancel" id="dummyBarClose" type="button">继续练</button></div>
@@ -7249,7 +7242,7 @@ window.RYBoot = (function () {
     <div class="db-feats" id="dummyFeats"></div>
     <p class="db-note" id="dummyNote"></p>
   </div>
-  <!-- 习武训练场：实时状态、徽记灵宠机制解析与战斗数据面板 -->
+  
   <aside class="train-lab hidden" id="trainLab" aria-label="训练场状态与机制面板">
     <div class="tlab-head">
       <b id="trainLabHero">训练状态</b>
@@ -7264,7 +7257,7 @@ window.RYBoot = (function () {
     </div>
     <div class="tlab-body" id="trainLabBody"></div>
   </aside>
-  <!-- 战队实时指挥抽屉（仅在多人团队对抗中按 Tab 开关，停靠右上角不遮挡战局） -->
+  
   <div class="team-cmd-panel hidden" id="teamCmdPanel" role="dialog" aria-label="战队指挥面板">
     <div class="tcp-box">
       <div class="tcp-head">
@@ -60265,7 +60258,7 @@ const S2 = SKILLS[c.skill2];
 const specialMove = S2 ? `<span>${S2.name}</span> · <span>${S2.desc || ''}</span>` : '';
 return `<img src="${PORTRAITS[i] || makePortrait(i)}" alt="" style="border:1px solid ${col};border-radius:6px">
 <div><h3 style="color:${col};display:flex;align-items:center;gap:8px;margin:0 0 4px">${c.name}${curSkin ? `<span class="pill" style="font-size:12px;color:${col};border-color:${col}">皮肤 · ${SKINS[curSkin].name}</span>` : ''}</h3>
-<!-- 皮肤改在角色图鉴里装配：选人是有时限的，这里只显示当前装束 -->
+
 <div class="meta"><span>${c.role}</span><span>难度 ${'★'.repeat(c.diff)}${'☆'.repeat(3 - c.diff)}</span><span>生命 ${Math.round((st.hp || 850) * ((BAL[c.id] || {}).hp || 1))}</span><span>体量 ${(st.weight || 1).toFixed(2)}</span><span>移速 ${(st.walk || 1).toFixed(2)}</span></div>
 ${bpFav(c) ? `<div class="bp-fav"><b>本局地利</b> <span>${bpFav(c)}</span></div>` : ''}
 <dl><dt><span>被动</span> <span>${c.passiveName}</span></dt><dd>${c.passiveDesc}</dd>

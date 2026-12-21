@@ -1,18 +1,26 @@
 #!/usr/bin/env node
-// Audit exported anonymous match samples and train a held-out, offline action model.
-// Dataset files must stay outside the repository; this tool prints aggregate metrics only.
+/** @module tools/ai/train-user-matches.mjs — Train User Matches module. */
+
 import { readFileSync, writeFileSync } from 'node:fs';
 
+// --- Constants & State ---
 const HEROES = ['qingfeng', 'feiying', 'tieshan', 'lingshuang', 'liuyun', 'leiming', 'moyu', 'yuehua', 'yanling', 'yuxiao', 'zuixian', 'gouchen', 'lingque', 'liying', 'cixian', 'qianji'];
 const MODES = new Set(['cpu', 'net', '2v2', 'pvp', 'maps', 'tag3', 'chaos', 'mayhem', 'tower', 'saga', 'raid', 'stage', 'boss', 'world', 'qfx']);
 const DIM = 19, ACTIONS = 13, BITS = 2 ** ACTIONS - 1;
+
+// --- Internal Helpers ---
 const args = process.argv.slice(2), arg = (key) => { const i = args.indexOf('--' + key); return i < 0 ? '' : args[i + 1] || ''; };
+
+// --- Constants & State ---
 const input = arg('input'), output = arg('output'), train = args.includes('--train');
+
+// --- Module Execution ---
 if (!input || (train && !output)) {
   console.error('Usage: node tools/ai/train-user-matches.mjs --input /private/path/matches.jsonl [--train --output /private/path/candidate.json]');
   process.exit(2);
 }
 
+// --- Internal Helpers ---
 function readEpisodes(path) {
   const stats = { lines: 0, invalid: 0, unterminated: 0, accepted: 0 };
   const episodes = []; let rows = [], discarding = false;
@@ -41,7 +49,6 @@ function readEpisodes(path) {
 }
 
 function stableSplit(episodes) {
-  // Every fifth bout, selected by a stable ordinal, is held out as a complete unit.
   return episodes.map((rows, i) => ({ rows, holdout: i % 5 === 0 }));
 }
 const sigmoid = x => 1 / (1 + Math.exp(-Math.max(-25, Math.min(25, x))));
@@ -77,15 +84,22 @@ function metrics(rows, weights) {
   return { samples: rows.length, logLoss: +(loss / count).toFixed(5), bitAccuracy: +(correct / count).toFixed(4), baselineLogLoss: +(baseLoss / count).toFixed(5), baselineBitAccuracy: +(baseCorrect / count).toFixed(4) };
 }
 
+// --- Constants & State ---
 const { episodes, stats } = readEpisodes(input);
 const split = stableSplit(episodes), coverage = { modes: {}, results: { win: 0, loss: 0, draw: 0 } };
+
+// --- Module Execution ---
 for (const ep of episodes) {
   const { mode, result } = ep[0]; coverage.modes[mode] = (coverage.modes[mode] || 0) + 1;
   coverage.results[result === 0 ? 'win' : result === 1 ? 'loss' : 'draw']++;
 }
+
+// --- Constants & State ---
 const report = { samples: episodes.reduce((n, ep) => n + ep.length, 0), bouts: episodes.length, invalidLinesOrBouts: stats.invalid, unterminatedBouts: stats.unterminated, coverage, split: { trainBouts: split.filter(e => !e.holdout).length, holdoutBouts: split.filter(e => e.holdout).length }, heroes: {}, readiness: 'collect more real matches' };
 const candidate = { format: 'renying-user-action-model-v1', source: 'offline-anonymous-match-export', stateDimensions: DIM, actionBits: ACTIONS, heroes: {} };
 let eligible = 0;
+
+// --- Module Execution ---
 for (const hero of HEROES) {
   const heroEpisodes = split.filter(e => e.rows[0].hero === hero);
   const trainRows = heroEpisodes.filter(e => !e.holdout).flatMap(e => e.rows), heldRows = heroEpisodes.filter(e => e.holdout).flatMap(e => e.rows);

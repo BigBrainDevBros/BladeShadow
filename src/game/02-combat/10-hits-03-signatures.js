@@ -1,14 +1,10 @@
-// ======================= 招牌机制：每位侠客不一样的回报 =======================
-// 本文件：几位定位接近的侠客，在同一个机制上给出不同的回报，让新玩家一上手就能分清谁是谁。
-//   目前先做「霸体」：七位霸体侠客以前扛住一下的反馈完全一样（攒气加一点、技能冷却快一点），现在各按自己的定位给不一样的回报。
-// 数值很小，只改变手感，不改变强弱；改之前看 docs/design/hero-roles.md 里每位的定位。
-// 找 bug 提示：某位霸体侠客扛住攻击后没有回报，看 ARMOR_PERK 里有没有他的编号；没写的人走 ARMOR_PERK_DEFAULT。
+/** @module src/game/02-combat/10-hits-03-signatures.js — 10 Hits 03 Signatures module. */
+
 const ARMOR_PERK_DEFAULT = { meter: 2.5, cd: 0.4 };
 const ARMOR_PERK = {
   tieshan: { meter: 2.5, cd: 0.7 },             // 铁山：借力打力，技能转得最快
   xuanwu: { meter: 1.0, guard: 16, reflect: 10 }, // 玄武：玄甲反震，补架势并反震近身攻击者
 };
-// 霸体扛住一下以后的回报；被动不是「霸体/玄甲反震」的侠客不走这里
 function armorPerk(def, att) {
   if (!def || !def.ch || (def.ch.passive !== 'armor' && def.ch.passive !== 'shell')) return;
   const p = ARMOR_PERK[def.ch.id] || ARMOR_PERK_DEFAULT;

@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/yuehua.js — Yuehua module. */
+
 Object.assign(SKILLS, {
-  // ---- 月华 · R（右键）：月轮（moonring） ----
   moonring: { name: '月轮', cd: 4.5, desc: '双月刃体积增大，脱手去程仅为快速轻削（无挑空）；自背后折返的一记附带【背袭破防】（0.78 秒强力击飞与晕眩），专破死守前方的架势。',
     start(f) { f.vx = 0; },
     update(f) {
@@ -7,7 +8,6 @@ Object.assign(SKILLS, {
       if (f.skPh === 1 && f.t >= 0.28) toNeutral(f);
     },
     pose: f => f.skPh === 0 ? ['yh_mirror', 28] : ['l2a', 50], ai: (m, o, d) => d > 120 && d < 400 },
-  // ---- 月华 · Q：月镜（mirror） ----
   mirror: { name: '月镜', cd: 7, nofric: true, desc: '举月轮如镜护胸，凝立 0.45 秒。近身来犯者被格开，随之而来的反斩施加【太阴绝罚】（95 伤害、1.05 秒超长硬直）与【禁身锁定】，无从闪避！',
     start(f) { f.parryT = 0.45; },
     update(f, foe) {

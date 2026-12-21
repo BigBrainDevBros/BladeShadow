@@ -1,21 +1,14 @@
-// ===========================================================================
-// 江湖共斗 · 开放世界：一条线的模拟（WorldSim）和它的 Durable Object 外壳（WorldLine）
-// ===========================================================================
-// WorldSim 只管逻辑，不碰网络和数据库，可以在测试里直接驱动（tools/tests/world-test.mjs）：
-//   玩家进出和上报、妖物刷新 / 行动 / 攻击、妖王、伤害封顶、全服肉鸽的投票和车轮战、进度存档。
-// WorldLine 是 Cloudflare Durable Object：管 WebSocket 连接、认证、定时 tick，把 WorldSim 的事件发给附近的玩家，
-// 打完结算时写 D1。
-//
-// 找 bug 提示：服务器上的时间是 WorldSim.t（秒），只在 step(dt) 里往前走；复现时在测试里固定 rnd，手动 step。
+/** @module cloudflare/worker/70-world-simulation.js — 70 World Simulation: exports WorldLine. */
+
+// --- Internal Helpers ---
 class WorldSim {
   constructor(rnd = Math.random) {
     this.rnd = rnd; this.t = 0; this.players = new Map(); this.mons = []; this.nid = 1; this.mid = 1;
     this.kills = 0; this.sinceBoss = 0; this.boss = null; this.spawnT = 0; this.events = [];
     this.run = rgNew(); this.rewards = []; this.dirty = false; this.line = 0;
-    this.cq = { v: cqVec(), by: {} }; this.chron = null;   // 江湖长卷：还没报上去的出力；全服进度（分线从 D1 读来的）
+    this.cq = { v: cqVec(), by: {} }; this.chron = null;
   }
   get count() { return this.players.size; }
-  // ---------- 玩家：进出、认证、上报位置和状态、打妖物 ----------
   join(meta) {
     if (this.line > 0 && this.players.size >= WL.CAP) return 0;
     const id = this.nid++;
@@ -25,7 +18,6 @@ class WorldSim {
       hp: 100, mh: 100, seen: this.t, budget: WL.BURST, bt: this.t, uid: '', born: 0, jies: 0, inKey: false, keyIn: 0, keyDmg: 0 });
     return id;
   }
-  // 登录令牌核对成云端账号以后：记下 uid 和注册时间（发奖励用）。同一个号开两个网页只算一个真人
   setAuth(id, uid, born) { const p = this.players.get(id); if (p) { p.uid = String(uid || ''); p.born = +born || 0; } }
   leave(id) {
     this.players.delete(id); if (this.boss && this.boss.dmg) delete this.boss.dmg[id];
@@ -37,13 +29,12 @@ class WorldSim {
     p.x = wlNum(s.x, 0, WL.W, p.x); p.y = wlNum(s.y, -3000, 0, 0); p.vx = wlNum(s.vx, -3000, 3000); p.f = s.f < 0 ? -1 : 1;
     p.st = wlStr(s.st) || 'idle'; p.tt = wlNum(s.tt, 0, 60); p.mv = wlStr(s.mv); p.sk = wlStr(s.sk); p.sp = wlStr(s.sp); p.ph = wlNum(s.ph, 0, 9) | 0;
     p.mh = wlNum(s.mh, 1, 9999, 100); p.hp = wlNum(s.hp, 0, p.mh, p.mh);
-    p.inKey = !!(s.kf && this.run.key);   // 在打关键战：妖物不追他
+    p.inKey = !!(s.kf && this.run.key);
     if (p.inKey) this.run.key.in[id] = 1;
     if (C.HERO_IDS.includes(s.ch) && s.ch !== p.ch) { p.ch = s.ch; p.skin = ''; this.events.push({ t: 'j', p: this.meta(p), x: p.x }); }
     p.seen = this.t;
     return true;
   }
-  // 侠客说自己打中了哪只妖物：要离得够近，伤害单次封顶，再按每秒上限扣掉攒着的额度
   hit(id, mid, d) {
     const p = this.players.get(id); d = +d;
     if (!p || !(d > 0)) return 0;
@@ -73,12 +64,10 @@ class WorldSim {
       if (!R.vote && !R.key && R.got < R.need) { R.got++; if (R.got >= R.need) this.jieDone(); }
     }
   }
-  // ---------- 妖物：按区域刷新、妖王、找目标、每步行动和出招 ----------
   zoneOf(x) { const i = WL.ZONES.findIndex(z => x < z.b); return i < 0 ? WL.ZONES.length - 1 : i; }
   spawn() {
     const want = Math.min(70, 10 + 3 * this.players.size);
     if (this.mons.length >= want) return;
-    // 哪一段有人就多刷在哪一段，没人的地方也留几只
     const w = WL.ZONES.map(() => 1);
     for (const p of this.players.values()) w[this.zoneOf(p.x)] += 2;
     let r = this.rnd() * w.reduce((s, v) => s + v, 0), zi = 0;
@@ -145,7 +134,7 @@ class WorldSim {
       }
     }
     if (m.act !== 'dive') m.x += m.vx * dt;
-    const z = WL.ZONES[m.zi];   // 妖物守着自己那一段，不会追出去
+    const z = WL.ZONES[m.zi];
     m.x = Math.max(z.a, Math.min(z.b, m.x));
   }
   bossStep(b, dt) {
@@ -180,8 +169,6 @@ class WorldSim {
     }
   }
   attack(m, o) { this.events.push({ t: 'a', m: m.id, x: r1(m.x), y: r1(m.y), f: m.f, dk: m.dk, ...o }); }
-  // 发给一位侠客的一帧：附近的侠客、附近的妖物、妖王（全线都看得到血条）
-  // ---------- 发给某个玩家的一帧：只带他附近的玩家和妖物 ----------
   frameFor(id) {
     const me = this.players.get(id); if (!me) return null;
     const ps = [];
@@ -198,8 +185,6 @@ class WorldSim {
       q: this.cqView(),
     };
   }
-  /* ---------- 全服肉鸽的共享进程 ---------- */
-  // ---------- 全服肉鸽：人数、投票选秘卷、天道车轮战（key*）、结算、进度存档 ----------
   real() { return new Set([...this.players.values()].map(p => p.uid || 'g' + p.id)).size; }
   needOf() { return Math.min(RG.NEED_MAX, RG.NEED0 + RG.NEED_PER * this.players.size); }
   rgView(id) {
@@ -213,7 +198,6 @@ class WorldSim {
       k: k ? { kind: k.kind, s: k.seq, h: k.heroes, hp: Math.ceil(k.hp), mh: k.mh, u: Math.max(0, Math.ceil(k.until - this.t)), my: me ? Math.round(me.keyDmg) : 0 } : null,
     };
   }
-  // 这一劫斩够了：在场的人都记一劫；还没到最后一劫就投票选秘卷，到了就开关键战
   jieDone() {
     const R = this.run;
     for (const p of this.players.values()) p.jies++;
@@ -234,14 +218,14 @@ class WorldSim {
     const v = this.run.vote; i = +i;
     if (!v || !this.players.has(id) || !(i >= 0 && i < v.opts.length) || (i | 0) !== i) return false;
     v.votes[id] = i;
-    if (Object.keys(v.votes).length >= this.players.size) v.until = Math.min(v.until, this.t);   // 人都投了就不用等
+    if (Object.keys(v.votes).length >= this.players.size) v.until = Math.min(v.until, this.t);
     return true;
   }
   endVote() {
     const R = this.run, v = R.vote, cnt = v.opts.map((_, i) => Object.values(v.votes).filter(x => x === i).length);
     const top = Math.max(...cnt), best = cnt.map((n, i) => n === top ? i : -1).filter(i => i >= 0);
     const pick = v.opts[best[(this.rnd() * best.length) | 0]];
-    if (R.perks.length >= RG.PERK_MAX) R.perks.shift();   // 满了：最早的那卷让位
+    if (R.perks.length >= RG.PERK_MAX) R.perks.shift();
     R.perks.push(pick);
     R.vote = null; R.jie++; R.got = 0; R.need = this.needOf();
     R.story = (R.story || 1) + 1;
@@ -250,8 +234,6 @@ class WorldSim {
     this.events.push({ t: 'rp', pick, perks: R.perks, j: R.jie, story: R.story, stName: nextSt.name, all: true });
     this.dirty = true;
   }
-  // 最后一劫斩完开关键战：线上真人够 RG.BOSS_MIN 位打天道 Boss（血量全线共享，赢了发星座皮肤）；
-  // 不够就各自打一场 3v3 车轮战，对面是 3 位天道 AI（不发皮肤）。两种打完秘卷都保留，进下一轮
   startKey() {
     const R = this.run, n = this.real(), boss = n >= RG.BOSS_MIN;
     const bag = C.HERO_IDS.slice(), heroes = [];
@@ -263,21 +245,19 @@ class WorldSim {
     this.events.push({ t: 'ks', kind: R.key.kind, all: true });
     this.dirty = true;
   }
-  // 车轮战打完了：网页报输赢。进过场的人都报了（走了的不等）就收场，有一个人赢了就算赢
   keyReport(id, seq, w) {
     const k = this.run.key;
     if (!k || k.kind !== 'trio' || k.seq !== +seq || !this.players.has(id) || id in k.rep) return false;
     k.rep[id] = w ? 1 : 0; k.in[id] = 1;
-    if (w && this.players.get(id).uid) k.uids[this.players.get(id).uid] = 1;   // 车轮战：赢下来的人算出力
+    if (w && this.players.get(id).uid) k.uids[this.players.get(id).uid] = 1;
     const left = Object.keys(k.in).filter(x => this.players.has(+x) && !(x in k.rep));
     if (!left.length) this.endKey(Object.values(k.rep).some(Boolean));
     return true;
   }
-  // 关键战里交伤害：要是这一场、开战（或进场）三秒后才算，总数不超过 (进场秒数 - 3) × 每秒上限
   keyHit(id, seq, d) {
     const k = this.run.key, p = this.players.get(id); d = +d;
     if (!k || k.kind !== 'boss' || k.seq !== +seq || !p || !(d > 0) || k.hp <= 0) return 0;
-    if (!p.keyIn || p.keyIn < k.t0) { p.keyIn = this.t; p.keyDmg = 0; }   // 中途进来的从进来那一刻算
+    if (!p.keyIn || p.keyIn < k.t0) { p.keyIn = this.t; p.keyDmg = 0; }
     const cap = Math.max(0, (this.t - p.keyIn - 3) * RG.KEY_DPS) - p.keyDmg;
     d = Math.min(d, RG.KEY_HIT_MAX, cap); if (d <= 0) return 0;
     p.keyDmg += d; k.hp -= d;
@@ -298,14 +278,12 @@ class WorldSim {
     } else top = Object.entries(k.rep).filter(([, w]) => w).slice(0, 5).map(([id]) => { const p = this.players.get(+id); return [p ? p.name : '已离开的侠客', 1]; });
     this.events.push({ t: 'ke', kind: k.kind, win: !!win, top, all: true });
     if (win) this.cqAdd('key', Object.keys(k.uids || {}));
-    R.key = null; R.cyc++; R.jie = 1; R.got = 0; R.need = this.needOf();   // 秘卷保留，下一轮
+    R.key = null; R.cyc++; R.jie = 1; R.got = 0; R.need = this.needOf();
     R.story = (R.story || 1) + 1;
     if (R.story > (R.totalStories || RG.TOTAL_STORIES)) R.story = 1;
     for (const p of this.players.values()) { p.jies = 0; p.keyDmg = 0; }
     this.dirty = true;
   }
-  // 谁能拿星座皮肤：云端账号、注册满 RG.MIN_AGE_H 小时、这一轮在场至少 RG.MIN_JIE 劫、伤害至少平均份额的 RG.MIN_SHARE。
-  // 每号每天只发 RG.ZOD_PER_DAY 件由写 gift 表时的编号保证（见 rgPay）
   payout(k) {
     const now = Date.now(), parts = Object.keys(k.dmg).length || 1, fair = k.mh / parts, seen = new Set();
     for (const p of this.players.values()) {
@@ -319,61 +297,48 @@ class WorldSim {
     const R = this.run;
     if (R.vote && this.t >= R.vote.until) this.endVote();
     const k = R.key;
-    if (k && k.kind === 'trio' && Object.keys(k.rep).length && Object.keys(k.in).every(x => x in k.rep || !this.players.has(+x))) this.endKey(Object.values(k.rep).some(Boolean));   // 没报的人走了
+    if (k && k.kind === 'trio' && Object.keys(k.rep).length && Object.keys(k.in).every(x => x in k.rep || !this.players.has(+x))) this.endKey(Object.values(k.rep).some(Boolean));
     else if (k && this.t >= k.until) this.endKey(false);
   }
-  // 存进 Durable Object 存储 / 从存储读回来（关键战不存：重启就算这一场没打完）
   saveRun() { const R = this.run; return { cyc: R.cyc, jie: R.jie, got: R.got, need: R.need, perks: R.perks.slice(), seq: R.seq, story: R.story || 1, totalStories: R.totalStories || RG.TOTAL_STORIES, at: Date.now() }; }
   loadRun(o) {
-    if (!o || typeof o !== 'object') return;   // 空了多久都接着上次的进度（以前空了 10 分钟会清零，新来的人不该把进度打回去）
+    if (!o || typeof o !== 'object') return;
     const R = this.run;
     R.cyc = wlNum(o.cyc, 1, 1e6, 1) | 0; R.jie = wlNum(o.jie, 1, RG.JIE, 1) | 0; R.got = wlNum(o.got, 0, RG.NEED_MAX, 0) | 0; R.need = wlNum(o.need, 1, RG.NEED_MAX, RG.NEED0) | 0;
     R.story = wlNum(o.story, 1, RG.TOTAL_STORIES, 1) | 0;
     R.totalStories = RG.TOTAL_STORIES;
-    if (R.got >= R.need) R.got = R.need - 1;   // 存档时正在打关键战（关键战不存）：再斩一只就重开
+    if (R.got >= R.need) R.got = R.need - 1;
     R.perks = Array.isArray(o.perks) ? o.perks.filter(id => RG.PERKS.includes(id)).slice(-RG.PERK_MAX) : []; R.seq = wlNum(o.seq, 0, 1e9, 0) | 0;
   }
-  /* ---------- 江湖长卷：这条线的出力 ---------- */
-  // 记一笔出力：全线 +1，在场出过力的每个云端账号各 +1（同一个号只算一次；游客推进度，不领奖）
-  // ---------- 江湖长卷的贡献队列：攒下来的击杀记录，由 WorldLine 定时写进 D1 ----------
   cqAdd(key, uids) {
     const i = CQ_KEYS.indexOf(key); if (i < 0) return;
     this.cq.v[i]++;
     for (const u of new Set(uids)) if (u) (this.cq.by[u] || (this.cq.by[u] = cqVec()))[i]++;
   }
   cqPending() { return this.cq.v.some(n => n > 0); }
-  // 拿走攒着的出力去上报（报失败了由 WorldLine 留着原样重报，见 cqSync）
   cqTake() { const o = this.cq; this.cq = { v: cqVec(), by: {} }; return o; }
-  // 这条线攒着的出力里，算进全服当前这一节的有多少
   cqMine(s) { const i = s ? CQ_KEYS.indexOf(s.g) : -1; return i < 0 ? 0 : this.cq.v[i] + (this.cqFly ? this.cqFly.v[i] : 0); }
-  // 加上这条线还没报上去的，够这一节了就该马上报
   cqDue() { const s = this.chron; return !!s && s.node < CQ.N && this.cqMine(s) > 0 && s.got + this.cqMine(s) >= s.need; }
-  // 新的全服进度（从 D1 读到的）：往前走了就全线播报，旧的（比手上的还早）不认
   cqSet(s) {
     if (!s || !(s.node >= 0)) return;
     const old = this.chron;
-    if (old && (s.v < old.v || (s.v === old.v && s.got < old.got))) return;   // 进度只会往前走
+    if (old && (s.v < old.v || (s.v === old.v && s.got < old.got))) return;
     this.chron = { node: s.node | 0, got: s.got | 0, need: s.need | 0, g: String(s.g || ''), v: s.v | 0 };
     if (old && s.node > old.node) this.events.push({ t: 'qa', from: old.node, i: s.node, all: true });
   }
-  // 帧里的全服进度：第几节、完成了多少（加上本线还没报上去的，不超过要的数）
   cqView() {
     const s = this.chron; if (!s) return null;
     return { i: s.node, g: Math.min(s.need, s.got + this.cqMine(s)), nd: s.need, v: s.v };
   }
-  // 这一拍的事件谁该收到：全线播报的人人都收，其余只发给附近的侠客
-  // ---------- 事件：这一步产生的广播，wants 决定某个玩家要不要收到 ----------
   takeEvents() { const e = this.events; this.events = []; return e; }
   wants(id, ev) { const me = this.players.get(id); return !!me && (ev.all || ev.x === undefined || Math.abs(ev.x - me.x) <= WL.AOI + 300); }
 }
 
-// ===========================================================================
-// WorldLine：Durable Object 外壳（WebSocket、认证、定时 tick、写 D1）
-// ===========================================================================
+// --- Public API & Implementation ---
 export class WorldLine {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.sim = new WorldSim(); this.timer = 0; this.line = 0;
-    this.cqAt = 0; this.cqReadAt = 0; this.cqBusy = null;   // 江湖长卷：上次报出力、上次读全服进度的时间（毫秒），正在跑的那一次
+    this.cqAt = 0; this.cqReadAt = 0; this.cqBusy = null;
     if (ctx.storage && ctx.blockConcurrencyWhile) ctx.blockConcurrencyWhile(async () => { try { this.sim.loadRun(await ctx.storage.get('run')); } catch (e) {} });
   }
   async fetch(request) {
@@ -392,7 +357,7 @@ export class WorldLine {
     let o; try { o = JSON.parse(data); } catch (e) { return; }
     if (!o || typeof o !== 'object') return;
     const a = ws.deserializeAttachment() || { line: 1, id: 0 }, sim = this.sim;
-    const now = Date.now();   // 一个连接每秒最多认 25 条，多的直接丢
+    const now = Date.now();
     if (now - (a.rt || 0) > 1000) { a.rt = now; a.rn = 0; }
     if (++a.rn > 25) { ws.serializeAttachment(a); return; }
     if (o.t === 'hi') {
@@ -406,12 +371,12 @@ export class WorldLine {
       this.send(ws, { t: 'w', id, line: a.line, cap: WL.CAP, w: WL.W, roster });
       sim.events.push({ t: 'j', p: sim.meta(sim.players.get(id)), all: true });
       this.ensureTimer();
-      this.cqSync(false);   // 有人进来：读一次全服进度，新来的、重连的人马上看到现在推到哪了
+      this.cqSync(false);
       return;
     }
     ws.serializeAttachment(a);
-    if (!a.id || !sim.players.has(a.id)) { this.send(ws, { t: 're' }); return; }   // 服务器重启过：请网页重新打个招呼
-    if (o.t === 's') sim.state(a.id, o);   // 位置和这一拍打出的伤害一起上报（h: [[妖物编号, 伤害], ...]），省一半消息
+    if (!a.id || !sim.players.has(a.id)) { this.send(ws, { t: 're' }); return; }
+    if (o.t === 's') sim.state(a.id, o);
     if ((o.t === 's' || o.t === 'h') && Array.isArray(o.h)) for (const h of o.h.slice(0, 12)) if (Array.isArray(h)) sim.hit(a.id, +h[0], +h[1]);
     if (o.t === 'tp') {
       const me = sim.players.get(a.id);
@@ -428,7 +393,6 @@ export class WorldLine {
     if (o.t === 'kd') sim.keyHit(a.id, o.s, o.d);
     if (o.t === 'kr') sim.keyReport(a.id, o.s, o.w);
   }
-  // 登录令牌 → 云端账号（和 HTTP 接口同一张 sessions 表）；被封的号不认
   async auth(id, tk) {
     try {
       const now = Date.now();
@@ -436,8 +400,6 @@ export class WorldLine {
       if (r && !(await banOf(this.env, r.id, now))) this.sim.setAuth(id, r.id, r.created_at);
     } catch (e) {}
   }
-  // 发星座皮肤：写进 gift 表（玩家下次动武库时自动领，走 C.addItem，和开箱拿到的一样）。
-  // 编号是「rz + 北京日期 + 第几件 + uid」，INSERT OR IGNORE：同一天重复写、并发写都只有 RG.ZOD_PER_DAY 件
   async pay(list) {
     const env = this.env; if (!env || !env.DB) return;
     const now = Date.now(), day = C.day(now), all = ZOD_KEYS();
@@ -469,7 +431,7 @@ export class WorldLine {
     const evs = sim.takeEvents();
     if (sim.rewards.length) { const list = sim.rewards; sim.rewards = []; this.paying = this.pay(list); }
     if (sim.dirty && this.ctx.storage) { sim.dirty = false; this.ctx.storage.put('run', sim.saveRun()).catch(() => {}); }
-    const now = Date.now();   // 江湖长卷：有出力每 CQ_T.REP 秒报一次（够这一节了马上报），没有就每 CQ_T.READ 秒看一次全服进度
+    const now = Date.now();
     if ((sim.cqPending() || this.cqRetry) && (sim.cqDue() || now - this.cqAt >= CQ_T.REP * 1000)) this.cqSync(true);
     else if (now - this.cqReadAt >= CQ_T.READ * 1000) this.cqSync(false);
     for (const ws of this.ctx.getWebSockets()) {
@@ -485,7 +447,6 @@ export class WorldLine {
       if (sim.cqPending() || this.cqRetry) this.cqSync(true);
     }
   }
-  // 江湖长卷：报出力（report）或者只读全服进度。同一时间只跑一次；报失败了出力放回去，下次用同一个编号重报（服务器只认一次）
   cqSync(report) {
     const env = this.env, sim = this.sim;
     if (this.cqBusy || !env || !env.DB) return this.cqBusy;
@@ -497,16 +458,19 @@ export class WorldLine {
         sim.cqSet(out ? await chronReport(env, this.line, out, now) : await chronRead(env));
         if (out) sim.cqFly = null;
       } catch (e) {
-        if (out) { this.cqRetry = out; sim.cqFly = out; }   // 不知道成没成：留着同一个编号下次重报
+        if (out) { this.cqRetry = out; sim.cqFly = out; }
         console.error('chron sync', e);
       } finally { this.cqBusy = null; }
-      if (!sim.players.size && sim.cqPending() && !this.cqRetry) this.cqSync(true);   // 人走光的时候正好在报：剩下的也报掉（失败了就不再追，免得空转）
+      if (!sim.players.size && sim.cqPending() && !this.cqRetry) this.cqSync(true);
     })();
     return this.cqBusy;
   }
 }
+
+// --- Module Execution ---
 globalThis.RenyingWorldSim = { WorldSim, WL, RG, rgStory };
 
+// --- Public API & Implementation ---
 export default {
   fetch: withCors,
 };

@@ -1,8 +1,6 @@
-/* ---------------- 一局：三章路线图（肉鸽） ---------------- */
-// 本文件：一局肉鸽：路线图的节点种类（NODE）、生成路线（genMap）和每个节点的来敌（genWaves）、Run（一局的进度）、随机事件 EVENTS。
-// 每局三章，每章一张七层路线图：先在最下面一层挑一处出发，之后每次只能走到相连的上一层，最上面是本章首领。
-// 战 遭遇 · 精 精锐 · 奇 奇遇 · 市 剑庐 · 憩 歇脚 · 宝 藏宝 · 首 首领。身死这一局就结束，剑魄和藏经阁的修为留着。
-// 在路线图上会自动存档（打到一半关掉，下次从路线图接着走）。
+/** @module src/qfx/68-run.js — 68 Run module. */
+
+// --- Constants & State ---
 const NODE = {
   fight: { g: '战', n: '遭遇', c: '#c9b48a', d: '一拨来敌，打完拾钱' },
   elite: { g: '精', n: '精锐', c: '#ef6a55', d: '硬仗：精锐扎堆，赢了必得一道珍品机缘' },
@@ -13,13 +11,11 @@ const NODE = {
   boss: { g: '首', n: '首领', c: '#ff3a22', d: '本章强敌' },
 };
 const MAP_ROWS = 7, MAP_COLS = 4, BOSSES = ['boss1', 'boss3', 'boss2'];
-/* 每章能出的敌人和“身价”（越凶越贵，一拨的总身价随层数涨） */
 const POOL = [
   { bandit: 1, wolf: 1, archer: 1.5, spear: 1.5, brute: 4 },
   { wolf: 1, archer: 1.5, spear: 1.5, assassin: 2, wraith: 2, brute: 4 },
   { slave: 2.5, wraith: 2, spirit: .8, assassin: 2, brute: 4 },
 ];
-/* 劫数：通关一次解锁下一劫，层层叠加 */
 const ASC = [
   { n: '无劫', d: '寻常江湖' },
   { n: '一劫', d: '敌人气血 +15%' },
@@ -28,6 +24,8 @@ const ASC = [
   { n: '四劫', d: '歇脚调息只回两成气血' },
   { n: '五劫', d: '首领气血 +25%，开局少带一枚回春丹' },
 ];
+
+// --- Internal Helpers ---
 function ascApply(a) { Object.assign(G, { asc: a, ascHp: a >= 1 ? 1.15 : 1, ascElite: a >= 2 ? 1.2 : 1, ascDmg: a >= 3 ? 1.15 : 1, ascBoss: a >= 5 ? 1.25 : 1 }); }
 const ascMax = () => Math.min(ASC.length - 1, Save.load().asc || 0);
 
@@ -41,7 +39,7 @@ function genMap() {
     let c = s, prev = get(0, c);
     for (let r = 1; r < R; r++) {
       let nc = clamp(c + randi(-1, 1), 0, MAP_COLS - 1);
-      if (nc === c + 1 && has(r - 1, c + 1, c)) nc = c;   // 不和已有的路交叉
+      if (nc === c + 1 && has(r - 1, c + 1, c)) nc = c;
       if (nc === c - 1 && has(r - 1, c - 1, c)) nc = c;
       const n = get(r, nc); edge(prev, n); prev = n; c = nc;
     }
@@ -60,13 +58,10 @@ function genMap() {
     let t, k = 0; do { t = roll(n.r); } while (k++ < 10 && (t === 'elite' || t === 'shop' || t === 'rest') && parents(n).some(p => p.t === t));
     n.t = t;
   }
-  // 每张图至少一处剑庐、一处精锐
   for (const need of ['shop', 'elite']) if (!nodes.some(n => n.t === need)) { const c = nodes.filter(n => n.r >= 2 && n.r <= R - 2 && (n.t === 'fight' || n.t === 'event')); if (c.length) pick(c).t = need; }
-  // 画图用的坐标：最下面是第一层，首领在最上面
   for (const n of nodes) { n.x = n.t === 'boss' ? 200 : Math.round(62 + n.c * 92 + rand(-12, 12)); n.y = n.t === 'boss' ? 50 : Math.round(560 - n.r * 78 + rand(-8, 8)); }
   return { nodes };
 }
-/* 一拨敌人的配法：按本章敌人池和身价随机配，弓手一拨最多两个，力士前两层不出 */
 function genWaves(ci, r, kind) {
   if (kind === 'boss') return [{ [BOSSES[ci]]: 1 }];
   const pool = POOL[ci], ks = Object.keys(pool), waves = [], n = kind === 'elite' ? 2 : r < 2 ? 2 : 3;
@@ -80,9 +75,9 @@ function genWaves(ci, r, kind) {
   }
   return waves;
 }
-/* 这一处战斗折算成原来十关里的第几关（敌人的气血、伤害、精锐几率都按它涨） */
 const nodeLv = (ci, n) => n.t === 'boss' ? [3, 6, 10][ci] : [1, 4, 7][ci] + Math.floor(n.r * [2, 2, 3][ci] / 5) + (n.t === 'elite' ? 1 : 0);
 
+// --- Constants & State ---
 const Run = {
   ch: 0, map: null, at: -1, path: [], step: 0, node: null, ev: null,
   begin(asc) { this.ch = 0; this.at = -1; this.path = []; this.step = 0; this.node = null; this.seenEv = new Set(); G.mode = 'rl'; ascApply(asc); this.map = genMap(); },
@@ -93,7 +88,6 @@ const Run = {
     Save.write();
   },
   reach() { const ns = this.map.nodes; return this.at < 0 ? ns.filter(n => n.r === 0).map(n => n.id) : ns[this.at].next.slice(); },
-  /* ---- 路线图 ---- */
   showMap() {
     hideAll(); clearField(); $('hud').hidden = true; $('touch').hidden = true; unlock(); G.state = 'rlmap'; this.node = null; this.save();
     const ch = CHAPTERS[this.ch], ns = this.map.nodes, ok = new Set(this.reach()), done = new Set(this.path);
@@ -121,7 +115,6 @@ const Run = {
     else if (n.t === 'treasure') this.treasure();
     else this.event();
   },
-  /* ---- 战斗：沿用原来一关几拨的打法 ---- */
   fight(n, waves) {
     const ci = this.ch, lv = nodeLv(ci, n);
     Object.assign(G, { stage: lv, sub: 0, subT: 0, clearT: 0, inter: 0, intro: false, bossDead: false, rlDoneT: 0, cleared: false, waves: waves || genWaves(ci, n.r, n.t), k0: G.kills, tokens: 0, queue: [] });
@@ -131,7 +124,6 @@ const Run = {
     $('hud').hidden = false; $('touch').hidden = !Input.touch; G.state = 'playing'; canvas.focus();
     if (n.t === 'boss') UI.banner(ET[BOSSES[ci]].name, CHAPTERS[ci].n + ' · 首领', 'red'); else { UI.banner(n.t === 'elite' ? '精锐当道' : `第${cnNum(this.step)}程`, G.stageName, n.t === 'elite' ? 'red' : ''); Snd.gong(); }
   },
-  /* 一处打完：剑魄照旧，精锐给珍品机缘，首领破章 */
   won() {
     const n = this.node, ci = this.ch; if (!n) return;
     try { if (n.t === 'boss' && parent !== window) parent.postMessage({ qfx: 'wave', n: [3, 6, 10][ci] }, '*'); } catch (_) {}
@@ -148,20 +140,17 @@ const Run = {
     if (n.t === 'fight' && Math.random() < .18 && Pl.pots < 5) { Pl.pots++; setTimeout(() => UI.toast('拾得回春丹一枚', 1.8), 1400); }
     UI.banner('敌势已尽', n.t === 'elite' ? '精锐授首' : '收拾行囊，再上路', 'gold'); Snd.level(); G.rlDoneT = 1.8;
   },
-  /* 打完停一会儿让灵气珠飞回来，再结算 */
   afterFight() {
     if (this.node && this.node.t === 'elite') { this.offer(rareCards(), '精锐授首', '珍品机缘一道，择之'); return; }
     this.showMap();
   },
   nextChapter() { this.ch++; this.map = genMap(); this.at = -1; this.path = []; this.node = null; Game.enterChapter(this.ch); },
-  /* ---- 三选一（精锐、藏宝、奇遇里的机缘） ---- */
   offer(cards, t, s, after) {
     if (!cards.length) { Pl.gold += 60; UI.toast('机缘已尽 · 改得铜钱 60', 2); (after || (() => this.showMap()))(); return; }
     G.state = 'reward'; unlock(); this.after = after || (() => this.showMap()); this.cards = cards;
     $('hud').hidden = true; UI.showCards(cards, t, s, c => this.pickCard(c));
   },
   pickCard(c) { if (G.state !== 'reward' || !c) return; takeCard(c); $('levelup').hidden = true; const f = this.after; this.after = null; f(); },
-  /* ---- 歇脚 ---- */
   rest() {
     const heal = G.asc >= 4 ? .2 : .35, opts = [
       { n: '调息', d: `回复 ${Math.round(heal * 100)}% 气血（${Math.round(Pl.maxHp * heal)} 点）`, f: () => { healPlayer(Pl.maxHp * heal, true); return '一炷香后，气息渐匀。'; } },
@@ -170,12 +159,10 @@ const Run = {
     ];
     this.panel('歇脚', '山间小筑 · 只能做一件事', '炉火温着一壶茶。天色还早，歇一歇，或者把剑磨利些。', opts);
   },
-  /* ---- 藏宝 ---- */
   treasure() {
     const g = randi(25, 55) + this.ch * 15; Pl.gold += g; Snd.forge();
     this.offer(rareCards(), '藏宝', `箱底压着铜钱 ${g} 文 · 另有三样，择其一`);
   },
-  /* ---- 奇遇 ---- */
   event() {
     const seen = this.seenEv || (this.seenEv = new Set()), pool = EVENTS.filter(e => !seen.has(e.id) && (!e.ch || e.ch.includes(this.ch)));
     const e = pick(pool.length ? pool : EVENTS); seen.add(e.id);
@@ -199,7 +186,8 @@ const Run = {
   },
   closeEvent() { if (G.state !== 'event' || $('evGo').hidden) return; $('event').hidden = true; this.showMap(); },
 };
-/* 珍品三选一：机缘只出珍、绝两档；剑技能新学或升重；没有绝学时也可能出绝学 */
+
+// --- Internal Helpers ---
 function rareCards() {
   const pool = PERKS.filter(p => p.r >= 2 && pk(p.id) < p.max && (!p.need || skLv(p.need))).map(p => ({ k: 'perk', p, w: p.r === 3 ? 18 : 30 }));
   const empty = Pl.slots.includes(null);
@@ -211,7 +199,8 @@ function rareCards() {
 }
 const hpCost = k => Math.max(1, Math.round(Pl.maxHp * k));
 function hurtFlat(n) { Pl.hp = Math.max(1, Pl.hp - n); Pl.hurtV = 1; }
-/* 奇遇：每局不重样。f() 返回结果文字；返回 { fight } 就地开打，返回 { cards } 给三选一 */
+
+// --- Constants & State ---
 const EVENTS = [
   { id: 'swordsman', t: '落难剑客', d: '路边倒着一个剑客，腿上中了一箭，手里还攥着半本剑谱。', opts: [
     { n: '赠他一枚回春丹', d: '失去回春丹一枚，他把剑谱送你（三选一）', ok: () => Pl.pots > 0, f: () => { Pl.pots--; return { cards: rareCards(), sub: '剑客的半本剑谱 · 择其一' }; } },

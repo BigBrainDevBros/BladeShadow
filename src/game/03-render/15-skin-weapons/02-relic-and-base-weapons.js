@@ -1,10 +1,13 @@
-// ---------- 流星锤：勾陈（链子和锤头的物理还是原来那套，这里只换颜色和锤头花样） ----------
+/** @module src/game/03-render/15-skin-weapons/02-relic-and-base-weapons.js — 02 Relic And Base Weapons module. */
+
+// --- Constants & State ---
 const HAMMER_LOOK = {
   crimson_hammer: { chain: ['#6a2a22', '#b0503a'], head: '#4a1610', band: '#ff6a2a', crack: '255,120,50', spikes: '#2a0c08' },
   underworld_hammer: { chain: ['#4a2a7a', '#b48cff'], head: '#2a1840', band: '#a855f7', crack: '185,105,255', ghost: true },
   relic_kintsugi: { chain: ['#221a16', '#f4c542'], head: '#161214', band: '#f4c542', crack: '248,198,66', spikes: '#d8a432' },
 };
-// ---------- 天工传世 · 器灵纪 20 款专属国宝兵器 ----------
+
+// --- Module Execution ---
 SKIN_WEAP.relic_porcelain = W => {
   const { P, poly, bar, live, t, T, hl, g } = W;
   bar(hl, g, 4.4, '#1a3668');
@@ -224,7 +227,6 @@ SKIN_WEAP.relic_cinnabar = W => {
     if (live) { ctx.globalCompositeOperation = 'lighter'; W.glow(hd, 12, '232,68,58', 0.42); }
   }
 };
-// ---------- 新侠客的原装兵器 ----------
 SKIN_WEAP.firerake = ({ At, g, t, bar, poly, L }) => {
   const crown = At(t, -18);
   bar(At(g, -29), crown, 4, '#613222');
@@ -325,7 +327,6 @@ SKIN_WEAP.abyssblade = ({ hl, g, t, At, bar, poly, glow, o, flash, live, T, L })
   }
 };
 SKIN_WEAP.willowsaber = ({ hl, g, t, At, bar, poly, glow, o, flash, live, T, L }) => {
-  // 离影 · 雁翎弯刀：弧形单刃刀身 + 环形刀首 + 雾青刃口
   bar(hl, g, 3.6, o ? L.outline : flash ? '#fff' : '#12262e');
   const ringP = At(hl, -4, 0);
   ctx.strokeStyle = o ? L.outline : flash ? '#fff' : '#5cc8d6';
@@ -339,7 +340,6 @@ SKIN_WEAP.willowsaber = ({ hl, g, t, At, bar, poly, glow, o, flash, live, T, L }
   }
 };
 SKIN_WEAP.chimestaff = ({ hl, g, t, At, bar, glow, o, flash, live, T, L }) => {
-  // 青鸾 · 药灯铃杖：翠竹药杖 + 悬垂药灯与双风铃环
   bar(At(hl, -12, 0), At(t, -4, 0), o ? 6.2 : 4.0, o ? L.outline : flash ? '#fff' : '#164d42');
   const head = At(t, -2, 0), hook = At(t, 5, -7), lamp = At(t, 6, 3 + Math.sin(T * 5) * 1.5);
   ctx.strokeStyle = o ? L.outline : flash ? '#fff' : '#52f0c8';

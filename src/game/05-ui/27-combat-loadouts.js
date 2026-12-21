@@ -1,5 +1,6 @@
-// ======================= 架势与武学徽记 =======================
-// 架势切换是战斗输入并随 Fighter 回滚；徽记效果只在指定动作成功时触发。
+/** @module src/game/05-ui/27-combat-loadouts.js — 27 Combat Loadouts module. */
+
+// --- Constants & State ---
 var HERO_STANCES = {
   qingfeng: { name: '回风式', en: 'Returning Gale', kind: 'swift', desc: '起手更快，收招更长，单次伤害略低。' },
   feiying: { name: '潜影式', en: 'Veiled Step', kind: 'precision', desc: '短距攻击更窄更远，蓄力斩后摇增加。' },
@@ -92,7 +93,11 @@ var SKILL_MODS = {
 };
 var BADGE_TIER_POWER = { silver: 1, gold: 1.5, purpgold: 2 };
 var BADGE_WINDOW_SCALE = { silver: 1, gold: 1.15, purpgold: 1.3 };
+
+// --- Module Execution ---
 if (typeof window !== 'undefined') { window.HERO_STANCES = HERO_STANCES; window.COMBAT_BADGES = COMBAT_BADGES; window.COMBAT_PETS = COMBAT_PETS; }
+
+// --- Internal Helpers ---
 function combatLoadoutMap() {
   try { return typeof armoryCombatLoadoutMap === 'function' ? armoryCombatLoadoutMap() : {}; } catch (e) { return {}; }
 }
@@ -270,7 +275,6 @@ function drawPets(order) {
     ctx.beginPath(); ctx.ellipse(0, 0, 10, 7.5, f.face * -0.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#0c1020';
     ctx.beginPath(); ctx.arc(f.face * 4, -1.5, 1.8, 0, Math.PI * 2); ctx.fill();
-    // 灵尾飘带
     ctx.strokeStyle = `rgba(${rgb},0.75)`; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.moveTo(-f.face * 8, 1);
     ctx.quadraticCurveTo(-f.face * 16, Math.sin(clock * 8 + f.idx) * 6, -f.face * 22, -3);
@@ -344,7 +348,6 @@ function trySwitchRelicStance(f) {
 }
 function applyCombatBadgeHit(att, def, move, ev) {
   if (!att || !ev || ev.blk || ev.armor || ev.dd <= 0) return;
-  // 墨狐灵宠被动：连击额外回气
   if (att.petId === 'inkfox' && def && (def.comboHits || 0) >= 2) {
     att.meter = Math.min(100, (att.meter || 0) + 2.5 * (PET_TIER_MUL[att.petTier] || 1));
   }

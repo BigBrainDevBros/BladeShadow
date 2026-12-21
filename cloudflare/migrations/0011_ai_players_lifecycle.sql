@@ -1,5 +1,5 @@
--- 0011：升级持久化 AI 玩家表，增加个体作息节律、昼夜周期、会话/休息计时、模式与侠客偏好及长期演化状态。
--- 与 0006 相同，通过重建表扩展 status 的 CHECK 约束并保留已有行（无外键指向 ai_players）。
+-- cloudflare/migrations/0011_ai_players_lifecycle.sql — 0011 Ai Players Lifecycle SQL.
+
 CREATE TABLE ai_players_new (
   uid TEXT PRIMARY KEY,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -35,5 +35,3 @@ DROP TABLE ai_players;
 ALTER TABLE ai_players_new RENAME TO ai_players;
 CREATE INDEX IF NOT EXISTS idx_ai_players_active ON ai_players (active, status);
 
--- 回滚：
--- 按 0010 结构重建 ai_players 并执行 DELETE FROM schema_migrations WHERE id = 11;

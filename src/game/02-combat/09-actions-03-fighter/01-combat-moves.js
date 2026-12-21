@@ -1,14 +1,6 @@
-// ======================= 动作 =======================
-// 本文件：侠客能做的所有动作。
-//   1. 基本动作：回到中立、出普攻、跳、冲刺、放大招（startSpecial / specialUpdate）
-//   2. 技能执行：startSkill、招架、雷鸣的反击
-//   3. 飞行道具（projs）：生成、移动、碰撞
-//   4. 腾空闪（ESC 状态机）和受击中可放的技能（tryBreakoutSkill）
-//   5. 替身、傀丸（decoys / hitBall）
-//   6. 雾身（离影）：留影、渡影、碎裂、跟随
-//   7. 蓄力斩、按键缓冲，以及每帧总入口 updateFighter 和物理 physics / 落地 onLand
-// 找 bug 提示：每位侠客每帧都走 updateFighter：先看 f.state 是什么，再看对应的分支。
-// 格挡时面向谁：平时面向对手；墨球蹴鞠里面向墨球（扑救）
+/** @module src/game/02-combat/09-actions-03-fighter/01-combat-moves.js — 01 Combat Moves module. */
+
+// --- Internal Helpers ---
 function blockFace(f, foe) {
   const ref = cujuOn() && M.cuju && M.cuju.ball ? M.cuju.ball : foe;
   return Math.abs(ref.x - f.x) > 6 ? (ref.x >= f.x ? 1 : -1) : f.face;
@@ -74,7 +66,6 @@ function startSpecial(f) {
   f.meter = 0; f.state = 'special'; f.sp = 'charge'; f.t = 0; f.invul = 99; f.vx = 0; f.spFace = f.face;
   const large = isLargeTeam();
   const isLocal = f.idx === localIdx();
-  // 大型团战（3v3/5v5/8v8/16v16/四象）多人同时开大时跳过全屏定格，保证战场流畅不卡顿
   if (!large) { superFreeze = 0.5; superOwner = f; }
   if (!RESIM) {
     dimA = Math.max(dimA, large ? (isLocal ? 0.28 : 0.14) : 1);
@@ -124,20 +115,17 @@ function neutral(f, foe) {
   const dir = (c.held.right ? 1 : 0) - (c.held.left ? 1 : 0);
   if (onG) {
     if (f.meter >= 100 && c.consume('special')) return startSpecial(f);
-    if (canDropFromPlatform(f) && (c.consume('drop') || (c.held.down && c.consume('jump')))) return mapDrop(f);   // 站在可下穿高台上：双击 ↓ 或 ↓ + 跳落下去
-    if (f.plat < 0 && c.buf.drop !== undefined) delete c.buf.drop;   // 主地面或不可下穿地面不缓冲下穿
+    if (canDropFromPlatform(f) && (c.consume('drop') || (c.held.down && c.consume('jump')))) return mapDrop(f);
+    if (f.plat < 0 && c.buf.drop !== undefined) delete c.buf.drop;
     if (c.held.down) {
       if (c.consume('light')) return startAttack(f, 'dl');
-      if (f.skill2CD <= 0 && (SKILLS[f.ch.skill2] || {}).free && c.consume('skill2')) return startSkill(f, foe, 2);   // 离影 ↓+R：换到最早的雾身
+      if (f.skill2CD <= 0 && (SKILLS[f.ch.skill2] || {}).free && c.consume('skill2')) return startSkill(f, foe, 2);
       f.blockT = f.state === 'block' ? (f.blockT || 0) + STEP : 0;
       f.state = 'block'; f.face = blockFace(f, foe); f.vx = damp(f.vx, dir * wk(f) * 0.3, 20, STEP); return;
     } else {
       f.blockT = 0;
     }
     if (c.held.atk) {
-      // 按住时保持轻击缓冲不过期：短按（短于 CHARGE_START）松手仍然出轻击。
-      // 否则按住 0.16（BUF）到 0.3（CHARGE_START）秒之间松手，轻击已过期、蓄力又没到，
-      // 就会出现“按了攻击却没反应”的空档（触屏与鼠标点击都受影响）。
       c.buf.light = clock;
       if (clock - c.atkT >= CHARGE_START) {
         delete c.buf.light;
@@ -151,7 +139,7 @@ function neutral(f, foe) {
     if (f.skillCD <= 0 && c.consume('skill')) return startSkill(f, foe);
     if (f.skill2CD <= 0 && c.consume('skill2')) return startSkill(f, foe, 2);
     const sp = (dir === f.face ? wk(f) : wk(f) * 0.78) * mapWalk(f);
-    f.vx = damp(f.vx, dir * sp, 16 * mapGrip(f), STEP);   // 冰面上起步、停下都慢
+    f.vx = damp(f.vx, dir * sp, 16 * mapGrip(f), STEP);
     f.state = Math.abs(f.vx) > 25 ? 'walk' : 'idle';
   } else {
     f.state = 'air';
@@ -195,7 +183,6 @@ function neutral(f, foe) {
     if (c.consume('heavy')) return startAttack(f, 'a2');
     const jumpLimit = (f.ch.jumps || 2) + (mapFavOn(f) && f.ch.id === 'liuyun' && M.map === 'cliff' ? 1 : 0);
     if (f.jumps < jumpLimit && c.consume('jump')) return doJump(f, dir);
-    // 燕翎：空中按住跳跃就能飞（过了起跳最高点之后才开始）
     if (f.ch.fly && c.held.jump && f.flyT > 0 && f.vy > -120 && M.phase === 'fight') {
       f.flying = true; f.flyT -= STEP;
       f.vy = damp(f.vy, f.y < -230 ? 90 : -70, 8, STEP);
@@ -203,7 +190,6 @@ function neutral(f, foe) {
       if (Math.random() < 0.3) addP({ type: 'spark', x: f.x - f.face * 18, y: f.y - 70, vx: -f.face * 60, vy: rand(20, 80), life: 0.3, max: 0.3, rgb: f.look.slash, w: 1.2 });
       return;
     }
-    // 空中也能放 Q / R：效果和地上一样，动作换成空中的（见 AIR_SKILL_POSE）
     if (f.skillCD <= 0 && c.consume('skill')) return startSkill(f, foe);
     if (f.skill2CD <= 0 && c.consume('skill2')) return startSkill(f, foe, 2);
     f.vx = clamp(f.vx + dir * 1700 * STEP, -wk(f) * 1.2, wk(f) * 1.2);
@@ -211,16 +197,15 @@ function neutral(f, foe) {
 }
 function attackUpdate(f, foe) {
   if (!f.move) { toNeutral(f); return; }
-  const m = f.move, c = f.ctrl, t = f.t, cx = f.ch.cancel || CANCEL;   // 取消规则见 src/data/01-moves.js 的 CANCEL
+  const m = f.move, c = f.ctrl, t = f.t, cx = f.ch.cancel || CANCEL;
   const act0 = m.su, act1 = m.su + m.ac;
-  // 格挡更灵活：出招前段、或打完判定之后的收招，按住 S 都能立刻转成格挡（下蹲试探轻攻击 dl 不自取消）
   if (c.held.down && f.onGround() && M.phase === 'fight' && f.moveName !== 'dl' && (t < act0 * cx.blockEarly || (t >= act1 && !f.hitConfirmed))) { toNeutral(f); f.state = 'block'; f.face = blockFace(f, foe); return; }
   if (t >= act0 && !f.lunged) {
     f.lunged = true;
     if (f.ch.inkShot && /^l[1-5]$/.test(f.moveName) && f.ink >= INK_COST) {   // 墨羽：普攻甩出一团墨，按抛物线甩向身前（要有墨水）
       f.ink -= INK_COST;
       const T = 0.42, G = 1500, sx = f.x + f.face * 40, sy = f.y - 90;
-      const tx = f.x + f.face * 220, ty = -60;   // 固定落在身前约 220 像素，不自动追着对手飞（远处要自己找角度）
+      const tx = f.x + f.face * 220, ty = -60;
       spawnProj(f, { kind: 'inkblob', x: sx, y: sy, vx: (tx - sx) / T, vy: (ty - sy - 0.5 * G * T * T) / T, g: G, lob: true, w: 30, h: 30, life: 1.2, dmg: INK_DMG, kb: [80, 0], stun: 0.3, hs: 0.04, noScale: true });
     }
     if (f.ch.id === 'liuyun' && (f.moveName === 'cs1' || f.moveName === 'cs2')) {
@@ -241,7 +226,7 @@ function attackUpdate(f, foe) {
     SFX[m.snd]();
   }
   if (t >= act0 && t < act1 && !f.hitDone) tryHit(f, foe, m);
-  const free2 = (SKILLS[f.ch.skill2] || {}).free;   // free：只能从自由状态放，不能接在出招后面（离影的换影）
+  const free2 = (SKILLS[f.ch.skill2] || {}).free;
   if (M.phase === 'fight' && t >= act1 && t < act1 + m.rc) {
     if (f.badgeId === 'ascent' && f.badgeAirSkillT > 0 && !f.onGround() && f.airDash > 0 && c.consume('dash')) {
       const dir = (c.held.right ? 1 : 0) - (c.held.left ? 1 : 0) || f.face;
@@ -303,7 +288,11 @@ function endSpecial(f) {
   f.invul = 0;
   toNeutral(f);
 }
+
+// --- Constants & State ---
 const EIGHT_IMM = ['汉钟离', '吕洞宾', '张果老', '曹国舅', '铁拐李', '韩湘子', '何仙姑', '蓝采和'];
+
+// --- Internal Helpers ---
 function specialUpdate(f, foe) {
   const t = f.t, U = ULTS[f.ch.ult];
   if (f.sp === 'charge') {
@@ -377,7 +366,6 @@ function specialUpdate(f, foe) {
       const ang = rand(0, Math.PI);
       slashLine(victim.x, victim.y - 55, ang, f.look.slash);
       if (f.ch.ult === 'shadows') {
-        // 残影进回滚存档、会被打中（hitDecoy），飘的方向不能用 rand（两边的 Math.random 不一样），按刀数定
         decoys.push({ owner: f.idx, sk: f.sk, x0: f.x, y0: f.y, x: f.x, y: f.y, vx: side * 30, vy: (f.slashN % 3 - 1) * 20, rot: 0, vr: 0, life: 0.35, landed: true, age: 0 });
         smoke(f.x, f.y - 50, 6);
       } else if (f.ch.ult === 'crescent') {
@@ -395,7 +383,6 @@ function specialUpdate(f, foe) {
   } else if (f.sp === 'final') {
     if (t >= 0.07 && !f.finalDone) {
       f.finalDone = true; f.snap = false;
-      // 残月：最后一击把对手就近打倒，落回当前层高，不能再追击
       if (U.land) { f.y = gndY(f); f.vy = 0; applyHit(f, victim, { ...FINAL, dmg: U.fin, kb: [260, 0], knock: true }, [victim.x, victim.y - 60]); }
       else applyHit(f, victim, { ...FINAL, dmg: U.fin }, [victim.x, victim.y - 60]);
       if (isMulti()) {

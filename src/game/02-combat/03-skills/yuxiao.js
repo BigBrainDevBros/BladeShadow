@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/yuxiao.js — Yuxiao module. */
+
 Object.assign(SKILLS, {
-  // ---- 玉箫 · Q：清音（soundwave） ----
   soundwave: { name: '清音', cd: 3.2, air: true, desc: '横箫一吹，放出一道音波。普攻攒下的音律会一次吹尽：每枚音律让音波更大、更快、伤害 +20；三律齐鸣时音波穿透、挑空、不可斩散，并让对手陷入【绕梁 · 失律】（2.2 秒迟缓）。',
     start(f) { f.vx *= 0.3; },
     update(f) {
@@ -14,7 +15,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['yx_play', 30] : ['yx_push', 50],
     ai: (me, foe, d) => d > 110 && d < 700 && ((me.notes || 0) >= 2 || d > 240) },
-  // ---- 玉箫 · R（右键）：回音壁（echowall） ----
   echowall: { name: '回音壁', cd: 6, breakout: true, desc: '以箫声筑起一道回音壁（0.6 秒）：贴身之敌被音浪推开（身上每枚音律 +8 伤害）；期间飞来的暗器、剑气、风刃会原路弹回，归玉箫所有，每弹回一次再得一枚音律。起手自带一次霸体。大招与地面陷阱无法弹回。',
     start(f) { f.vx = 0; if (f.y < 0) f.vy = Math.min(f.vy, 0); f.reflectT = 0.6; f.armorT = 0.6; f.armorHits = 1; ring(f.x, f.y - 60, 90, f.look.slash, 0.3); SFX.note(1); },
     update(f, foe) {

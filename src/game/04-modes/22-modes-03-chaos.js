@@ -1,7 +1,6 @@
-// ======================= 天机乱斗 / 神决：随机异变的模式 =======================
-// 本文件：天机乱斗（CHAOS_MUTATIONS：每隔一段时间换一种异变，名字和效果都在表里）、神决（mayhem）的开局，
-// 以及问剑密卷、天机、神决几个模式卡上的按钮。
-// 找 bug 提示：异变按对局随机数抽（rollChaosMutation），联机两边一致；效果在 updateChaos 里每帧生效。
+/** @module src/game/04-modes/22-modes-03-chaos.js — 22 Modes 03 Chaos module. */
+
+// --- Constants & State ---
 const CHAOS_MUTATIONS = [
   { id: "chaos_1", name: "「疾风·天罡」", icon: "🌪️", type: "spd", val: 1.45, desc: "身法迅疾，移动速度提升45% · 天罡北斗，刚劲无俦" },
   { id: "chaos_2", name: "「疾风·地煞」", icon: "🌪️", type: "spd", val: 1.45, desc: "身法迅疾，移动速度提升45% · 地煞幽冥，出奇制胜" },
@@ -126,10 +125,14 @@ const CHAOS_MUTATIONS = [
 ];
 
 let chaosP1 = 0, chaosP2 = 1;
+
+// --- Internal Helpers ---
 const normalizeMutator = mut => mut === 'mayhem' ? 'mayhem' : 'normal';
+
+// --- Constants & State ---
 const UNIFIED_STANDARD_MODES = ['cpu', 'pvp', 'chaos', 'tag3', 'melee', 'ctf', '2v2', 'watch2v2', 'maps'];
-// 常规标准已融合原天机乱斗的动态乾坤异变，记在 M.chaos：{ i: CHAOS_MUTATIONS 里第几条（-1 还没抽）, t: 这条生效了几秒 }。
-// 放在 M 里，联机回滚的存档、录像都带着它；联机时两边（和放录像时）用对局随机数抽，抽到的是同一条，两边都生效。
+
+// --- Internal Helpers ---
 const chaosOn = () => {
   if (typeof mayhemOn === 'function' && mayhemOn()) return false;
   if (M.mode === 'replay' && REPLAY.on && REPLAY.m) {
@@ -151,17 +154,16 @@ const chaosOn = () => {
   }
   return UNIFIED_STANDARD_MODES.includes(M.mode) && M.teamMutator !== 'mayhem';
 };
-// 现在生效的异变；给了 type 就只在是这一种时返回
 function chaosNow(type) {
   const c = chaosOn() && M.chaos, mut = c && c.i >= 0 ? CHAOS_MUTATIONS[c.i] : null;
   return mut && (!type || mut.type === type) ? mut : null;
 }
-const chaosLeft = () => Math.max(0, Math.ceil(CHAOS_INTERVAL - ((M.chaos && M.chaos.t) || 0)));   // 这条还剩几秒
+const chaosLeft = () => Math.max(0, Math.ceil(CHAOS_INTERVAL - ((M.chaos && M.chaos.t) || 0)));
 
 function rollChaosMutation() {
   const i = Math.floor(grnd() * CHAOS_MUTATIONS.length) % CHAOS_MUTATIONS.length, mut = CHAOS_MUTATIONS[i];
   M.chaos = { i, t: 0 };
-  if (RESIM) return mut;   // 回滚重算时只改状态，提示已经出过了
+  if (RESIM) return mut;
   flashA = Math.max(flashA, 0.3);
   flashRGB = '233,196,106';
   shake = Math.max(shake, 8);
@@ -180,7 +182,7 @@ function updateChaos(dt) {
   if (M.chaos.i < 0 || M.chaos.t >= CHAOS_INTERVAL) rollChaosMutation();
 }
 
-function renderChaos() {}   // 电脑境界用共用的那一条（pickLevel）
+function renderChaos() {}
 
 function startChaos(p1, p2, lv, isWatch = false) {
   initAudio();
@@ -189,7 +191,7 @@ function startChaos(p1, p2, lv, isWatch = false) {
   chaosP2 = p2 !== undefined ? p2 : chaosP2;
   beginLocalMode('chaos');
   M.teamMutator = 'normal';
-  M.level = lv || pickLevel;   // 这局用的境界；不改玩家选好的那一条
+  M.level = lv || pickLevel;
   M.round = 1;
   M.wins = [0, 0];
   M.stage = null;
@@ -207,26 +209,41 @@ function startChaos(p1, p2, lv, isWatch = false) {
   rollChaosMutation();
 }
 
+// --- Constants & State ---
 const towerStartBtn = document.getElementById('towerStartBtn');
+
+// --- Module Execution ---
 if (towerStartBtn) towerStartBtn.addEventListener('click', () => {
   bpStart('tower', { isWatch: false });
 });
 
+// --- Constants & State ---
 const towerResumeBtn = document.getElementById('towerResumeBtn');
+
+// --- Module Execution ---
 if (towerResumeBtn) towerResumeBtn.addEventListener('click', () => resumeTower());
 
+// --- Constants & State ---
 const chaosStartBtn = document.getElementById('chaosStartBtn');
+
+// --- Module Execution ---
 if (chaosStartBtn) chaosStartBtn.addEventListener('click', () => {
   bpStart('chaos', { level: pickLevel, isWatch: false });
 });
 
+// --- Constants & State ---
 const chaosWatchBtn = document.getElementById('chaosWatchBtn');
+
+// --- Module Execution ---
 if (chaosWatchBtn) chaosWatchBtn.addEventListener('click', () => {
   bpStart('chaos', { level: pickLevel || 'god', isWatch: true });
 });
 
+// --- Constants & State ---
 let mayhemP1 = 0, mayhemP2 = 1;
-function renderMayhem() {}   // 电脑境界用共用的那一条（pickLevel）
+
+// --- Internal Helpers ---
+function renderMayhem() {}
 
 function startMayhem(p1, p2, lv, isWatch = false) {
   initAudio();
@@ -250,12 +267,18 @@ function startMayhem(p1, p2, lv, isWatch = false) {
   say(isWatch ? '通天神决 · 神魔 AI 观战' : '通天神决 · 大显神通', 1.4);
 }
 
+// --- Constants & State ---
 const mayhemStartBtn = document.getElementById('mayhemStartBtn');
+
+// --- Module Execution ---
 if (mayhemStartBtn) mayhemStartBtn.addEventListener('click', () => {
   bpStart('mayhem', { level: pickLevel, isWatch: false });
 });
 
+// --- Constants & State ---
 const mayhemWatchBtn = document.getElementById('mayhemWatchBtn');
+
+// --- Module Execution ---
 if (mayhemWatchBtn) mayhemWatchBtn.addEventListener('click', () => {
   bpStart('mayhem', { level: pickLevel || 'god', isWatch: true });
 });

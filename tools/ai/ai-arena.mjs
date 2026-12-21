@@ -1,24 +1,19 @@
 #!/usr/bin/env node
-// 人机强度测试场：在无画面的沙盒里跑电脑对电脑，统计胜率。
-//   node tools/ai/ai-arena.mjs --a god --b impossible --n 4          每对角色各打 n 场（双方左右各一半）
-//   node tools/ai/ai-arena.mjs --ladder --n 4                         各难度两两对打
-//   node tools/ai/ai-arena.mjs --mode ctf --heroes 16 --opponent 19 --n 2
-//   AI_BAL=bal.json node tools/ai/ai-arena.mjs --a hard --b hard       先按文件改平衡系数再打（调平衡用）
-// 也被 tools/ai/ai-train.mjs 当作库使用（runPool）。
+/** @module tools/ai/ai-arena.mjs — Ai Arena: exports makeEnv, ARENA_MODES, Pool (+5 more). */
+
 import { readFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { aiSource, gameJs, heroData } from './ai-code.mjs';
 
+// --- Constants & State ---
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
-// ---------- 1. 无画面沙盒：假的 window / document / canvas，载入 src/ai/ 和整个游戏 ----------
-// 返回的 env 能直接读写游戏的全局状态（env.A、env.M…），env.run(code) 在沙盒里执行任意代码，env.seed(n) 固定随机数
+// --- Public API & Implementation ---
 export async function makeEnv(tuneFile) {
   const vm = await import('node:vm');
   const noop = () => {};
-  // 沙盒用自己的 Math，随机数可以设种子：训练时冠军和挑战者用同一串随机数打同样的对局，比较更准
   let rng = Math.random;
   const SMath = Object.create(Math); SMath.random = () => rng();
   const grad = { addColorStop: noop };
@@ -47,12 +42,9 @@ export async function makeEnv(tuneFile) {
   new vm.Script(readFileSync(ROOT + 'src/net-p2p.js', 'utf8')).runInContext(w);
   new vm.Script(aiSource(), { filename: 'ai.js' }).runInContext(w);
   new vm.Script(gameJs(), { filename: 'game.js' }).runInContext(w);
-  // 试改平衡（AI_BAL=文件路径，{ "tieshan": { "normal": 0.9, "hp": 0.95 } }，写法和 game.js 的 BAL 一样）：调平衡时不用改 game.js 就能比较
   if (process.env.AI_BAL) new vm.Script(`for (const [id, s] of Object.entries(${readFileSync(process.env.AI_BAL, 'utf8')})) if (BAL[id]) Object.assign(BAL[id], s);`).runInContext(w);
-  // 试改机制（AI_EXP=文件路径）：在沙盒里先跑一段代码（比如包一层 applyHit / spawnProj），不用改游戏就能比较规则改动
   if (process.env.TWEAKS) w.__TWEAKS = process.env.TWEAKS.split(',');
   if (process.env.AI_EXP) new vm.Script(readFileSync(process.env.AI_EXP, 'utf8'), { filename: 'exp.js' }).runInContext(w);
-  // 另一版 AI 的快照（AI_SNAP=文件路径，'snap:god' 这样写），用来对比改动前后
   if (process.env.AI_SNAP) new vm.Script('window.SnapBrain = (function () {\n' + readFileSync(process.env.AI_SNAP, 'utf8') + '\nreturn AIBrain; })();', { filename: 'snap.js' }).runInContext(w);
   const env = new vm.Script(`({ CHARS, CHAR_MOVES, SKILLS, ULTS, M, AICtrl, LEVELS, Ctrl, projs, decoys, STEP, get clock() { return clock; }, get A() { return A; }, get B() { return B; },
     startMatch, startMelee, startCtf, startRound, allFighters, get SnapBrain() { return window.SnapBrain; }, step: () => step(), setTune: t => { window.RENYING_AI_TUNE = t; if (typeof aiTuneReload === 'function') aiTuneReload(); } })`).runInContext(w);
@@ -65,13 +57,11 @@ export async function makeEnv(tuneFile) {
     env.run('GRNG.s = ' + ((s * 7919) | 0) + '; clock = 0;');
     rng = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   };
-  // 和回滚联机重算一样只算对战逻辑、不算画面（对战结果完全相同，快很多）
   if (!process.env.AI_FULL) new vm.Script('RESIM = true;').runInContext(w);
   return env;
 }
 
-// ---------- 2. 打一局：两边都交给电脑 AI，返回胜方、步数和血量差 ----------
-// lv 可以是难度名（'god'），也可以是 { base, genes } 这样带基因的写法（训练时用）
+// --- Internal Helpers ---
 function makeCtrl(env, lv) {
   if (typeof lv === 'string' && lv.startsWith('snap:')) {
     const c = new env.Ctrl(), b = new env.SnapBrain(c, lv.slice(5));
@@ -80,8 +70,11 @@ function makeCtrl(env, lv) {
   }
   return new env.AICtrl(lv);
 }
-// 一场三局两胜：返回 0（左赢）/1（右赢）/-1（平）及耗时
+
+// --- Constants & State ---
 export const ARENA_MODES = ['duel', 'melee', 'ctf'];
+
+// --- Internal Helpers ---
 function playMatch(env, ha, hb, la, lb, seed, mode = 'duel') {
   env.seed(seed);
   const teams = mode !== 'duel';
@@ -110,11 +103,11 @@ function playMatch(env, ha, hb, la, lb, seed, mode = 'duel') {
     return { w: env.M.koWinner, steps, margin: (a - b) / scale };
   }
   const [w0, w1] = env.M.wins;
-  // margin：左边视角的净胜（局数差 + 最后一局剩余血量比差），给训练当连续的打分
   const margin = (w0 - w1) / 2 + (Math.max(0, env.A.hp) / env.A.maxHp - Math.max(0, env.B.hp) / env.B.maxHp) / 2;
   return { w: w0 > w1 ? 0 : w1 > w0 ? 1 : -1, steps, margin };
 }
 
+// --- Module Execution ---
 if (!isMainThread) {
   const env = await makeEnv(workerData.tuneFile);
   parentPort.on('message', job => {
@@ -128,7 +121,7 @@ if (!isMainThread) {
   });
 }
 
-// ---------- 3. 线程池：每个线程一份沙盒，对局分片并行；结果顺序和提交顺序一致，和线程数无关 ----------
+// --- Public API & Implementation ---
 export class Pool {
   constructor(n = os.cpus().length, tuneFile) {
     this.workers = []; this.idle = []; this.q = []; this.cb = new Map(); this.seq = 0;
@@ -148,13 +141,12 @@ export class Pool {
   close() { for (const w of this.workers) w.terminate(); }
 }
 
-// ---------- 4. 侠客名单和统计小工具 ----------
-// 顺序要和 src/data/heroes/ 的编号一致（下标就是 CHARS 里的下标）
+// --- Constants & State ---
 const roster = heroData();
 export const HEROES = roster.map(hero => hero.id);
 export const NAMES = roster.map(hero => hero.char.name);
 
-// 每个角色对每个角色：la 用 a 角色、lb 用 b 角色，左右互换各一半
+// --- Public API & Implementation ---
 export function matchupGames(la, lb, n, heroes = HEROES.map((_, i) => i)) {
   const g = [];
   for (const a of heroes) for (const b of HEROES.map((_, i) => i))
@@ -170,8 +162,10 @@ export function byHero(res) {
   return out.map(o => o.n ? o.w / o.n : NaN);
 }
 
-// ---------- 5. 直接运行时的命令行 ----------
+// --- Constants & State ---
 const isMain = isMainThread && process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+
+// --- Module Execution ---
 if (isMain) {
   const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
   const mode = arg('mode', 'duel');

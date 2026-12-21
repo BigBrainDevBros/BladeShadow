@@ -1,13 +1,15 @@
-// ======================= 联机界面 =======================
-// 本文件（名字叫 profile，内容是账号相关的界面）：账号状态、登录 / 注册 / 退出、账号页（设备、同步）、老站数据继承、排行榜。
-// 找 bug 提示：账号的网络请求都在 src/cloud/（CloudSave），这里只管界面和调用。
+/** @module src/game/05-ui/24-account-01-auth.js — 24 Account 01 Auth module. */
+
+// --- Internal Helpers ---
 function $id(id) { return document.getElementById(id); }
 
-// ======================= 账号和排行榜 =======================
-// ACC.token 只是当前账号的 uid（登录凭证只由 CloudSave 保管）。以前的联机房间服务器会往 renying-token 里写一份凭证，
-// 现在没人读它了，开网页时顺手删掉，别让一份 30 天有效的凭证一直躺在本机
+// --- Constants & State ---
 const ACC = { token: '', name: '', wins: 0, losses: 0 };
+
+// --- Module Execution ---
 try { localStorage.removeItem('renying-token'); } catch (e) {}
+
+// --- Internal Helpers ---
 function setAcc(j) {
   if (j && j.name) Object.assign(ACC, { name: j.name, wins: j.wins, losses: j.losses, cwins: j.cwins || 0, closses: j.closses || 0 });
   else { ACC.token = ''; ACC.name = ''; }
@@ -20,7 +22,11 @@ function renderEvtCard() {
   $id('homeEvt').hidden = !on;
   if (on) $id('homeEvtLeft').textContent = `剩 ${freeSkinDaysLeft()} 天`;
 }
+
+// --- Module Execution ---
 $id('homeEvt').addEventListener('click', () => { initAudio(); openScreen('tasks'); });
+
+// --- Internal Helpers ---
 function renderAcc() {
   renderTopNav(); renderEvtCard();
   const bar = $id('accBar');
@@ -35,7 +41,6 @@ function renderAcc() {
     ? `<span class="who">${escapeHTML(u.name)}</span>${cloudBadge}<span class="ink">墨锭 ${PROF.ink || 0}</span><button class="ghost" id="accOpen">账号与云存档</button><button class="ghost" id="logoutBtn">退出</button>`
     : `<button class="ghost" id="accOpen">登录 / 注册</button>`;
 
-  // 管理后台入口和全量备份只在云端的 Dev 号上显示（只是两个按钮，后台本身要管理口令；Dev 的存档、武库和别人一样）
   const actionBtns = $id('accActionBtns');
   if (actionBtns) {
     const isDev = isDevName(u);
@@ -67,9 +72,10 @@ function renderAcc() {
     }
   }
 }
-function isDevName(u) { return !!(u && u.isCloud && String(u.name || '').toLowerCase() === 'dev'); }   // 云端的 Dev 这个名字只能在管理后台建
+function isDevName(u) { return !!(u && u.isCloud && String(u.name || '').toLowerCase() === 'dev'); }
 function escapeHTML(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
+// --- Module Execution ---
 if ($id('exportAccBtn')) {
   $id('exportAccBtn').addEventListener('click', () => {
     if (window.CloudSave) {
@@ -79,6 +85,7 @@ if ($id('exportAccBtn')) {
   });
 }
 
+// --- Internal Helpers ---
 function openAcc() {
   $id('accMsg').textContent = '';
   const u = window.CloudSave && CloudSave.getUser();
@@ -90,12 +97,12 @@ function openAcc() {
   renderAccPage();
   if (!$id('accIn').classList.contains('hidden')) setTimeout(() => $id('accName').focus(), 50);
 }
-// 退出账号：先把存档传上云，再清掉本机记着的这个账号的东西，最后刷新网页，内存里的进度（关卡星、爬塔、皮肤装配……）
-// 也一起清空，免得下一个登录的账号接着用上一个人的数据。
-// 留下的只有本机设置（画面、语言、按键、新手引导、云端地址、设备号）、驿站的好友和聊天（按名字分开存，不会串）、
-// 以及纯本地账号（没上云，数据只在这台机器上）的存档。云存档没传上去时也保留这个账号的本地副本，下次登录还能合并回去。
+
+// --- Constants & State ---
 const LOGOUT_KEEP = ['renying-settings', 'renying-lang', 'renying-lang-chosen', 'renying-tut-seen', 'renying-tut-done', 'renying-1p-keys',
   'renying-custom-ice', 'renying-cloud-endpoint', 'renying-ac-device', 'renying-guest-name', 'renying-local-accounts'];
+
+// --- Internal Helpers ---
 function clearLocalAccountData(user, synced) {
   let localNames = [], localUids = [];
   try { const la = JSON.parse(localStorage.getItem('renying-local-accounts') || '{}'); localNames = Object.keys(la); localUids = Object.values(la).map(x => x && x.uid).filter(Boolean); } catch (e) {}
@@ -105,11 +112,12 @@ function clearLocalAccountData(user, synced) {
   for (const k of keys) {
     if (!k || !k.startsWith('renying-')) continue;
     if (LOGOUT_KEEP.includes(k) || k.startsWith('renying-social-') || keepUnsynced.includes(k)) continue;
-    if (localUids.some(id => k.endsWith('-' + id)) || localNames.some(n => k.endsWith('-' + n))) continue;   // 本地账号的存档只有这一份
+    if (localUids.some(id => k.endsWith('-' + id)) || localNames.some(n => k.endsWith('-' + n))) continue;
     try { localStorage.removeItem(k); } catch (e) {}
   }
 }
-// 同一个号在别的设备上新增的胜负、碎片：上传时服务器把总数带回来，这里加到当前存档上（不是覆盖：本机刚打的还在）
+
+// --- Module Execution ---
 if (window.CloudSave && CloudSave.onProgress) CloudSave.onProgress(d => {
   for (const [k, x] of Object.entries(d)) {
     if (k === 'netWins' || k === 'netLosses') PROF[k] = Math.max(0, (PROF[k] || 0) + x);
@@ -117,18 +125,23 @@ if (window.CloudSave && CloudSave.onProgress) CloudSave.onProgress(d => {
   }
   if ($id('acc').classList.contains('on')) renderAccPage();
 });
+
+// --- Constants & State ---
 let loggingOut = false;
-// 同一个浏览器的别的标签页退出、换了号：这边的账号已经跟着换了，界面和存档要刷新网页才对得上。
-// 正在对战、在武库里就等回到菜单再刷新，不打断
+
+// --- Module Execution ---
 if (window.CloudSave && CloudSave.onOtherTab) CloudSave.onOtherTab(m => {
   if (loggingOut) return;
   toast(m.type === 'logout' ? '这个账号在别的标签页退出了，马上刷新' : '别的标签页换了账号，马上刷新');
   const go = () => { if (document.visibilityState === 'hidden' || MENU_SCREENS.includes(currentScreen) || ['langPrompt', 'codex', 'community', 'replays', 'tasks'].includes(currentScreen)) location.reload(); else setTimeout(go, 2000); };
   setTimeout(go, 1500);
 });
-// 服务器说登录失效（换令牌也不行）、被封、没有权限：每种只提示一次，详细的在账号页
+
+// --- Constants & State ---
 const authErrSeen = new Set();
-if (window.CloudSave && CloudSave.onAuthChange) CloudSave.onAuthChange(() => authErrSeen.clear());   // 重新登录以后再失效还要提示
+
+// --- Module Execution ---
+if (window.CloudSave && CloudSave.onAuthChange) CloudSave.onAuthChange(() => authErrSeen.clear());
 if (window.CloudSave && CloudSave.onAuthError) CloudSave.onAuthError(e => {
   if (loggingOut) return;
   if (e.kind === 'banned' && typeof acRefresh === 'function') acRefresh();
@@ -138,6 +151,8 @@ if (window.CloudSave && CloudSave.onAuthError) CloudSave.onAuthError(e => {
   renderTopNav();
   if ($id('acc').classList.contains('on')) renderAccSync();
 });
+
+// --- Internal Helpers ---
 async function doLogout() {
   loggingOut = true;
   const user = window.CloudSave ? CloudSave.getUser() : null;
@@ -152,6 +167,8 @@ async function doLogout() {
   try { sessionStorage.setItem('renying-logout-note', synced ? 'ok' : 'unsynced'); } catch (e) {}
   location.reload();
 }
+
+// --- Module Execution ---
 try {   // 刷新之后补上退出的提示
   const note = sessionStorage.getItem('renying-logout-note');
   if (note) { sessionStorage.removeItem('renying-logout-note'); setTimeout(() => toast(note === 'ok' ? '已退出账号，本机数据已清空' : '已退出账号。云存档这次没传上去，本机先留着这个账号的存档，下次登录会合并'), 800); }
@@ -162,7 +179,8 @@ $id('accBar').addEventListener('click', async e => {
   else if (id === 'lbBtn') openLeaderboard();
   else if (id === 'logoutBtn') doLogout();
 });
-// ---------- 账号页：登录后是个人名片 + 云存档状态 ----------
+
+// --- Internal Helpers ---
 function agoText(t) {
   if (!t) return '还没有上传过';
   const d = Date.now() - t;
@@ -223,7 +241,6 @@ function renderAccPage() {
   renderAccSync();
   renderAccDevices();
 }
-// 登录的设备：云端账号才有；老服务器没有这个接口就整块不显示
 async function renderAccDevices() {
   const box = $id('adDev'), u = window.CloudSave && CloudSave.getUser();
   if (!box) return;
@@ -235,10 +252,12 @@ async function renderAccDevices() {
   $id('adDevList').innerHTML = rows.join('') || '<div class="ad-dev-row"><span>只有这台设备</span></div>';
   box.classList.remove('hidden');
 }
+
+// --- Module Execution ---
 $id('adDevList').addEventListener('click', async e => {
   const b = e.target.closest('button[data-dev]');
   if (!b) return;
-  if (b.dataset.me) { doLogout(); return; }   // 退出这台：和点“退出登录”一样
+  if (b.dataset.me) { doLogout(); return; }
   b.disabled = true;
   try { await CloudSave.logoutDevice(b.dataset.dev); toast('那台设备已退出登录'); } catch (err) { toast(err.message); }
   renderAccDevices();
@@ -248,6 +267,8 @@ $id('adDevAll').addEventListener('click', async () => {
   try { await CloudSave.logoutDevice('all'); } catch (err) { toast(err.message); return; }
   doLogout();
 });
+
+// --- Internal Helpers ---
 function renderAccSync() {
   if (!$id('adSyncT')) return;
   const st = window.CloudSave && CloudSave.getSyncState ? CloudSave.getSyncState() : { state: 'local' };
@@ -276,6 +297,8 @@ function renderAccSync() {
   if ($id('adPromoteBtn')) $id('adPromoteBtn').classList.toggle('hidden', !(hasCloudCfg && isLocalUser));
   $id('adSyncNow').disabled = st.state === 'syncing';
 }
+
+// --- Module Execution ---
 $id('adSyncNow').addEventListener('click', async () => {
   $id('adMsg').textContent = '正在上传…';
   try { await CloudSave.syncNow(); $id('adMsg').textContent = '已上传到云端'; } catch (e) { $id('adMsg').textContent = e.message; }
@@ -297,7 +320,7 @@ if ($id('adPromoteBtn')) {
     try {
       const res = await CloudSave.promoteLocalToCloud(pw);
       ACC.token = res.uid;
-      const loaded = await CloudSave.loadProfile();   // 换成服务器认的那份（墨锭以服务器为准）
+      const loaded = await CloudSave.loadProfile();
       if (loaded) applyProfile(loaded);
       renderAccPage();
       $id('adMsg').textContent = '已成功升级为云端账号并同步！';
@@ -324,6 +347,8 @@ $id('adPull').addEventListener('click', async () => {
 $id('adLogout').addEventListener('click', () => doLogout());
 if (window.CloudSave && CloudSave.onSyncChange) CloudSave.onSyncChange(() => { renderTopNav(); if ($id('acc').classList.contains('on')) renderAccSync(); });
 setInterval(() => { if ($id('acc').classList.contains('on')) renderAccSync(); }, 20000);
+
+// --- Internal Helpers ---
 async function doAcc(kind) {
   const name = $id('accName').value.trim(), pass = $id('accPass').value;
   if (!name || !pass) { $id('accMsg').textContent = '昵称与密码都得填'; return; }
@@ -334,7 +359,7 @@ async function doAcc(kind) {
       ACC.name = res.name;
       ACC.token = res.uid;
       PROF.guest = false;
-      setAcc.last = ACC.token + '|' + ACC.name; adaptLoad();   // 电脑的自适应难度按账号存：换了号要读这个号自己的，不能把上一个人的带过来
+      setAcc.last = ACC.token + '|' + ACC.name; adaptLoad();
       const loaded = await CloudSave.loadProfile();
       if (loaded) {
         applyProfile(loaded);
@@ -344,7 +369,6 @@ async function doAcc(kind) {
       renderAcc();
       $id('accPass').value = '';
       backToMenu();
-      // 连不上云端时建的、登的是本机账号：照实说，别让玩家以为进度在云端
       if (res.note) toast(res.note, 6);
       else toast(kind === 'login' ? `欢迎归来，${res.name}！已载入存档` : `注册成功！大侠 ${res.name}，已开启专属存档`);
       return;
@@ -356,12 +380,13 @@ async function doAcc(kind) {
     $id('accMsg').textContent = (err && err.message) ? err.message : (isFetch ? '无法连接到云端服务器，请检查网络或稍后重试' : '操作失败');
   }
 }
+
+// --- Module Execution ---
 $id('loginBtn').addEventListener('click', () => doAcc('login'));
 $id('regBtn').addEventListener('click', () => doAcc('register'));
 $id('accPass').addEventListener('keydown', e => { if (e.key === 'Enter') doAcc('login'); });
 $id('accBack').addEventListener('click', backToMenu);
 
-// 管理后台在 Worker 的 /admin（查账号、调墨锭、发补偿、改经济数值），打开后输入管理口令
 if ($id('devAdminBtn')) {
   $id('devAdminBtn').addEventListener('click', () => {
     const base = window.CloudSave && CloudSave.getEndpoint ? CloudSave.getEndpoint() : '';

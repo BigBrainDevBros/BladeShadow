@@ -1,6 +1,9 @@
-// ======================= 无尽试炼：逐波递增车轮生存战 =======================
-// 单人迎战源源不断的强敌波次，每 3 波遭遇宗师强敌，每破一波获赐武道祝福，无伤破波另有加成。
+/** @module src/game/04-modes/22-modes-15-gauntlet.js — 22 Modes 15 Gauntlet module. */
+
+// --- Internal Helpers ---
 const gauntletOn = () => M.mode === 'gauntlet';
+
+// --- Constants & State ---
 const GAUNTLET_BEST_KEY = 'renying-gauntlet-best';
 const GAUNTLET_BLESSINGS = [
   { id: 'vital', name: '回春内息' },
@@ -9,6 +12,7 @@ const GAUNTLET_BLESSINGS = [
   { id: 'fury', name: '破军战意' }
 ];
 
+// --- Internal Helpers ---
 function gauntletBest() { try { return +localStorage.getItem(GAUNTLET_BEST_KEY) || 0; } catch (e) { return 0; } }
 
 function gauntletRoundInit() {

@@ -1,4 +1,6 @@
-// === 全局对局流转（再战 / 暂停 / 返回大厅） ===
+/** @module src/game/05-ui/22-match-flow.js — 22 Match Flow module. */
+
+// --- Constants & State ---
 const MODE_HANDLERS = {
   boss: {
     rematch: () => { M.mode = 'demo'; openGboss(); startMatch('demo'); },   // 天魔讨伐：回讨伐页看结果
@@ -12,7 +14,7 @@ const MODE_HANDLERS = {
         return;
       }
       if (NET.role === 'host') {
-        const duo = M.duo ? JSON.parse(JSON.stringify(M.duo)) : null;   // 各选 2 人的对局：同阵容再战，从各自第一人打起
+        const duo = M.duo ? JSON.parse(JSON.stringify(M.duo)) : null;
         const picks = roomDef().four ? [A.chIdx, B.chIdx, C.chIdx, D.chIdx] : duo ? [duo[0][0], duo[1][0]] : [A.chIdx, B.chIdx];
         const seed = (Math.random() * 2147483647) | 0;
         const mv = netMapVotes();
@@ -119,17 +121,21 @@ const MODE_HANDLERS = {
   },
 };
 
+// --- Internal Helpers ---
 function registerModeHandler(mode, handler) {
   MODE_HANDLERS[mode] = Object.assign(MODE_HANDLERS[mode] || {}, handler);
 }
 
+// --- Constants & State ---
 const cpuTutBtn = document.getElementById('cpuTutBtn');
+
+// --- Module Execution ---
 if (cpuTutBtn) cpuTutBtn.addEventListener('click', () => { initAudio(); startTutorial(); });
 
 document.getElementById('againBtn').addEventListener('click', () => {
   if (M.mode === 'boss') { MODE_HANDLERS.boss.rematch(); return; }
   if (isAiVsAi() || M.watchAi || (M.mode === 'watch2v2' && M.watchAi)) return;
-  if (M.mode === 'net' && NET.isRanked) return;   // 排位赛没有再来一场
+  if (M.mode === 'net' && NET.isRanked) return;
   if (isRaid()) {
     if (M.koWinner === 0) {
       M.phase = 'perk';
@@ -156,7 +162,10 @@ document.getElementById('againBtn').addEventListener('click', () => {
   bpStart('cpu');
 });
 
+// --- Constants & State ---
 const netRepickBtnEl = document.getElementById('netRepickBtn');
+
+// --- Module Execution ---
 if (netRepickBtnEl) {
   netRepickBtnEl.addEventListener('click', () => {
     if (M.mode !== 'net' || !NET.open) return;
@@ -179,6 +188,7 @@ document.getElementById('pause').addEventListener('click', e => {
   }
 });
 
+// --- Internal Helpers ---
 function toMenu(returnHome = false) {
   if (typeof trialStop === 'function') trialStop();
   if (typeof tourCancelAuto === 'function') tourCancelAuto();
@@ -198,23 +208,21 @@ function toMenu(returnHome = false) {
   if (WORLD.on) worldLeave();
   const wasTut = !!TUT;
   if (TUT) endTutorial();
-  // 好友房的房主在结算页，对手已经走了、房间还开着：不关房间，回到联机页继续等人
   const keepRoom = !!(NET.keepRoom && !NET.open && typeof P2P !== 'undefined' && P2P.friend && P2P.peer);
   paused = false; BP = null; watch2v2Bp = null; B.dummy = false; if (!keepRoom && (M.mode === 'net' || bpMode === 'net')) netLeave(); bpMode = 'cpu';
   const prevMode = M.mode;
   const handler = MODE_HANDLERS[wasStage ? 'stage' : prevMode];
   if (handler && handler.onLeave) handler.onLeave();
-  // 统一清空上一局的地图、秘卷、子模式与 v1.3.0 战场状态
   if (typeof resetMatchState === 'function') resetMatchState();
   else { M.map = null; M.towerPerks = []; M.foeScrolls = []; M.scRun = {}; M.worldKey = null; M.hasBuffs = false; M.competitiveScrolls = null; M.stage = null; }
   M.mode = 'demo';
   if (returnHome || wasTut) showScreen('menu');
   else if (handler && handler.toMenuScreen) handler.toMenuScreen();
   else showScreen('menu');
-  if (prevMode !== 'demo') startMatch('demo');   // 首页背景那场比武本来就还在打，别重新摆一次
+  if (prevMode !== 'demo') startMatch('demo');
   if (keepRoom && !returnHome) selectMode('net');
 }
 
-// 暂停里的「退出」回到这个模式自己的大厅（和结算页按 Esc 一样）；直接把 toMenu 当监听函数会把点击事件当成 returnHome 传进去，永远回首页
+// --- Module Execution ---
 document.getElementById('quitBtn').addEventListener('click', () => toMenu());
 document.getElementById('menuBtn').addEventListener('click', () => { if (typeof statMatchQuit === 'function') statMatchQuit(); toMenu(true); });

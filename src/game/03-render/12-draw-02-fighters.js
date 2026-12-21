@@ -1,4 +1,6 @@
-// ======================= 绘制：角色 =======================
+/** @module src/game/03-render/12-draw-02-fighters.js — 12 Draw 02 Fighters module. */
+
+// --- Internal Helpers ---
 function drawTrainDummy(f) {
   const lying = f.state === 'knockdown' || f.state === 'getup' && f.t < 0.15;
   const wob = Math.sin(clock * 18) * Math.min(0.25, f.flash * 3) + (f.state === 'hitstun' ? Math.sin(f.t * 30) * 0.08 * Math.max(0, 1 - f.t * 3) : 0);
@@ -24,7 +26,6 @@ function drawTrainDummy(f) {
   }
   ctx.restore();
 }
-// 磁极记号：一个圆圈，里面是 + 或 −，正极红、负极蓝。big 是按 Q 时身上那个大圈（粗一点、带光）
 function drawMagSym(x, y, r, pol, a, big) {
   const rgb = magRGB(pol), w = big ? Math.max(4, r * 0.11) : Math.max(1.6, r * 0.22);
   ctx.save(); ctx.globalAlpha = a; ctx.lineCap = 'round';
@@ -37,7 +38,6 @@ function drawMagSym(x, y, r, pol, a, big) {
   if (pol > 0) { ctx.moveTo(x, y - l); ctx.lineTo(x, y + l); }
   ctx.stroke(); ctx.restore();
 }
-// 磁仙大招的磁石板：负极在地上、正极在天上，板面朝着对方
 function drawMagPlate(x, y, pol) {
   const rgb = magRGB(pol), w = 170, h = 28;
   ctx.save();
@@ -84,11 +84,9 @@ function drawFighter(f) {
   }
   if (lod === 0 && f.look.legend && f.look.fx) skinGround(f);
   if (lod === 0 && f.look.tier && f.look.fx) skinTierGround(f);
-  // 影子
-  const gy = gndY(f), hgt = clamp((gy - f.y) / 300, 0, 1);   // 站在平台上影子落在台面
+  const gy = gndY(f), hgt = clamp((gy - f.y) / 300, 0, 1);
   ctx.fillStyle = `rgba(0,0,0,${0.35 * (1 - hgt * 0.6)})`;
   ctx.beginPath(); ctx.ellipse(f.x, gy + 2, 34 * (1 - hgt * 0.4), 6, 0, 0, Math.PI * 2); ctx.fill();
-  // 蓄力光环
   if (f.state === 'charge') {
     const lv = clamp(f.t / CHARGE_FULL, 0, 1), full = f.t >= CHARGE_FULL;
     const r = 40 + lv * 55 + (full ? Math.sin(clock * 30) * 6 : 0);
@@ -101,13 +99,11 @@ function drawFighter(f) {
     if (full) { const tg = ctx.createRadialGradient(sk.tip[0], sk.tip[1], 0, sk.tip[0], sk.tip[1], 26); tg.addColorStop(0, 'rgba(255,255,255,0.9)'); tg.addColorStop(1, `rgba(${L.slash},0)`); ctx.fillStyle = tg; ctx.fillRect(sk.tip[0] - 26, sk.tip[1] - 26, 52, 52); }
     ctx.restore();
   }
-  // 腾空闪无敌时的光圈
   if (f.escInvul) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(${f.look.slash},${0.4 + 0.3 * Math.sin(clock * 30)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y - 55, 34, 60, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
-  // 残影
-  const sq = f.squashT > 0 ? clamp(f.squashT / 0.25, 0, 1) : 0;   // 被磁仙大招夹扁：先扁着，最后 0.25 秒弹回来
+  const sq = f.squashT > 0 ? clamp(f.squashT / 0.25, 0, 1) : 0;
   const big = f.size !== 1 || sq > 0;
   if (big) { ctx.save(); ctx.translate(f.x, f.y); ctx.scale(f.size * (1 + 0.4 * sq), f.size * (1 - 0.62 * sq)); ctx.translate(-f.x, -f.y); }
-  const gt = tierRank(L) >= 3 ? L.fx : null;   // 赤霄、绝世：残影在两种主题色之间流转（正常叠加：用“变亮”叠几层就糊成一团白）
+  const gt = tierRank(L) >= 3 ? L.fx : null;
   if (lod === 0) {
     for (const g of f.ghosts) drawBody(g.sk, f, { ghost: g.life * (gt ? 0.46 : 0.4), tint: gt ? rgbMix(gt.c, gt.c2 || gt.c, (g.life * 2.5) % 1) : '' });
     skinTierMotes(f, false);
@@ -115,7 +111,6 @@ function drawFighter(f) {
     const g = f.ghosts[f.ghosts.length - 1];
     drawBody(g.sk, f, { ghost: g.life * (gt ? 0.46 : 0.4), tint: gt ? rgbMix(gt.c, gt.c2 || gt.c, (g.life * 2.5) % 1) : '' });
   }
-  // 燃元增幅（+）与拆招反制（/）视觉电报（尊重减弱闪光与人群 LOD）
   if (lod < 2 && f.hp > 0 && ((f.qiSurgeT || 0) > 0 || (f.riposteT || 0) > 0)) {
     const dimFx = typeof SETTINGS !== 'undefined' && SETTINGS.reducedFlash ? 0.5 : 1;
     ctx.save();
@@ -138,7 +133,6 @@ function drawFighter(f) {
     }
     ctx.restore();
   }
-  // 霸体金光 / 影遁增益 / 月镜 / 金刚雷铠
   if (f.armorT > 0 || f.buffT > 0 || f.parryT > 0 || (f.thunderGuardT && f.thunderGuardT > 0)) {
     const rgb = (f.thunderGuardT && f.thunderGuardT > 0) ? '255,230,120' : (f.armorT > 0 ? '255,210,120' : f.parryT > 0 ? '235,225,255' : '190,80,255');
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -156,9 +150,7 @@ function drawFighter(f) {
       ctx.arc(f.x, f.y - 60, 45 + 5 * Math.sin(clock * 25), 0, Math.PI * 2); ctx.stroke();
     }
   }
-  // 定身墨迹
   if (f.rooted && f.state === 'hitstun') { ctx.fillStyle = 'rgba(10,10,16,0.75)'; ctx.beginPath(); ctx.ellipse(f.x, 0, 36, 8, 0, 0, Math.PI * 2); ctx.fill(); }
-  // 围巾
   if (f.look.weapon === 'hammer' || f.look.weapon === 'dyelash') {   // 链锤/绞带：告诉物理模拟锤子现在该干什么
     const L = f.look, hk = projs.find(p => p.owner === f.idx && (p.kind === 'hook' || p.kind === 'net') && !p.dead);
     if (hk && hk.kind === 'hook') { L.flMode = 'out'; L.flTo = [hk.x, hk.y]; }
@@ -170,11 +162,9 @@ function drawFighter(f) {
   if (lod < 2) drawScarf(f);
   drawBody(sk, f, { flash: f.flash > 0, invul: f.invul > 0 && f.invul < 50 && f.state !== 'special' && f.state !== 'knockdown', lod });
   if (big) ctx.restore();
-  if (f.jailT > 0 && f.hp > 0) drawWengTing(f.jailX, 0, 1, Math.min(1, f.jailT * 3));   // 关在醉翁亭里：亭子罩着人，前柱半透明
-  // 剑光
+  if (f.jailT > 0 && f.hp > 0) drawWengTing(f.jailX, 0, 1, Math.min(1, f.jailT * 3));
   if (lod < 2 || f.state === 'attack' || f.state === 'skill' || f.state === 'special') drawTrail(f);
   if (lod === 0) skinTierMotes(f, true);
-  // 玉箫头顶的音律、被勾陈震魄时身上的金圈
   if (f.ch && f.ch.passive === 'rhythm' && (f.notes || 0) > 0 && f.hp > 0) {
     ctx.save(); ctx.fillStyle = 'rgba(' + f.look.slash + ',0.85)'; ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.4;
     for (let k = 0; k < f.notes; k++) {
@@ -187,14 +177,12 @@ function drawFighter(f) {
     ctx.save(); ctx.strokeStyle = 'rgba(235,205,130,' + (0.4 + 0.3 * Math.min(1, f.hookedT)) + ')'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
     ctx.beginPath(); ctx.ellipse(f.x, f.y - 56, 22, 34, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
   }
-  // 凌雀雀芒印记：身周环绕粉紫悬丝印记（最多 5 枚印记环绕）
   if ((f.needleMark || 0) > 0 && f.hp > 0) {
     const isPlayerLQ = A && A.ch && A.ch.id === 'lingque';
     const rReady = isPlayerLQ && (A.skill2CD || 0) <= 0;
     const markCount = Math.min(5, Math.max(1, Math.round(f.needleMark)));
     ctx.save();
     if (rReady) {
-      // R 可重置就绪特效：醒目的粉紫双环气旋 + 顶部雀芒菱印
       const pulse = 0.7 + 0.3 * Math.sin(clock * 12);
       ctx.strokeStyle = `rgba(255,140,230,${pulse})`; ctx.lineWidth = 2.4;
       ctx.shadowColor = '#ff8ce6'; ctx.shadowBlur = 12;
@@ -205,7 +193,6 @@ function drawFighter(f) {
         ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
       }
       ctx.beginPath(); ctx.ellipse(f.x, f.y - 52, 34, 24, 0, 0, Math.PI * 2); ctx.stroke();
-      // 头顶雀芒击破标志 (Diamond Crest with pips)
       ctx.fillStyle = `rgba(255,230,250,${0.85 + 0.15 * Math.sin(clock * 14)})`;
       ctx.beginPath();
       const topY = f.y - 110 + Math.sin(clock * 8) * 3;
@@ -233,7 +220,6 @@ function drawFighter(f) {
     }
     ctx.restore();
   }
-  // 离影影印（独立计数 0~25）及满印后的影落破势正上方锁定准星
   if ((f.shadowMarks || 0) > 0 && f.hp > 0) {
     const frac = clamp(f.shadowMarks / 25, 0, 1);
     const pulse = 0.65 + 0.35 * Math.sin(clock * 10);
@@ -259,7 +245,6 @@ function drawFighter(f) {
     ctx.fillText('⬇ 影落破势 (R)', f.x, f.y - 138 + Math.sin(clock * 10) * 3);
     ctx.restore();
   }
-  // 磁仙：头顶小极性记号；按 Q 换极性时身上亮一个大圈 ⊕ / ⊖；大招时天上、地上两块磁石
   if (f.ch && f.ch.passive === 'magnet' && f.hp > 0 && f.pol) {
     drawMagSym(sk.head[0], sk.head[1] - 30, 9, f.pol, 0.92);
     if (f.polT > 0) {
@@ -268,7 +253,6 @@ function drawFighter(f) {
     }
   }
   if (f.sw) { drawMagPlate(f.sw.x, -6, -1); drawMagPlate(f.sw.x, f.sw.top, 1); }
-  // 千机：若傀丸在场且千机受击硬直（可释放 R 穿丝急袭解控），头顶提示「金丝护主」
   if (f.ch && f.ch.id === 'qianji' && f.hp > 0 && (f.state === 'hitstun' || f.state === 'launched') && f.skill2CD <= 0 && projs.some(p => p.kind === 'ironball' && p.owner === f.idx && !p.dead)) {
     ctx.save();
     ctx.font = `bold 12px ${TITLE_FONT}`; ctx.textAlign = 'center';
@@ -276,7 +260,6 @@ function drawFighter(f) {
     ctx.fillText('⚡ 穿丝急袭 (R) 可解控', f.x, f.y - 120 + Math.sin(clock * 10) * 3);
     ctx.restore();
   }
-  // 套装觉醒异象（玄华/赤霄皮肤在真气 >= 50 或连击 >= 5 时绽放灵环与符纹）
   const dco = f.skin && SKINS[f.skin] && SKINS[f.skin].deco;
   if (dco && dco.transform === 'awaken' && f.hp > 0 && (f.meter >= 50 || f.comboHits >= 5)) {
     const sc = (SKINS[f.skin].look && SKINS[f.skin].look.slash) || '233,196,106';
@@ -296,7 +279,6 @@ function drawFighter(f) {
     }
     ctx.restore();
   }
-  // 居合斩穴 · 点穴封脉视觉环
   if (f.acupointT > 0 && f.hp > 0) {
     ctx.save();
     const p = 0.55 + 0.4 * Math.sin(clock * 14);
@@ -308,7 +290,6 @@ function drawFighter(f) {
     ctx.fillText(`封脉 ${f.acupointT.toFixed(1)}s`, f.x, f.y - 108);
     ctx.restore();
   }
-  // 被连击且可以挣脱时，头顶提示
   if ((f.state === 'launched' || f.state === 'knockdown' || (f.state === 'hitstun' && f.comboHits >= 2)) && f.hp > 0 && f.breakCD <= 0 && M.phase === 'fight' && M.mode !== 'demo'
       && !(f.ctrl instanceof AICtrl) && !f.dummy && f.ctrl !== NET.remote) {
     ctx.save(); ctx.font = `22px ${TITLE_FONT}`; ctx.textAlign = 'center';

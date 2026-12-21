@@ -1,18 +1,19 @@
+/** @module src/game/02-combat/04-ults/cixian.js — Cixian module. */
+
 Object.assign(ULTS, {
-  // ---- 磁仙 · 大招 E：天地磁合（sandwich） ----
   sandwich: { name: '天地磁合', desc: '对手脚下浮出一块负极磁石、头顶压下一块正极磁石，两块磁石异极相吸，把对手牢牢吸住、越合越快，最后合拢夹成肉饼（125 伤害，不可格挡），被夹扁的人定住 1 秒。放的时候对手正在腾空闪这类无敌里，就只吸得住磁石，夹不到人。',
     begin(f, foe) {
-      f.sp = 'cast'; f.spN = 0; f.spPose = 'lm_boxer'; f.invul = 0.75; f.vx = 0; f.hitDone = false;   // 合拢之前不会被打断
+      f.sp = 'cast'; f.spN = 0; f.spPose = 'lm_boxer'; f.invul = 0.75; f.vx = 0; f.hitDone = false;
       const baseY = gndY(foe);
-      f.sw = { x: clamp(foe.x, WALL, STAGE_W - WALL), baseY, basePlat: foe.plat, top: baseY - 640, hit: 0, v: foe.idx, t: 0 };   // v：夹的是谁（存序号，回滚存档存得下）
+      f.sw = { x: clamp(foe.x, WALL, STAGE_W - WALL), baseY, basePlat: foe.plat, top: baseY - 640, hit: 0, v: foe.idx, t: 0 };
       SFX.superOn(); ring(f.sw.x, baseY - 10, 120, magRGB(-1), 0.4);
     },
     update(f, foe) {
       const S = f.sw; if (!S) { endSpecial(f); return; }
       const baseY = S.baseY || 0;
-      foe = fighterByIdx(S.v);   // 2v2 里一直夹放招时选中的那个人
+      foe = fighterByIdx(S.v);
       S.t = f.t;
-      if (f.spN === 0 && foe.hp > 0) S.x = clamp(damp(S.x, foe.x, 12, STEP), WALL, STAGE_W - WALL);   // 吸住之前磁石跟着对手
+      if (f.spN === 0 && foe.hp > 0) S.x = clamp(damp(S.x, foe.x, 12, STEP), WALL, STAGE_W - WALL);
       if (f.spN === 0 && f.t >= 0.12) {   // 吸住：对手被两块磁石定在中间
         f.spN = 1; f.spPose = 'victory';
         if (!isClient() && foe.hp > 0 && foe.invul <= 0) {
@@ -23,7 +24,7 @@ Object.assign(ULTS, {
       }
       if (f.spN === 1) {
         const u = clamp((f.t - 0.12) / 0.5, 0, 1);
-        S.top = baseY - 640 + (640 - 120) * u * u * u;   // 越合越快
+        S.top = baseY - 640 + (640 - 120) * u * u * u;
         if (S.hit && foe.state === 'held') { magMove(foe, damp(foe.x, S.x, 14, STEP)); foe.y = damp(foe.y, baseY, 14, STEP); }
         if (!RESIM && Math.random() < 0.5) addP({ type: 'spark', x: S.x + rand(-60, 60), y: S.top + 20, vx: 0, vy: rand(300, 600), rgb: magRGB(1), life: 0.2, max: 0.2, w: 1.6 });
         if (u >= 1) {

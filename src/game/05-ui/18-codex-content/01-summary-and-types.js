@@ -1,8 +1,6 @@
-// ======================= 角色图鉴内容 =======================
-// 本文件：角色图鉴的内容（纯数据，几乎没有逻辑）：
-//   ICONS / SHORT：图标和短说明；HERO_MOVE_TYPES：每招的类型；HERO_HIT_DETAILS：打击数据；
-//   HERO_MOVE_SEQS / HERO_ULT_REPLAYS / HERO_FULL_DEMO：图鉴里演示动画的按键脚本；SKILL_FUN：技能趣谈。
-// 找 bug 提示：图鉴里的数字和实际不符时，以游戏里的数据为准（src/data/、02-heroes.js），这里改成一致即可。
+/** @module src/game/05-ui/18-codex-content/01-summary-and-types.js — 01 Summary And Types module. */
+
+// --- Constants & State ---
 const ICONS = {
   passive: '<circle cx="12" cy="12" r="9"/><path d="M12 3a4.5 4.5 0 0 1 0 9 4.5 4.5 0 0 0 0 9"/><circle cx="12" cy="7.5" r="1"/><circle cx="12" cy="16.5" r="1"/>',
   light: '<path d="M20 4L7 17l-3 3 1-4L18 3l2 1zM5.5 14.5l4 4M14 6l4 4"/>',
@@ -21,8 +19,11 @@ const ICONS = {
   skin: '<path d="M8 3l4 3 4-3 5 4-3 4v10H6V11L3 7l5-4zM12 6v15"/>',
   chronicle: '<path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 7h8M8 11h8M8 15h5"/>',
 };
+
+// --- Internal Helpers ---
 const ic = (k, c) => `<span class="ic" style="color:${c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || ICONS.skill}</svg></span>`;
-// 图鉴里的简短说明（数值 / 一句话）
+
+// --- Constants & State ---
 const SHORT = {
   疾风斩: ['55', '突进穿身 · 剑气重置'], 影遁: ['45', '瞬移身后 · 下一击 ×1.5'], 震地: ['45+40', '双向地波 · 掀飞'], 回马枪: ['60', '后跃回刺 · 挑飞'],
   风刃: ['28×2', '上下两道风刃 · 几无前摇'], 雷闪: ['40', '穿身雷光 · 麻痹'], 墨阵: ['35', '踩中定身 · 二段引爆'], 月镜: ['95', '格开近战 · 自动反斩'], 俯冲: ['46', '空中俯冲 · 命中刷新'],
@@ -56,7 +57,6 @@ const ADV_SHORT = {
   liying: 'R 加方向选雾身：← → 选那一边，↓ 选最早留下的',
   qianji: '击打傀丸改向加速，受击时可按 R 穿丝解控',
 };
-// 各角色大招怒气积攒专属特性与通用规则
 const HERO_METER_EXPLAIN = {
   qingfeng: '【聚气流转 · 极速充能】天生剑意通明，命中与受击攒气速度常驻 +10%（meterMul 1.10）。绝技「残月」终结斩落额外回涌 20% 气量。',
   feiying: '【高频近身 · 疾速积怒】普攻五段与双刃连削出手极快，高频判定迅速攒气；贴身破防刺杀令怒意飙升。',
@@ -75,7 +75,6 @@ const HERO_METER_EXPLAIN = {
   liying: '【雾身换位 · 碎影反噬】雾身具高额生命承受伤害，碎裂反噬自爆；出招释放内功波动飞刃，虽伤害偏低但直透防御加速架势消耗。渡影霸体且伴随全场 0.5 秒时空凝滞供拣选真身。',
   qianji: '【机关机栝 · 动能汇聚】金丝约束傀丸往返回环，普攻与蓄力击打可改向加速；R 穿丝急袭能在受击时解控，E 机轮三穿横扫全场并收回傀丸。',
 };
-// ======================= 招式类型详解 =======================
 const HERO_MOVE_TYPES = {
   qianji: {
     light: { type: 'melee', label: '铜手推掌', rng: 'melee' },
@@ -222,5 +221,3 @@ const HERO_MOVE_TYPES = {
     esc: { type: 'esc', label: '身法' }
   }
 };
-// ======================= 全真打击数据与时序 =======================
-// 招式卡片的名字、标签、伤害说明。冷却不写在这里：图鉴和选人页直接读 SKILLS[..].cd 和 escCD，免得两边数字对不上

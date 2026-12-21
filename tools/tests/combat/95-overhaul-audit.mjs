@@ -1,8 +1,6 @@
-// Comprehensive overhaul regression & invariant tests:
-// 1. All 20 heroes execute normals, Q/R skills, and E ultimates with zero NaN states
-// 2. 16v16 animation/trail/ghost/particle bounds hold under stress (zero memory leaks)
-// 3. AI RNG determinism under netSim and hero-specific routes (Qingfeng, Yuxiao)
+/** @module tools/tests/combat/95-overhaul-audit.mjs — 95 Overhaul Audit module. */
 
+// --- Public API & Implementation ---
 export default [
   {
     name: 'All 20 heroes execute normals, Q/R skills, and E ultimates cleanly with zero NaN states',

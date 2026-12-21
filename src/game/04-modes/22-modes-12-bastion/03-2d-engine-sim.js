@@ -1,4 +1,6 @@
-// ======================= 平面 2D 俯视角核心引擎 (B2D) =======================
+/** @module src/game/04-modes/22-modes-12-bastion/03-2d-engine-sim.js — 03 2d Engine Sim module. */
+
+// --- Constants & State ---
 const B2D = {
   open: false,
   raf: 0,
@@ -30,6 +32,7 @@ const B2D = {
   boundDom: false,
 };
 
+// --- Internal Helpers ---
 function bastionSync2dPlayerStats() {
   if (!B2D.open) return;
   const st = bastionStats();
@@ -175,7 +178,7 @@ function b2dPlayerDash() {
   pl.dashCd = (1.6 / st.speedMul) * st.cdMul;
   pl.dashT = 0.22;
   pl.invul = Math.max(pl.invul, 0.35);
-  const ang = pl.moveDir != null ? pl.moveDir : (pl.aim || 0);   // 按着方向键就往走的方向闪，没按才朝准心
+  const ang = pl.moveDir != null ? pl.moveDir : (pl.aim || 0);
   pl.vx = Math.cos(ang) * 680;
   pl.vy = Math.sin(ang) * 680;
   B2D.rings.push({ x: pl.x, y: pl.y, r: 12, maxR: 75, life: 0.28, max: 0.28, rgb: '140,220,255' });
@@ -257,7 +260,7 @@ function bastion2dStep(dt) {
     if (B2D.keys.has('KeyD') || B2D.keys.has('ArrowRight')) mx += 1;
     if (B2D.keys.has('KeyW') || B2D.keys.has('ArrowUp')) my -= 1;
     if (B2D.keys.has('KeyS') || B2D.keys.has('ArrowDown')) my += 1;
-    if ((mx || my) && B2D.clock - (B2D.mouse.movedAt || -99) > 1.2) pl.aim = Math.atan2(my, mx);   // 只用键盘时朝走的方向出招
+    if ((mx || my) && B2D.clock - (B2D.mouse.movedAt || -99) > 1.2) pl.aim = Math.atan2(my, mx);
     pl.moveDir = (mx || my) ? Math.atan2(my, mx) : null;
     if (pl.dashT > 0) {
       pl.dashT -= dt;
@@ -287,7 +290,6 @@ function bastion2dStep(dt) {
   B2D.camX += (pl.x - B2D.camX) * Math.min(1, dt * 10);
   B2D.camY += (pl.y - B2D.camY) * Math.min(1, dt * 10);
 
-  // 检测附近交互点（驿站/建筑）
   B2D.nearInteract = null;
   for (const ws of B2D_WAYSTATIONS) {
     if (Math.hypot(pl.x - ws.x, pl.y - ws.y) <= ws.r + 16) {
@@ -306,7 +308,6 @@ function bastion2dStep(dt) {
     }
   }
 
-  // AI 同袍：在野外协同游走或回防主城
   const al = B2D.ally;
   al.atkCd = Math.max(0, al.atkCd - dt);
   al.atkAnim = Math.max(0, (al.atkAnim || 0) - dt);
@@ -336,7 +337,6 @@ function bastion2dStep(dt) {
     B0.reviveT[0] += dt * st.reviveMul;
   }
 
-  // 玩家倒地/灵狐救治判定
   if (pl.downed) {
     pl.bleedT -= dt;
     if (B0.comps.some(c => c.id === 'c_fox')) B0.reviveT[0] += dt * st.reviveMul * 0.75;
@@ -355,7 +355,6 @@ function bastion2dStep(dt) {
 
   bastionStepCompanions(dt);
 
-  // 增益灵珠计时衰减与拾取（地面掉落 + 灵珠）
   if (B0.boosts) {
     for (const k of Object.keys(B0.boosts)) {
       B0.boosts[k] -= dt;
@@ -382,7 +381,6 @@ function bastion2dStep(dt) {
     }
   }
 
-  // 四角城防弩炮
   const tInterval = st.gc.summoner >= 4 ? 1.5 : 2.3;
   const tdmg = Math.round(45 + (p.buildings.walls || 1) * 12);
   for (const tr of B2D_TURRETS) {
@@ -396,7 +394,6 @@ function bastion2dStep(dt) {
     }
   }
 
-  // 怪物 AI（野外游走追击 / 守城强攻核心）
   for (let i = B2D.enemies.length - 1; i >= 0; i--) {
     const e = B2D.enemies[i];
     if (e.hp <= 0) { B2D.enemies.splice(i, 1); continue; }
@@ -414,7 +411,6 @@ function bastion2dStep(dt) {
     }
     e.x = clamp(e.x + e.vx * dt, 30, B2D_W - 30);
     e.y = clamp(e.y + e.vy * dt, 30, B2D_H - 30);
-    // 守城核心碰撞与远程射击
     const dCore = Math.hypot(e.x - B2D_CITADEL.x, e.y - B2D_CITADEL.y);
     if (e.siege && dCore < 110 && e.cd <= 0) {
       e.cd = 1.4;
@@ -431,7 +427,6 @@ function bastion2dStep(dt) {
     }
   }
 
-  // 实体碰撞：怪物之间互相挤开，不再叠成一团；人和怪也不能穿过去
   const ens = B2D.enemies;
   for (let i = 0; i < ens.length; i++) {
     const a = ens[i]; if (a.hp <= 0) continue;
@@ -450,14 +445,13 @@ function bastion2dStep(dt) {
       const dx = pl.x - a.x, dy = pl.y - a.y, min = a.r + pl.r, d = Math.hypot(dx, dy);
       if (d < min) {
         const nx = d > 0.01 ? dx / d : 1, ny = d > 0.01 ? dy / d : 0, over = min - d;
-        const share = a.isBoss ? 0.8 : 0.5;   // 魔首更重，主要是人被推开
+        const share = a.isBoss ? 0.8 : 0.5;
         pl.x = clamp(pl.x + nx * over * share, 32, B2D_W - 32); pl.y = clamp(pl.y + ny * over * share, 32, B2D_H - 32);
         a.x -= nx * over * (1 - share); a.y -= ny * over * (1 - share);
       }
     }
   }
 
-  // 投射物更新
   for (let i = B2D.projs.length - 1; i >= 0; i--) {
     const pr = B2D.projs[i];
     pr.life -= dt;
@@ -476,7 +470,6 @@ function bastion2dStep(dt) {
     }
   }
 
-  // 特效与飘字衰减
   for (let i = B2D.slashes.length - 1; i >= 0; i--) if ((B2D.slashes[i].life -= dt) <= 0) B2D.slashes.splice(i, 1);
   for (let i = B2D.rings.length - 1; i >= 0; i--) if ((B2D.rings[i].life -= dt) <= 0) B2D.rings.splice(i, 1);
   for (let i = B2D.sosBeacons.length - 1; i >= 0; i--) if ((B2D.sosBeacons[i].life -= dt) <= 0) B2D.sosBeacons.splice(i, 1);
@@ -486,7 +479,6 @@ function bastion2dStep(dt) {
     if (t.life <= 0) B2D.texts.splice(i, 1);
   }
 
-  // 野外自动刷怪 & 守城波次判定
   B2D.spawnT -= dt;
   if (B2D.spawnT <= 0) {
     B2D.spawnT = 5.5;
@@ -513,7 +505,6 @@ function bastion2dStep(dt) {
     }
   }
 
-  // 同步 2.5D 战斗锚点 + 多人房间状态广播
   if (typeof A === 'object' && A) { A.x = pl.x; A.y = pl.y; A.hp = pl.hp; A.maxHp = pl.maxHp; }
   if (typeof C === 'object' && C) { C.x = al.x; C.y = al.y; C.hp = al.hp; C.maxHp = al.maxHp; }
   B2D.syncT -= dt;

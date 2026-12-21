@@ -1,3 +1,6 @@
+/** @module src/game/02-combat/08-fighter-04-end-round.js — 08 Fighter 04 End Round module. */
+
+// --- Internal Helpers ---
 function scheduleEndScreen(show = () => showScreen('end')) {
   const transition = menuTransition, phase = M.phase;
   setTimeout(() => {
@@ -35,7 +38,7 @@ function showEnd(w) {
   taskMatchEnd(w);
   $id('endKicker').textContent = '';
   $id('endRk').innerHTML = ''; $id('endRk').classList.add('hidden');
-  $id('netRepickBtn').classList.add('hidden');   // 「换人再战」只给联机局；上一局是联机时别带到肉鸽、剑阁、车轮战的结算里
+  $id('netRepickBtn').classList.add('hidden');
   $id('againBtn').style.display = (isAiVsAi() || M.watchAi || (M.mode === 'watch2v2' && M.watchAi)) ? 'none' : ''; $id('rpWatch').style.display = RP.last ? '' : 'none'; $id('rpWatch').textContent = '看回放';
   $id('endChangeHeroBtn').classList.toggle('hidden', !['cpu', 'tag3', 'chaos', 'mayhem', 'maps'].includes(M.mode) || !!M.watchAi);
   $id('endChangeHeroBtn').textContent = cvT(M.mode === 'tag3' ? '更换队伍再战' : '换侠客再战');
@@ -120,7 +123,7 @@ function showEnd(w) {
     }
     playSting(win ? 'victory' : 'defeat');
     const t = document.getElementById('endTitle');
-    t.className = '';   // 上一局留下的毛笔大字样式会把这行长标题撑出屏幕
+    t.className = '';
     t.textContent = win ? '门派车轮战 · 大捷！' : '门派车轮战 · 惜败';
     t.style.color = win ? 'var(--gold)' : 'rgb(255,107,107)';
     document.getElementById('endSub').textContent = win ? `三阵连克，斩获 60 墨锭！（击破比分 ${M.wins[0]} : ${M.wins[1]}）` : `胜败乃兵家常事，重整旗鼓再战（击破比分 ${M.wins[0]} : ${M.wins[1]}）`;
@@ -157,7 +160,7 @@ function showEnd(w) {
     const again = document.getElementById('againBtn');
     again.style.display = '';
     again.disabled = false;
-    again.textContent = M.mode === 'net' ? '再战一场' : (win ? '顿悟共享秘卷 · 迎战下一魔首' : '重整旗鼓 · 再战同袍肉鸽');   // 联机的再战是两边重新点将
+    again.textContent = M.mode === 'net' ? '再战一场' : (win ? '顿悟共享秘卷 · 迎战下一魔首' : '重整旗鼓 · 再战同袍肉鸽');
     scheduleEndScreen();
     return;
   }
@@ -165,7 +168,7 @@ function showEnd(w) {
     const win = w === 0;
     playSting(win ? 'victory' : 'defeat');
     const t = document.getElementById('endTitle');
-    t.className = '';   // 上一局留下的毛笔大字样式会把这行长标题撑出屏幕
+    t.className = '';
     t.textContent = win ? '剑阁大捷！' : '试炼止步';
     t.style.color = win ? 'var(--gold)' : 'rgb(255,107,107)';
     document.getElementById('endSub').textContent = `止步于万仞剑阁第 ${M.towerFloor} 层，共领悟 ${(M.towerPerks || []).length} 卷武林秘籍！`;
@@ -183,7 +186,7 @@ function showEnd(w) {
     const isQualifying = duration >= 15000 || hits >= 4;
     NET.consensus = NET.consensus || {};
     NET.consensus.localWinner = w;
-    NET.consensus.myTeam = localTeam();   // 结算可能在离开房间以后才落下（等对方确认最多 5 秒），那时 M.mode 已经不是 net，先记下自己是哪一边
+    NET.consensus.myTeam = localTeam();
     NET.consensus.qualifying = isQualifying;
     send({
       sys: 'match_finish',
@@ -243,9 +246,9 @@ function endRound() {
   if (w >= 0) M.wins[w]++;
   if (REC.on && (M.mode === 'tag3' || M.mode === 'saga' || (M.mode === 'tower' && w === 0) || (M.mode === 'raid' && RP.run && RP.run.mode === 'raid'))) recSave(w);
   if (M.mode === 'boss') { gbossFinish(w < 0 ? 'time' : 'down'); return; }
-  if (M.worldKey && M.worldKey.kind === 'boss') { worldKeyRound(w); return; }   // 全服肉鸽的天道 Boss：结果和奖励都以服务器为准，这里不加墨锭（车轮战照常换人，打完在 showEnd 里交出去）
+  if (M.worldKey && M.worldKey.kind === 'boss') { worldKeyRound(w); return; }
   if (M.mode === 'saga') { sagaEnd(w); return; }
-  if (cujuOn() || (typeof kothOn === 'function' && kothOn()) || (typeof bastionOn === 'function' && bastionOn())) { M.phase = 'end'; showEnd(w); return; }   // 蹴鞠与灵坛争锋只有一局
+  if (cujuOn() || (typeof kothOn === 'function' && kothOn()) || (typeof bastionOn === 'function' && bastionOn())) { M.phase = 'end'; showEnd(w); return; }
   if (meleeOn() || quadOn() || ctfOn() || gauntletOn()) {
     M.phase = 'end';
     if (!ROLL.on) showEnd(w);
@@ -258,10 +261,10 @@ function endRound() {
       const gain = 600 + (wave - 1) * 200;
       M.raidLastReward = gain;
       M.raidInkEarned = (M.raidInkEarned || 0) + gain;
-      if (!ROLL.on && !REPLAY.on) raidPay(gain);   // 联机时这一帧还可能被回滚改掉：等两边都确认打完（showEnd）再发墨锭；看录像不发
+      if (!ROLL.on && !REPLAY.on) raidPay(gain);
     }
     M.phase = 'end';
-    if (!ROLL.on) showEnd(w);   // 联机由回滚确认这一帧之后统一弹结算
+    if (!ROLL.on) showEnd(w);
     return;
   }
   if (M.mode === 'tower') {
@@ -336,13 +339,12 @@ function endRound() {
     return;
   }
   M.round++;
-  M.carry = [null, null];   // 联机车轮接力带血：活下来的人继承剩余血量 +CARRY_HEAL，倒下的人换下一名角色满血。其余模式每回合双方满血
+  M.carry = [null, null];
   if (isDuo()) [A, B].forEach((f, i) => { if (f.hp > 0 && (w < 0 || i === w)) M.carry[i] = Math.min(1, (f.hp + CARRY_HEAL) / f.maxHp); });
   const relay = duoRelay(w);
   startRound();
   if (relay) say(relay, 1.4);
 }
-// 联机车轮接力对战（各选 3 人）：输掉这回合的一方换上下一名角色（满血），赢的人带血 +CARRY_HEAL 继续守擂；谁的全员都被击倒谁输
 const isDuo = () => !!(M.duo && !is2v2() && ['net', 'replay'].includes(M.mode));
 function duoRelay(w) {
   if (!isDuo() || w < 0) return '';

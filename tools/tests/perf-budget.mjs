@@ -1,10 +1,11 @@
-// Multi-Mode & 32-Player Frame-Time Performance Budget Gate (v1.4.0 / v1.5.0)
-// Usage: node tools/tests/perf-budget.mjs [--multi] [--json]
+/** @module tools/tests/perf-budget.mjs — Perf Budget module. */
+
 import { performance } from 'node:perf_hooks';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { gameSource } from '../ai/ai-code.mjs';
 
+// --- Constants & State ---
 const ARGS = new Set(process.argv.slice(2));
 const MULTI = ARGS.has('--multi');
 const AS_JSON = ARGS.has('--json');
@@ -27,7 +28,11 @@ const dummyEl = {
   dataset: {}, getAttribute: () => null, setAttribute: () => {}, closest: () => null
 };
 const elCache = {};
+
+// --- Internal Helpers ---
 const getEl = id => (elCache[id] || (elCache[id] = Object.assign({}, dummyEl, { id, textContent: '', innerHTML: '', style: {} })));
+
+// --- Constants & State ---
 const sandbox = {
   window: { innerWidth: 1440, innerHeight: 900, addEventListener: () => {}, removeEventListener: () => {}, matchMedia: () => ({ matches: false }) },
   document: { getElementById: getEl, querySelectorAll: () => [], querySelector: () => null, createElement: () => dummyEl, addEventListener: () => {}, removeEventListener: () => {}, body: dummyEl },
@@ -43,6 +48,8 @@ const sandbox = {
   matchMedia: () => ({ matches: false }),
   innerWidth: 1440, innerHeight: 900, Math, Date
 };
+
+// --- Module Execution ---
 sandbox.window.window = sandbox.window;
 sandbox.window.document = sandbox.document;
 sandbox.window.location = sandbox.location;
@@ -54,6 +61,7 @@ new vm.Script(readFileSync('src/armory-core.js', 'utf8')).runInContext(sandbox.w
 new vm.Script(readFileSync('src/net-p2p.js', 'utf8')).runInContext(sandbox.window);
 new vm.Script(gameSource()).runInContext(sandbox.window);
 
+// --- Internal Helpers ---
 function runScenario({ id, label, setup, expectedFighters, budgetMs }) {
   vm.runInContext(`${setup}
     M.phase = 'fight';
@@ -82,6 +90,7 @@ function runScenario({ id, label, setup, expectedFighters, budgetMs }) {
   return { id, label, frames: FRAMES, fighters: report.fighters, expectedFighters, elapsedMs: +elapsed.toFixed(1), avgMs: +avgMs.toFixed(3), budgetMs, maxParticles: report.maxP, maxInkZones: report.maxInk, nanCount: report.nanCount, pass };
 }
 
+// --- Constants & State ---
 const scenarios = MULTI ? [
   { id: '1v1', label: '1v1 CPU', setup: `startMatch('cpu', 0, 1, 'hard');`, expectedFighters: 2, budgetMs: 3.0 },
   { id: 'tag3', label: '3v3 Relay', setup: `startTag3Match([0, 1, 2], [3, 4, 5], 'hard');`, expectedFighters: 2, budgetMs: 3.0 },
@@ -93,6 +102,7 @@ const scenarios = MULTI ? [
 const results = scenarios.map(runScenario);
 const allPass = results.every(r => r.pass);
 
+// --- Module Execution ---
 if (AS_JSON) {
   console.log(JSON.stringify({ ok: allPass, results }, null, 2));
 } else {

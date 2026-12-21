@@ -1,4 +1,5 @@
-// 试验：格挡住飞行道具时，挡的人回 6 点气（被远程压的一方攒大招更快，有翻盘手段）。
+/** @module docs/ai/trainer/experiments/block-proj-meter.js — Block Proj Meter module. */
+
 (() => {
   const ah = applyHit; applyHit = function (att, def, m, pt) {
     const st = def.state, hold = def.ctrl && def.ctrl.held && def.ctrl.held.down, hp0 = def.hp;

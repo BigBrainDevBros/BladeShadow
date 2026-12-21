@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/liuyun.js — Liuyun module. */
+
 Object.assign(ULTS, {
-  // ---- 流云 · 大招 E：龙卷（tornado） ----
   tornado: { name: '龙卷', desc: '舒袖展扇，乘风而起，放出两道接天龙卷横扫全场（每下 16 伤害）。施法激活【扶摇万里】：重置风刃与开扇冷却，空中跳跃次数全额回满，乘风浮空。',
     begin(f) {
       f.sp = 'cast'; f.spPose = 'ly_fanswipe'; f.invul = 0.2; f.spN = 0;

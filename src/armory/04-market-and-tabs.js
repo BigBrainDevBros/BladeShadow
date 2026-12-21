@@ -1,3 +1,6 @@
+/** @module src/armory/04-market-and-tabs.js — 04 Market And Tabs module. */
+
+// --- Internal Helpers ---
   function pTerm() {
     const s = blankS(), tm = s.tm, O = C.TERM.odds, totalTerms = (s.term || 0) + (tm ? 1 : 0);
     const odds = `<div class="ar-todds">${C.TIERS.map(t => `<span style="--tc:${C.TIER[t].c}"><i></i>${C.TIER[t].n} ${pct(O[t])}</span>`).join('')}<span class="ar-st-chip">斩数版 ${pct(C.cv(CF(), 'stP'))}</span></div>`;
@@ -22,7 +25,11 @@
     return `${body}<h4 class="ar-h">货郎报价的概率 <small>每件都从全部武器箱饰品里抽取（含神兵与星座武器箱），支持逐台挑货或一键批量开启</small></h4>${odds}
       <p class="ar-note">一键开启全部会一次性打开所有可用货郎并直接将奖励收入库存；逐台开封时 5 件都不要或 ${C.TERM.days} 天内不处理会作废。</p>`;
   }
+
+// --- Constants & State ---
   let TERM_TM = 0;
+
+// --- Internal Helpers ---
   function termTick() {   // 开着的货郎：显示还剩多久作废
     clearTimeout(TERM_TM);
     const el = $id('arTermLeft'); if (!el || !ST || !ST.tm) return;
@@ -75,8 +82,10 @@
     }
   }
 
-  // 玩家市场：只有饰品，只有玩家之间买卖，价格全由卖家定（系统不定价、不收购）
-  const MK = { view: 'items', tier: '', char: '', sort: 'hot', only: false, msort: 'exp', mtier: '', mchar: '', mshow: 60 };   // m 开头的是「我的挂单」自己的排序、筛选和显示到第几件
+// --- Constants & State ---
+  const MK = { view: 'items', tier: '', char: '', sort: 'hot', only: false, msort: 'exp', mtier: '', mchar: '', mshow: 60 };
+
+// --- Internal Helpers ---
   const goodCol = k => k === 'term' ? '120,220,200' : C.COLS[k].col;
   const goodIcon = k => k === 'term' ? '<span class="ar-termbox sm"><span>终</span></span>' : `<span class="ar-casebox sm${C.COLS[k].prem ? ' prem' : ''}" style="--cc:${C.COLS[k].col}"><span>${C.COLS[k].emblem}</span></span>`;
   function dealChart(deals) {   // 最近的成交价，横轴是时间
@@ -86,7 +95,6 @@
     const ys = pts.map(x => x.price), lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1;
     const Y = p => (H - 14 - (p - lo) / sp * (H - 28)).toFixed(1);
     const line = pts.map(x => `${((x.at - t0) / ts * W).toFixed(1)},${Y(x.price)}`).join(' ');
-    // 今日涨跌：今天最后一笔对比昨天及以前的最后一笔（收盘）；以前没成交过就对比今天第一笔
     const td = today(), tdy = pts.filter(x => C.day(x.at) === td), prev = pts.filter(x => C.day(x.at) < td);
     let chg = `<span class="ar-chg flat">今日 —<small>今天还没成交</small></span>`, base = 0;
     if (tdy.length) {
@@ -126,8 +134,11 @@
     }
     return `<div class="ar-seg">${tabs}</div><p class="ar-note top">玩家市场只卖饰品：每一件都是别的玩家挂的，标价全由卖家自己定，系统不定价、也不收购；成交扣 ${Math.round(C.cv(CF(), 'fee') * 100)}% 手续费。武器箱和货郎在商店按固定价格买。</p>${body}`;
   }
-  // 我的挂单：挂多少件都行，所以要能排序、筛选；一次先画 60 件，多的点“再显示”
+
+// --- Constants & State ---
   const MSORTS = [['exp', '快到期的在前'], ['new', '最新挂的在前'], ['dear', '标价从高到低'], ['cheap', '标价从低到高'], ['tier', '品质高的在前'], ['st', '斩数多的在前'], ['char', '按侠客']];
+
+// --- Internal Helpers ---
   function myListings(s) {
     const ttl = C.cv(CF(), 'mktDays') * 864e5, tr = L => C.TIERS.indexOf(tierOf(L.it.k));
     const ci = L => { const i = CHARS.findIndex(c => c.id === C.charOf(L.it.k)); return i < 0 ? 999 : i; };
@@ -148,7 +159,11 @@
     const more = all.length > shown.length ? `<div class="row"><button type="button" class="ghost small" data-mymore>再显示 ${Math.min(60, all.length - shown.length)} 件（还有 ${all.length - shown.length} 件）</button></div>` : '';
     return `${filter}${head}${all.length ? `<div class="ar-mklist">${rows}</div>${more}` : empty('没有符合条件的挂单。')}`;
   }
-  let MKI = { tok: 0, k: '' };   // 正在看的那一款：读回来时弹窗还开着、还是这一款才画
+
+// --- Constants & State ---
+  let MKI = { tok: 0, k: '' };
+
+// --- Internal Helpers ---
   async function marketItem(k, keep) {
     const tok = ++MKI.tok; MKI.k = k;
     const head = `<div class="ar-mkhead" style="--tc:${tc(k)}"><img src="${art(k)}" alt=""><div><span class="ar-tier" style="--tc:${tc(k)}">${C.TIER[tierOf(k)].n}</span><h3>${escapeHTML(itemName({ k, st: -1 }))}</h3><p class="ar-note">${colName(k)}武器箱 · ${charName(k)}</p></div></div>`;
@@ -174,8 +189,10 @@
     });
   }
 
-  // 熔铸契
+// --- Constants & State ---
   const TR = { tier: 'mil', sel: [] };
+
+// --- Internal Helpers ---
   function pTrade() {
     const s = blankS(), up = C.UP[TR.tier], need = C.NEED[TR.tier];
     TR.sel = TR.sel.filter(id => s.inv.some(x => x.i === id && tierOf(x.k) === TR.tier));
@@ -195,7 +212,6 @@
       ${pool.length ? `<div class="ar-grid sm">${pool.map(x => tile(x, usable(x) && TR.sel.length < need ? 'data-sel="1"' : 'disabled')).join('')}</div>` : empty('库存里没有这一档的饰品。')}`;
   }
 
-  // 江湖行动
   function supplyName(o) {
     if (o.t === 'case') return `${C.COLS[o.c].name}武器箱`;
     if (o.t === 'term') return '货郎';
@@ -203,7 +219,11 @@
     if (o.t === 'ink') return `${o.n} 墨锭`;
     return itemName({ k: o.k, st: -1 });
   }
+
+// --- Constants & State ---
   const SUP = { pick: [] };
+
+// --- Internal Helpers ---
   function pOp() {
     const s = blankS(), se = C.season(today()), left = se.end - today(), stars = s.op.earned - s.op.spent;
     const ms = s.op.ms.map((m, i) => {
@@ -223,7 +243,11 @@
       <h4 class="ar-h">星章兑换 <small>饰品都从普通武器箱里出，神兵、星座武器箱的换不到</small></h4><div class="ar-grid3">${shop}</div>
       <p class="ar-note">对局掉落：每局 ${Math.round(C.cv(CF(), 'dropP') * 100)}% 机会掉一件饰品或武器箱，每周最多 ${C.cv(CF(), 'dropCap')} 次（本周已掉 ${s.drop.n} 次）。</p>`;
   }
+
+// --- Constants & State ---
   const BDG = { sub: 'badges', cat: 'all', rarity: 'all', state: 'all', sort: 'tier', page: 1, giftPick: 'flowing', petCat: 'all', petRarity: 'all', petState: 'all', petSort: 'rarity', petPage: 1, heroArch: 'all', heroPage: 1 };
+
+// --- Internal Helpers ---
   const pagerHtml = (kind, page, totalPages, totalItems) => totalPages <= 1 ? '' : `<div class="ar-pager" role="navigation" aria-label="分页"><button type="button" class="ghost small" data-page-${kind}="${Math.max(1, page - 1)}" ${page <= 1 ? 'disabled' : ''}>‹ ${cvT('上一页')}</button><span class="ar-pager-info">${page} / ${totalPages} (${cvT('总计')}: ${totalItems})</span><button type="button" class="ghost small" data-page-${kind}="${Math.min(totalPages, page + 1)}" ${page >= totalPages ? 'disabled' : ''}>${cvT('下一页')} ›</button></div>`;
   function pBadges() {
     const s = blankS(), ids = Object.keys(C.BADGES), owned = Object.entries(s.badgeOwned || {}), totalKOs = Object.values(s.heroKOs || {}).reduce((n, x) => n + x, 0);
@@ -348,11 +372,10 @@
       ${appBanner}${gift}${subTabs}${bodyHtml}`;
   }
   function covPick() {
-    const list = C.ofTierReg('cov');   // 神兵武器箱的不能拿星章换
+    const list = C.ofTierReg('cov');
     modal(`<h3>自选一件赤霄饰品</h3><div class="ar-grid sm">${list.map(k => `<button type="button" class="ar-it" style="--tc:${tc(k)}" data-opcov="${k}"><img src="${art(k)}" alt=""><b>${escapeHTML(skinName(k))}</b><small>${charName(k)} · ${colName(k)}</small><i class="ar-bar"></i></button>`).join('')}</div><div class="row"><button class="ghost small" data-ar-close>取消</button></div>`, 'wide');
   }
 
-  /* ---------- 事件 ---------- */
   function bind() {
     $id('arTabs').addEventListener('click', e => { if (bulkOpening) return; const b = e.target.closest('[data-tab]'); if (!b) return; SFX.slice && SFX.slice(); TAB = b.dataset.tab; render(); $id('arMain').scrollTop = 0; });
     $id('arModal').addEventListener('click', async e => {
@@ -376,10 +399,10 @@
       else if (id === 'arAppBadgePick') { BDG.giftPick = v; return; } else return;
       render();
     });
-    main.addEventListener('keydown', e => { if (e.key === 'Escape') return; e.stopPropagation(); });   // 打字时别触发游戏的快捷键
+    main.addEventListener('keydown', e => { if (e.key === 'Escape') return; e.stopPropagation(); });
     main.addEventListener('click', async e => {
       if (bulkOpening) return;
-      const pv = e.target.closest('[data-pv]');   // 武器箱里的饰品：点开预览
+      const pv = e.target.closest('[data-pv]');
       if (pv) { inspect({ i: -1, k: pv.dataset.pv, st: -1, t: 0 }, 'pv'); return; }
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       const d = b.dataset;
@@ -488,5 +511,5 @@
     });
   }
 
-  /* ---------- 打开武库 ---------- */
+// --- Constants & State ---
   let POLL = 0;

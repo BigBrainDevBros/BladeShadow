@@ -1,4 +1,5 @@
-// 试验：飞行道具飞得越远伤害越低（飞 0 像素 100%，每 100 像素 -6%，最低 50%）。远程角色站远了打不疼，贴近了照样疼。
+/** @module docs/ai/trainer/experiments/proj-falloff.js — Proj Falloff module. */
+
 (() => {
   const sp = spawnProj; spawnProj = function (f, o) { return sp.call(this, f, { x0: o.x, ...o }); };
   const ah = applyHit; applyHit = function (att, def, m, pt) {

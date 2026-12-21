@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/04-ults/qingluan.js — Qingluan module. */
+
 Object.assign(ULTS, {
-  // ---- 青鸾 · 大招 E：鸾鸣九霄（phoenixchorus） ----
   phoenixchorus: { name: '鸾鸣九霄', desc: '清鸣振翼展开翠岚灵域，净化自身与五层范围内队友异常并回复气血，同时向四周散射十二道贯穿追踪翠羽箭刃。',
     begin(f) {
       f.sp = 'cast'; f.spN = 0; f.vx = 0; f.vy = -280; f.plat = -1; f.spPose = 'yl_spread'; f.invul = 0.6;

@@ -1,5 +1,6 @@
-// ======================= 二十侠客连招试炼与专精等级表 (#57) =======================
-// 每位侠客 3 阶连招试炼（入门 / 进阶 / 宗师，共 60 项），严格使用各侠客真实技能名。
+/** @module src/data/18-combo-trials.js — 18 Combo Trials module. */
+
+// --- Constants & State ---
 const MASTERY_LEVEL_XP = [0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200];
 const MASTERY_TITLES = [
   '初窥门径', '登堂入室', '炉火纯青', '出神入化', '一代宗师',
@@ -16,6 +17,7 @@ const TRIAL_STEP_LABELS = {
   ult: 'E 终极奥义',
 };
 
+// --- Internal Helpers ---
 function buildComboTrials() {
   const map = {};
   if (typeof CHARS === 'undefined' || !Array.isArray(CHARS)) return map;

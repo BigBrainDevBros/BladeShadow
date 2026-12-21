@@ -1,4 +1,5 @@
-// 玄机：这一位侠客的全部数据（字段说明在 src/data/00-heroes.js）。
+/** @module src/data/heroes/17-xuanji.js — 17 Xuanji module. */
+
 defHero({
   id: 'xuanji', skin: 'xj', en: 'Xuan Ji',
   bal: { normal: 0.93, skill: 0.95, ult: 0.95, cd: 1.0, hp: 0.95 },

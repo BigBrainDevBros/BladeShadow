@@ -1,6 +1,7 @@
-// ======================= 电脑 AI：侠客专属连段路线与多人团战协同 =======================
+/** @module src/ai/05-brain-hero-routes-and-team.js — 05 Brain Hero Routes And Team module. */
+
+// --- Module Execution ---
 Object.assign(AIBrain.prototype, {
-  // 青锋：疾风斩穿刺定身会刷新剑气冷却，中近距离先手或确反接剑气挑飞压制
   qingfengRoute(me, foe, d, to) {
     const L = this.L, free = AI_FREE.includes(me.state) && me.onGround();
     if (!free || foe.hp <= 0 || aiInv(foe, me) > 0 || !this.seen || L.combo < 3 || clock < (this.qfNext || 0)) return false;
@@ -13,7 +14,6 @@ Object.assign(AIBrain.prototype, {
     }
     return false;
   },
-  // 玉箫：满 3 音律时清音波不可格挡且减速挑飞，高难度中距离主动释放压制
   yuxiaoRoute(me, foe, d, to) {
     const L = this.L, free = AI_FREE.includes(me.state) && me.onGround();
     if (!free || foe.hp <= 0 || aiInv(foe, me) > 0 || !this.seen || L.combo < 3 || clock < (this.yxNext || 0)) return false;
@@ -22,17 +22,10 @@ Object.assign(AIBrain.prototype, {
     }
     return false;
   },
-  // ----- 凌雀的连段路线 -----
-  // 印记（雀芒，5 秒）由飞梭和大招挂上；带印记时换影穿刺会引爆、挑空，并把换影冷却清零，所以能接第二次换影追击。
-  // 难度越高会的越多：寻常只会“有印记就引爆”；劲敌会等对手闪不了再引爆、引爆后接换影追击；
-  // 绝顶 / 天道再用大招（全场必中、重新挂印记、清零换影）续上第二轮引爆，并且会等对手先把腾空闪交掉。
-  // 离影的渡影：只从自由状态放（和规则一样）。选雾身靠方向键：dir 为 0 去高亮的那个（离对手最近），否则去那一边最近的
-  // 简单 / 入门不会渡影；寻常偶尔；劲敌以上按下面两条规则。平衡交给 Trainer 再调
   liyingRoute(me, foe, d, to) {
     const L = this.L, cs = me.clones || [];
     if (!['idle', 'walk', 'air', 'block'].includes(me.state) || foe.hp <= 0 || !this.seen) return false;
     if (clock < (this.lyNext || 0) || L.combo < 3) return false;
-    // 0. 主动布阵：场上雾身不足 2 个且中距离对峙时，先手留影建立换位压制点
     if (me.onGround() && me.skillCD <= 0 && cs.length < 2 && d > 130 && d < 420 && !['attack', 'skill', 'special'].includes(foe.state) && this.chance(L.skill * 0.62)) {
       this.stopAll(); this.press('skill', 'liying_clone'); this.lyNext = clock + 0.55; return true;
     }
@@ -44,43 +37,34 @@ Object.assign(AIBrain.prototype, {
     };
     const open = ['attack', 'skill', 'charge', 'special'].includes(foe.state) && foe.t > 0.10 && Math.abs(foe.vx) < 420;
     const vulnerable = AI_HURT.includes(foe.state) || foe.state === 'block' || foe.state === 'blockstun' || (foe.shadowMarks || 0) >= 18;
-    // 1. 对手收招 / 格挡 / 暗印高叠层：渡影至其身后近距雾身绕背破防或续连
     if (open || (vulnerable && L.read >= 0.35)) {
       const behind = cs.find(c => Math.sign(c.x - foe.x) === Math.sign(foe.x - me.x) && Math.abs(c.x - foe.x) < 250);
       if (behind && pickCloneDir(me, foe, behind) && this.chance(L.skill * (L.read >= 0.65 ? 0.92 : 0.58))) return go(behind);
     }
-    // 2. 追击窗口：对手残血或处于受控硬直但距离较远，渡影至离对手最近的雾身贴身收割
     if ((foe.hp < foe.maxHp * 0.38 || AI_HURT.includes(foe.state)) && d > 240 && L.read >= 0.35) {
       let near = null; for (const c of cs) if (!near || Math.abs(c.x - foe.x) < Math.abs(near.x - foe.x)) near = c;
       if (near && Math.abs(near.x - foe.x) < 190 && pickCloneDir(me, foe, near) && this.chance(L.skill * 0.72)) return go(near);
     }
-    // 3. 残血、对手贴身：去离对手最远的雾身拉开脱险
     if (me.hp < me.maxHp * 0.35 && d < 180 && L.read >= 0.3) {
       let far = null; for (const c of cs) if (!far || Math.abs(c.x - foe.x) > Math.abs(far.x - foe.x)) far = c;
       if (far && Math.abs(far.x - foe.x) > 320 && pickCloneDir(me, foe, far) && this.chance(L.skill * 0.65)) return go(far);
     }
     return false;
   },
-  // 磁仙：负极 R 是 0.16 秒起手、挡不住的远程吸人（560 像素内），吸到身前定住；Q 换极性会把 R 冷却清零。
-  // 负极打法最好：吸人 → 负极长连（劲敌约 8 下，天道连到消磁前）；绝顶 / 天道连完从命中取消成 Q 换正极，下一下正极普攻挑飞收尾，
-  // Q 好了再换回负极。入门交给通用打法（AI_KIT 的 polarswap 规则）
   cixianRoute(me, foe, d, to) {
     const L = this.L;
     if (L.combo < 3 || foe.hp <= 0) return false;
     const rReady = me.skill2CD <= 0, qReady = me.skillCD <= 0, roll = p => Math.random() < p;
-    // 1. 正极（负极长连收尾换过去的）：Q 一好就换回负极，负极才能吸人、长连
     if (me.pol > 0 && qReady && roll(L.skill)) { this.stopAll(); this.press('skill', 'cixian'); return true; }
     if (me.pol > 0) return false;
     const free = AI_FREE.includes(me.state) || me.state === 'air';
     if (!free || aiInv(foe, me) > 0 || !this.seen || clock < (this.cxNext || 0)) return false;
-    // 2. 负极、R 好了、对手在吸得到的距离：吸过来（挡不住），接负极长连
     const counter = foe.state === 'skill' && AI_KIT[foe.skill] && AI_KIT[foe.skill].role === 'counter';
     if (rReady && me.onGround() && d > 120 && d < MAG.rMinusRange - 40 && Math.abs(foe.y - me.y) < 220 && !counter && roll(L.skill)) {
       this.stopAll(); this.press('skill2', 'cixian'); this.cxNext = clock + 0.5; return true;
     }
     return false;
   },
-  // 赤霄：先以焰戟突进挂【灼烧】触发被动增伤减冷却，再近身烈环挑飞收割
   chixiaoRoute(me, foe, d, to) {
     const L = this.L, free = AI_FREE.includes(me.state) && me.onGround();
     if (!free || foe.hp <= 0 || foe.invul > 0 || !this.seen || L.combo < 3 || clock < (this.cx2Next || 0)) return false;
@@ -93,7 +77,6 @@ Object.assign(AIBrain.prototype, {
     }
     return false;
   },
-  // 玄机：中距离星漩引力拉人起手，远距离星枢自导压制
   xuanjiRoute(me, foe, d, to) {
     const L = this.L, free = AI_FREE.includes(me.state) && me.onGround();
     if (!free || foe.hp <= 0 || foe.invul > 0 || !this.seen || L.combo < 3 || clock < (this.xjNext || 0)) return false;
@@ -105,7 +88,6 @@ Object.assign(AIBrain.prototype, {
     }
     return false;
   },
-  // 青鸾：团队治疗优先，主动靠近残血队友释放鸾羽，同时以翠风减速风筝近身之敌
   qingluanRoute(me, foe, d, to) {
     const L = this.L, free = AI_FREE.includes(me.state) && me.onGround();
     if (!free || foe.hp <= 0 || clock < (this.qlNext || 0)) return false;
@@ -124,7 +106,6 @@ Object.assign(AIBrain.prototype, {
     }
     return false;
   },
-  // 玄武：霸体龟甲冲撞强换招、玄壁回架势破防震地
   xuanwuRoute(me, foe, d, to) {
     const L = this.L, free = AI_FREE.includes(me.state) && me.onGround();
     if (!free || foe.hp <= 0 || foe.invul > 0 || !this.seen || L.combo < 3 || clock < (this.xwNext || 0)) return false;
@@ -136,7 +117,6 @@ Object.assign(AIBrain.prototype, {
     }
     return false;
   },
-  // 全 20 侠客团战专属进攻路线：保留各自武学特色，提升出招频率、站位连携、破局压制与技能衔接
   heroTeamOffenseRoute(me, foe, d, to) {
     const L = this.L, free = AI_FREE.includes(me.state) && me.onGround();
     if (!free || foe.hp <= 0 || aiInv(foe, me) > 0.04 || !this.seen || clock < (this.heroTeamNext || 0)) return false;
@@ -203,7 +183,6 @@ Object.assign(AIBrain.prototype, {
     }
     return false;
   },
-  // 器灵双境自适应切换：血线/架势危急或被围攻切【守境】(2)，压制/追击/破防切【攻境】(1)
   aiAdaptStance(me, foe, d) {
     if (!me.relicStanceUnlocked || (me.relicStanceCd || 0) > 0 || !me.onGround() || !AI_FREE.includes(me.state)) return;
     if (this.L.read < 0.3 || clock < (this.stanceNext || 0)) return;
@@ -220,11 +199,9 @@ Object.assign(AIBrain.prototype, {
       this.stanceNext = clock + 1.4;
     }
   },
-  // 地图与模式目标感知：天雷免疫、灵坛争锋占点、山河断崖与平台、大型分层战场全增益与跳层伏击
   aiMapObjectives(me, foe, d, to) {
     const mp = typeof mapNow === 'function' ? mapNow() : null;
     const env = M.mapEnv;
-    // 1. 天雷预警躲避（雷鸣、勾陈在雷泽有主场免疫，无需躲避）
     if (mp && mp.thunder && env && env.tWarn > 0 && me.invul <= 0 && !me.escInvul && !['special', 'held'].includes(me.state)) {
       const thunderImmune = mp.id === 'thunder' && Array.isArray(mp.fav) && mp.fav.includes(me.ch.id);
       if (!thunderImmune && Math.abs(me.x - mp.thunder.x * STAGE_W) < mp.thunder.r + 40 && AI_FREE.includes(me.state) && (me.y < -60 || (this.L.read >= 0.3 && env.tWarn < 0.45))) {
@@ -232,7 +209,6 @@ Object.assign(AIBrain.prototype, {
         this.jumpHeld = false;
       }
     }
-    // 2. 断崖地图：远离悬崖外沿；高难度主动把残血/靠近崖边的对手往外推
     if (mp && mp.cliff && me.onGround() && AI_FREE.includes(me.state)) {
       const edge = Math.min(me.x - WALL, STAGE_W - WALL - me.x), out = me.x < STAGE_W / 2 ? -1 : 1;
       if (edge < 170 && this.dir === out) {
@@ -241,7 +217,6 @@ Object.assign(AIBrain.prototype, {
       }
       if (edge < 120 && to === -out && d < 240 && !this.queue.length && this.chance(0.06)) { this.dir = to; this.plan([['jump', 0], ['jump', 0.22]]); }
     }
-    // 3. 灵坛争锋（KOTH）：主动前往并争夺轮转灵坛（含高台跳上与下落）
     if (typeof kothOn === 'function' && kothOn() && M.koth && typeof KOTH !== 'undefined' && AI_FREE.includes(me.state) && !this.queue.length && !this.holdDown && !this.holdAtk) {
       const z = KOTH.zones[M.koth.zoneIdx];
       if (z) {
@@ -259,13 +234,11 @@ Object.assign(AIBrain.prototype, {
         }
       }
     }
-    // 4. 山河异境平台导航
     if (typeof mapPlats === 'function' && mapPlats() && me.onGround() && AI_FREE.includes(me.state) && !this.queue.length) {
       const dx = Math.abs(foe.x - me.x);
       if (me.plat >= 0 && foe.plat !== me.plat && foe.y > me.y + 40 && dx < 360 && this.chance(0.05)) this.press('drop');
       else if (foe.plat >= 0 && foe.plat !== me.plat && foe.y < me.y - 40 && dx < 240 && this.chance(0.04)) { this.dir = to; this.plan([['jump', 0], ['jump', 0.22]]); }
     }
-    // 5. 多层战场（3v3–16v16 / 夺旗 / 四象）：全图增益扫描、夺旗目标导航与高打低快落伏击
     if (typeof battleMapOn === 'function' && battleMapOn() && AI_FREE.includes(me.state) && !this.queue.length && !this.holdDown && !this.holdAtk) {
       let perkGoal = null;
       if ((!ctfOn || !ctfOn()) && Array.isArray(M.battlePerks) && d > 260) {
@@ -284,7 +257,6 @@ Object.assign(AIBrain.prototype, {
       }
       const goal = (typeof ctfObjective === 'function' ? ctfObjective(me, foe) : null) || perkGoal;
       const targetY = goal ? goal.y : foe.y;
-      // 高打低快速落层伏击（无需绕行楼梯）
       if (this.L.read >= 0.3 && me.onGround() && me.y < -40 && targetY > me.y + 75 && Math.abs((goal ? goal.x : foe.x) - me.x) < 280 && this.chance(0.14)) {
         this.press('drop', 'battle_drop');
         return;
@@ -294,7 +266,6 @@ Object.assign(AIBrain.prototype, {
       else if (goal && Math.abs(goal.x - me.x) > 35) this.dir = Math.sign(goal.x - me.x);
     }
   },
-  // 多人团战紧急响应（在立回节拍之前触发，受 0.35s 节流与见识约束）：救驾破连、残血治疗、共鸣引爆与控场追击
   aiTeamUrgent(me, foe, d, to) {
     if (typeof isMulti !== 'function' || !isMulti() || this.L.read < 0.30) return false;
     if (!me.onGround() || !AI_FREE.includes(me.state) || this.queue.length || clock < (this.teamActNext || 0)) return false;
@@ -306,7 +277,6 @@ Object.assign(AIBrain.prototype, {
     const tags = (hProf && hProf.tags) || {};
     const sameFloor = (a, b) => Math.abs(a.y - b.y) < 120;
 
-    // 1. 治疗支援紧急救驾
     if (tags.heal && bb.allyUrgent && bb.allyUrgent.idx !== me.idx && bb.allyUrgent.hpPct < 0.58) {
       const ua = fighterByIdx(bb.allyUrgent.idx);
       if (ua && ua.hp > 0 && sameFloor(ua, me) && Math.abs(ua.x - me.x) < 265) {
@@ -318,7 +288,6 @@ Object.assign(AIBrain.prototype, {
         }
       }
     }
-    // 2. 跨侠客武学共鸣引爆窗口
     if (foe.synTag && foe.synTag.team === myTeam && (clock - foe.synTag.t) < 2.0 && aiInv(foe, me) <= 0.05
       && typeof hasCrossHeroSynergyPair === 'function' && hasCrossHeroSynergyPair(me.ch.id, foe.synTag.heroId)) {
       const synSlot = this._pickTeamSkill(me, foe, d, 'burst');
@@ -329,7 +298,6 @@ Object.assign(AIBrain.prototype, {
         this.stopAll(); this.press('light', 'synergy_jab'); this.teamActNext = clock + 0.35; return true;
       }
     }
-    // 3. 破连 / 保护主动打断正在连击队友的敌手
     if (bb.allyUrgent && bb.allyUrgent.idx !== me.idx && bb.allyUrgent.byIdx === foe.idx && aiInv(foe, me) <= 0.05 && d < 360) {
       const ua = fighterByIdx(bb.allyUrgent.idx);
       if (ua && ua.hp > 0 && sameFloor(ua, me) && (myDynRole === 'peel' || myDynRole === 'guard' || Math.abs(ua.x - me.x) < 260)) {
@@ -340,7 +308,6 @@ Object.assign(AIBrain.prototype, {
         }
       }
     }
-    // 4. 队友控场/挑飞/破防后的技能连携追击
     if (bb.setupOpp && bb.setupOpp.foeIdx === foe.idx && bb.setupOpp.byIdx !== me.idx && aiInv(foe, me) <= 0.05 && d < 420) {
       if ((myDynRole === 'main' || myDynRole === 'execute' || myDynRole === 'support') && this.chance(0.58 * this.L.skill)) {
         const followSlot = this._pickTeamSkill(me, foe, d, 'burst');
@@ -349,7 +316,6 @@ Object.assign(AIBrain.prototype, {
     }
     return false;
   },
-  // 多人团战协同战术：动态六大职责执行、主动破连救驾、技能连携/跨侠客共鸣、治疗支援与抗围攻重整
   aiTeamTactics(me, foe, d, to) {
     if (typeof isMulti !== 'function' || !isMulti()) return false;
     if (this.L.read < 0.25 || !me.onGround() || !AI_FREE.includes(me.state)) return false;
@@ -372,19 +338,16 @@ Object.assign(AIBrain.prototype, {
       if (da < nearAllyD) { nearAllyD = da; nearAlly = a; }
     }
 
-    // 1. 孤立受围攻且血量不健康：向最近健康队友或队伍中心靠拢重整
     if (foesNear >= 2 && alliesNear === 0 && me.hp < me.maxHp * 0.65 && nearAlly && nearAllyD > 200) {
       this.dir = Math.sign(nearAlly.x - me.x) || -to;
       return true;
     }
 
-    // 2. 队友救援与主动破连（保护 / 破连 / 就近队友）：识别受控、残血或遭围攻的队友，打断施压敌人
     if (bb && bb.allyUrgent && bb.allyUrgent.idx !== me.idx && me.hp > me.maxHp * 0.30 && !this.queue.length) {
       const urgentAlly = fighterByIdx(bb.allyUrgent.idx);
       const attacker = bb.allyUrgent.byIdx >= 0 ? fighterByIdx(bb.allyUrgent.byIdx) : null;
       if (urgentAlly && urgentAlly.hp > 0 && sameFloor(urgentAlly, me)) {
         const dAlly = Math.abs(urgentAlly.x - me.x);
-        // 2a. 治疗型支援主动靠拢残血队友施放群体治疗（青鸾鸾羽 / 月华·青鸾奥义）
         if (tags.heal && bb.allyUrgent.hpPct < 0.60) {
           if (me.ch.skill2 === 'luanheal' && me.skill2CD <= 0) {
             if (dAlly < 265) { this.stopAll(); this.press('skill2', 'team_heal_save'); return true; }
@@ -394,7 +357,6 @@ Object.assign(AIBrain.prototype, {
             this.stopAll(); this.press('special', 'team_ult_heal'); return true;
           }
         }
-        // 2b. 破连 / 保护角色立刻用快速打断技或普攻切入，打断正在连击队友的敌手
         const isPeelOrGuard = myDynRole === 'peel' || myDynRole === 'guard' || dAlly < 280;
         if (isPeelOrGuard && attacker && attacker === foe && attacker.hp > 0 && aiInv(attacker, me) <= 0.05) {
           const foeComboing = ['attack', 'skill', 'charge'].includes(attacker.state) || AI_HURT.includes(urgentAlly.state);
@@ -405,7 +367,6 @@ Object.assign(AIBrain.prototype, {
             this.dir = to; return true;
           }
         }
-        // 2c. 保护角色（护）主动卡位在残血队友与来犯敌人之间
         if (myDynRole === 'guard' && attacker && attacker.hp > 0 && dAlly > 130 && dAlly < 520) {
           const midX = (urgentAlly.x + attacker.x) * 0.5;
           if (Math.abs(me.x - midX) > 75) { this.dir = Math.sign(midX - me.x); return true; }
@@ -413,7 +374,6 @@ Object.assign(AIBrain.prototype, {
       }
     }
 
-    // 3. 跨侠客武学共鸣与技能连携窗口（Skill Synergy & Combo Chaining）
     if (foe.synTag && foe.synTag.team === myTeam && (clock - foe.synTag.t) < 2.1 && typeof hasCrossHeroSynergyPair === 'function' && hasCrossHeroSynergyPair(me.ch.id, foe.synTag.heroId)) {
       if (aiInv(foe, me) <= 0.05) {
         const synSlot = this._pickTeamSkill(me, foe, d, 'burst');
@@ -424,14 +384,12 @@ Object.assign(AIBrain.prototype, {
         if (d < 360 && d > 85 && !this.queue.length) { this.dir = to; return true; }
       }
     }
-    // 3b. 队友刚控住/挑飞/定身/破防目标时，主攻/收割/支援立刻衔接技能追击
     if (bb && bb.setupOpp && bb.setupOpp.foeIdx === foe.idx && bb.setupOpp.byIdx !== me.idx && aiInv(foe, me) <= 0.05 && !this.queue.length) {
       if ((myDynRole === 'main' || myDynRole === 'execute' || myDynRole === 'support') && d < 420 && this.chance(0.58 * this.L.skill)) {
         const followSlot = this._pickTeamSkill(me, foe, d, 'burst');
         if (followSlot) { this.stopAll(); this.press(followSlot, 'team_combo_followup'); this.afterSkill(me, followSlot); return true; }
       }
     }
-    // 3c. 支援/控场角色在主攻/收割队友位于跟进距离内时，优先释放拉人/禁锢/控场技创造团队集火机会
     if ((myDynRole === 'support' || tags.pull || tags.cc) && !this.queue.length && d < 440 && aiInv(foe, me) <= 0.05) {
       const readyAlly = allies.some(a => sameFloor(a, foe) && Math.abs(a.x - foe.x) < 340);
       if (readyAlly && this.chance(0.42 * this.L.skill)) {
@@ -440,7 +398,6 @@ Object.assign(AIBrain.prototype, {
       }
     }
 
-    // 4. 收割角色（斩）：面对残血或低架势敌人果断用突进/爆发技斩杀
     if (myDynRole === 'execute' && foe.hp < foe.maxHp * 0.34 && aiInv(foe, me) <= 0.05 && !this.queue.length) {
       const finSlot = this._pickTeamSkill(me, foe, d, 'burst');
       if (finSlot && this.chance(0.68 * this.L.skill)) {
@@ -448,13 +405,11 @@ Object.assign(AIBrain.prototype, {
       }
     }
 
-    // 5. 远程/辅助职业：前排队友正在贴身牵制目标时保持后排安全输出距离
     if ((role === 'zoner' || role === 'support' || myDynRole === 'support') && d < 245 && myDynRole !== 'guard') {
       const frontAlly = allies.find(a => sameFloor(a, foe) && Math.abs(a.x - foe.x) < 210 && ['vanguard', 'skirmisher'].includes(aiHeroTactic(a.ch.id).teamRole));
       if (frontAlly && this.chance(0.55)) { this.dir = -to; return true; }
     }
 
-    // 6. 刺客/牵制/游斗职业：队友已在一侧压制目标时，跳越夹击形成左右包抄
     const cmT = typeof squadAiMod === 'function' ? squadAiMod(me, foe, d) : null;
     const flankP = 0.18 * this.L.read * (cmT && cmT.flankBias ? Math.max(0.6, cmT.flankBias) : 1);
     if ((role === 'assassin' || role === 'skirmisher' || myDynRole === 'lure' || myDynRole === 'execute' || (cmT && cmT.flankBias > 1.0)) && d > 70 && d < 230 && !this.queue.length && clock > (this.flankCd || 0)) {
@@ -464,13 +419,11 @@ Object.assign(AIBrain.prototype, {
       }
     }
 
-    // 7. 目标架势见底且在近身距离：果断施压破防
     if ((foe.guard || 100) < 30 && d < 200 && this.L.punish >= 0.45 && foe.state === 'block' && this.chance(0.50)) {
       this.startCharge(me, foe, d, 'cs2'); return true;
     }
     return false;
   },
-  // 根据团队意图（peel 打断 / setup 控场起手 / burst 连携爆发）挑选当前冷却就绪且距离命中的技能槽
   _pickTeamSkill(me, foe, d, intent) {
     let best = null, bestScore = 0;
     for (const slot of ['skill', 'skill2']) {
@@ -497,10 +450,8 @@ Object.assign(AIBrain.prototype, {
     }
     return best;
   },
-  // 3v3 援护出招 / 换阵热切 + 残墨战场拼刀（墨爆）感知
   aiRelayAndInk(me, foe, d, to) {
     if (!me.onGround() || !AI_FREE.includes(me.state) || this.L.read < 0.35 || clock < (this.relayInkNext || 0)) return false;
-    // 1. 3v3 车轮战：低血换阵热切（Down+T）与压制期援护出招（T）
     if (M.mode === 'tag3' && M.tag3Assist && typeof tag3BenchSlot === 'function') {
       const side = me.idx % 2;
       const st = M.tag3Assist;
@@ -518,7 +469,6 @@ Object.assign(AIBrain.prototype, {
         }
       }
     }
-    // 2. 残墨战场：身处残墨内遇敌近身出招时主动拼刀触发「墨爆」（+8 真元并清散近身非大招飞行道具）
     if (this.L.read >= 0.45 && typeof inkZoneAt === 'function' && inkZoneAt(me.x, me.y) && foe.state === 'attack' && d < 165 && this.chance(0.38 * this.L.punish)) {
       this.stopAll(); this.holdDown = 0; this.press('light', 'ink_clash'); this.relayInkNext = clock + 0.65; return true;
     }
@@ -534,36 +484,30 @@ Object.assign(AIBrain.prototype, {
     if (clock < (this.lqNext || 0)) return false;
     const mark = foe.needleMark || 0, rReady = me.skill2CD <= 0, qReady = me.skillCD <= 0;
     const markTime = (foe.needleMarkT !== undefined && foe.needleMarkT > 0) ? foe.needleMarkT : mark;
-    const fly = d / SD_SPD + 0.1 + (SD_DRIFT_MAX / SD_DRIFT_SPD + 0.12);   // 换影起手 + 飞到对手身边 + 第一次近身漂移回拉再扑回来
-    const stuck = AI_HURT.includes(foe.state) || foe.jailT > 0 || foe.rooted;   // 对手正在挨打，闪不了也挡不了
-    const canEsc = foe.breakCD <= fly && !stuck;                  // 对手的腾空闪能躲开换影
+    const fly = d / SD_SPD + 0.1 + (SD_DRIFT_MAX / SD_DRIFT_SPD + 0.12);
+    const stuck = AI_HURT.includes(foe.state) || foe.jailT > 0 || foe.rooted;
+    const canEsc = foe.breakCD <= fly && !stuck;
     const roll = p => Math.random() < p;
     const act = (k, wait = 0.25) => { this.stopAll(); this.press(k, 'lingque'); this.lqNext = clock + wait; return true; };
-    if (L.combo < 3) return false;                               // 入门：不会刻意打连段，交给通用打法
-    // 0. 换影穿刺被挡也会把人定住 0.45 秒（强袭定身）：贴身接普攻
+    if (L.combo < 3) return false;
     if (foe.state === 'hitstun' && foe.rooted && me.onGround() && d < aiFrame(me, 'l1').max + 15 && clock - (this.lqDash || -9) < 1.2 && roll(L.punish)) return act('light', 0.15);
-    // 1. 对手被换影引爆挑飞、换影刚清零：大招再挂一层印记（续下一轮），没气就直接换影追击
     if (this.lingqueCanFollowBurst(me, foe)) {
       if (me.meter >= 100 && L.ult >= 0.9) {
-        // Shadowdash can end in the air. Wait to land before committing the ground-only ultimate.
         if (!me.onGround()) { this.dir = 0; return true; }
         if (roll(L.ult)) { this.lqUsedBurstAt = me.lqBurstAt; return act('special', 1.2); }
         return true;
       }
       if (L.combo >= 5 && roll(L.skill)) { this.lqUsedBurstAt = me.lqBurstAt; return act('skill2', 0.4); }
     }
-    // 2. 有印记、换影好了：引爆
     if (mark > 0 && markTime > fly + 0.05 && rReady && d < 700) {
-      const hurry = markTime < fly + 0.6;                             // 印记快没了，不等了
+      const hurry = markTime < fly + 0.6;
       if (L.read >= 0.3 && canEsc && !hurry) {
-        // 劲敌以上：对手还留着腾空闪就先不放，等它交掉闪（绝顶 / 天道往前压逼闪，劲敌只是等）
         if (L.read >= 0.7) this.dir = d > 160 ? to : 0;
-        this.lqHold = clock + 0.1;                                // 通用打法这一下也别放换影
+        this.lqHold = clock + 0.1;
         return false;
       }
       if (roll(Math.max(0.5, L.skill))) return act('skill2', 0.12);
     }
-    // 3. 没印记：飞梭去挂。对手正在挨打、收招或者不在格挡时才扔（被挡住挂不上）
     if (qReady && mark <= 0 && me.onGround() && d > 60 && d < 460 && foe.y > -90) {
       const open = stuck || ['attack', 'skill', 'charge', 'getup', 'idle', 'walk'].includes(foe.state);
       if (open && foe.state !== 'block' && roll(L.skill * (L.read >= 0.3 ? 1 : 0.6))) return act('skill', 0.35);
@@ -571,13 +515,11 @@ Object.assign(AIBrain.prototype, {
     return false;
   },
 
-  // ----- 铁山山崩：空中对准对手落下 -----
   steerAvalanche(me, foe) {
     this.dir = Math.abs(me.x - foe.x) > 30 ? Math.sign(foe.x - me.x) : 0;
     if (Math.abs(me.x - foe.x) < 70 && me.t > 0.2) this.holdDown = 0.3;
   },
 
-  // ----- 被醉翁困在蓬莱境里：看不见，只能乱走乱挡 -----
   blind(me) {
     const c = this.c;
     if ((me.state === 'launched' || (me.state === 'hitstun' && me.comboHits >= 3)) && me.breakCD <= 0 && me.t > 0.1 && Math.random() < this.L.block * 0.012) this.press('dash');
@@ -598,15 +540,12 @@ Object.assign(AIBrain.prototype, {
     c.held.left = this.dir < 0; c.held.right = this.dir > 0;
   },
 
-  // ----- 2v2 天道演武：抢剑坛赐福、阻截对手、借灵泉减冷却 -----
   watch2v2(me, foe, d, to) {
     if (!(typeof is2v2 === 'function' && is2v2()) || typeof ARENA2V2 === 'undefined') return false;
     const cx = STAGE_W / 2, orb = ARENA2V2.orb;
-    // 天劫落雷：地上出现预警圈就走出去（反应受境界影响）
     if (typeof projs !== 'undefined' && Math.random() < 0.3 + 0.7 * this.L.read) {
       for (const p of projs) if (p.kind === 'bolt' && (p.delay || 0) > 0 && Math.abs(p.x - me.x) < (p.w || 68) / 2 + 30) { this.dir = me.x < p.x ? -1 : 1; return true; }
     }
-    // 站位分工：远程侠客在近战队友缠住敌人时，退到后排放招，不挤进人堆
     {
       const mateF = (me.idx === 0 ? C : me.idx === 2 ? A : me.idx === 1 ? D : B);
       const role = k => (AI_KIT[k] && AI_KIT[k].role) || 'rush';

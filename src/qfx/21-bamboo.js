@@ -1,8 +1,10 @@
-/* ---------------- 第二章 · 竹林：月夜竹海中的一片空地 ---------------- */
-// 本文件：第二章竹林：溪流和小路的形状、竹子的材质和叶片、石碑，buildBamboo 把整张地图搭起来。
+/** @module src/qfx/21-bamboo.js — 21 Bamboo module. */
+
+// --- Constants & State ---
 const BAMBOO_STREAM = [[64, -34], [46, -24], [32, -15], [24, -3], [22, 9], [27, 21], [38, 30], [60, 42]];
 const BAMBOO_PATH = [[1, 66], [0, 46], [-3, 33], [2, 20], [-2, 6], [-6, -8], [-2, -21], [0, -33], [0, -37]];
-/* 点到折线的距离 */
+
+// --- Internal Helpers ---
 function polyDist(pts, x, z) {
   let best = 1e9;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -16,7 +18,6 @@ function bambooH(x, z) {
   const k = sstep(46, 125, r), n = fbm(x * .012 + 11, z * .012 - 3, 4);
   return k * (5 + 38 * n * n) + sstep(46, 56, r) * .9 * noise2(x * .17 + 2, z * .17);
 }
-/* 地面：苔藓、泥土、落叶、湿润的溪床、踩出来的小径 */
 function texBambooGround(S, span) {
   const c = makeCanvas(S, S), g = c.getContext('2d'), h = S / 2, c2 = makeCanvas(h, h), g2 = c2.getContext('2d'), img = g2.createImageData(h, h), d = img.data;
   for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) {
@@ -30,12 +31,10 @@ function texBambooGround(S, span) {
   }
   g2.putImageData(img, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(c2, 0, 0, S, S);
   const rng = mulberry(42), W = v => (v / span + .5) * S, cols = ['rgba(92,94,56,', 'rgba(104,88,54,', 'rgba(66,58,40,', 'rgba(74,86,52,'];
-  // 落叶
   for (let i = 0; i < 11000; i++) {
     const x = rng() * S, y = rng() * S, wx = (x / S - .5) * span, wz = (y / S - .5) * span; if (polyDist(BAMBOO_STREAM, wx, wz) < 1.8) continue;
     g.save(); g.translate(x, y); g.rotate(rng() * TAU); g.fillStyle = cols[i % 4] + (.18 + rng() * .3) + ')'; g.beginPath(); g.ellipse(0, 0, 1.6 + rng() * 2.4, .6 + rng() * .4, 0, 0, TAU); g.fill(); g.restore();
   }
-  // 小径上的踏石
   for (let i = 0; i < BAMBOO_PATH.length - 1; i++) {
     const [ax, az] = BAMBOO_PATH[i], [bx, bz] = BAMBOO_PATH[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5);
     for (let k = 0; k < n; k++) {
@@ -47,7 +46,6 @@ function texBambooGround(S, span) {
   for (let i = 0; i < 14000; i++) { g.fillStyle = rng() < .5 ? 'rgba(0,0,0,.12)' : 'rgba(200,220,190,.05)'; g.fillRect(rng() * S, rng() * S, 1 + rng() * 2, 1 + rng() * 2); }
   return c;
 }
-/* 竹竿：世界高度上画出竹节，越往上越青亮 */
 function bambooStalkMat() {
   const m = stdMat(0xffffff, { rough: .48 });
   m.onBeforeCompile = sh => {
@@ -66,7 +64,6 @@ function bambooStalkMat() {
   m.customProgramCacheKey = () => 'bambooStalk';
   return m;
 }
-/* 一簇竹叶：七片细长下垂的叶子 */
 function leafSprayGeo() {
   const pos = [], col = [], nor = [], idx = [], NL = 7;
   for (let i = 0; i < NL; i++) {
@@ -79,14 +76,12 @@ function leafSprayGeo() {
   }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
-/* 可平铺的水波法线 */
 function texWaterN(S = 256) {
   const c = makeCanvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
   const waves = [[3, 1, 0, .5], [-2, 3, 1.3, .35], [5, -2, 2.1, .25], [1, -5, .7, .2], [7, 4, 3.3, .12]];
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let h = 0; for (const [a, b, p, k] of waves) h += Math.sin((x * a + y * b) / S * TAU + p) * k; const v = 128 + h * 70, i = (y * S + x) * 4; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
   g.putImageData(img, 0, 0); const t = canvasTex(normalFromCanvas(c, 3), false); t.wrapS = t.wrapT = T.RepeatWrapping; return t;
 }
-/* 刻字石碑的碑面 */
 function texStele(text) {
   const w = 256, h = 512, c = makeCanvas(w, h), g = c.getContext('2d'), rng = mulberry(9);
   g.fillStyle = '#6d706a'; g.fillRect(0, 0, w, h);
@@ -104,7 +99,6 @@ function buildBamboo(scene) {
   const addCol = (x, z, r) => World.colliders.push({ x, z, r });
   const shadowAll = g => g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 
-  /* 地形与地面 */
   const tg = new T.PlaneGeometry(900, 900, 180, 180); tg.rotateX(-PI / 2);
   const tp = tg.attributes.position, tc = new Float32Array(tp.count * 3);
   for (let i = 0; i < tp.count; i++) { const x = tp.getX(i), z = tp.getZ(i), hh = bambooH(x, z); tp.setY(i, hh - (Math.hypot(x, z) < 45 ? .2 : 0)); const n = fbm(x * .03, z * .03, 3); tc[i * 3] = lerp(.07, .12, n); tc[i * 3 + 1] = lerp(.1, .16, n); tc[i * 3 + 2] = lerp(.08, .11, n); }
@@ -114,10 +108,8 @@ function buildBamboo(scene) {
   const inner = new T.Mesh(new T.PlaneGeometry(112, 112).rotateX(-PI / 2), stdMat(0xffffff, { map: canvasTex(gc), normalMap: canvasTex(normalFromCanvas(gc, 1.6), false), ns: .6, rough: .95 }));
   inner.position.y = .01; inner.receiveShadow = true; scene.add(inner);
 
-  /* 远山 */
   farMountains(scene, [[330, 60, 140, 0x16232b, 5], [470, 100, 200, 0x1d2d36, 17], [640, 140, 280, 0x263842, 29]], 0x2a3a42);
 
-  /* 溪水 */
   const curve = new T.CatmullRomCurve3(BAMBOO_STREAM.map(([x, z]) => new V3(x, .045, z))), NS = 160, wp = [], wu = [], wi = [];
   for (let i = 0; i <= NS; i++) {
     const t = i / NS, p = curve.getPoint(t), tn = curve.getTangent(t), w = 1.9 * (1 + .22 * Math.sin(i * .31)), nx = -tn.z, nz = tn.x, l = Math.hypot(nx, nz) || 1;
@@ -128,14 +120,12 @@ function buildBamboo(scene) {
   const wn = texWaterN(), wm = new T.MeshStandardMaterial({ color: 0x05090c, roughness: .06, metalness: .1, normalMap: wn, envMap: GFX.env, envMapIntensity: .5, transparent: true, opacity: .94 }); wm.normalScale.set(.5, .5);
   const water = new T.Mesh(wg, wm); water.receiveShadow = true; water.renderOrder = 1; scene.add(water);
   World.inWater = (x, z) => polyDist(BAMBOO_STREAM, x, z) < 1.7;
-  /* 溪上小木桥：桥面横跨溪水，木板顺水流方向铺 */
   { const bp = curve.getPoint(.47), bt = curve.getTangent(.47), br = group(bp.x, 0, bp.z, scene), wood = stdMat(0x3e3226, { rough: .85 }), woodD = stdMat(0x2a211a, { rough: .9 }); br.rotation.y = Math.atan2(bt.x, bt.z);
     for (let i = -6; i <= 6; i++) { const k = i / 6, pl = mesh(boxG(.4, .09, 2.1), wood, i * .43, .2 + Math.cos(k * 1.2) * .26, 0, br); pl.rotation.z = Math.sin(k * 1.2) * .2; }
     for (const sx of [-2.5, 2.5]) for (const sz of [-1.12, 1.12]) mesh(cylG(.07, .09, 1.1, 6), woodD, sx, .55, sz, br);
     for (const sz of [-1.12, 1.12]) { mesh(boxG(2.6, .07, .07), woodD, -1.3, 1.02, sz, br).rotation.z = .12; mesh(boxG(2.6, .07, .07), woodD, 1.3, 1.02, sz, br).rotation.z = -.12; }
     shadowAll(br); }
 
-  /* 竹子：竹竿 + 竹叶簇，全部实例化 */
   const stalkGeo = new T.CylinderGeometry(.82, 1, 1, 7, 1); stalkGeo.translate(0, .5, 0);
   const stalks = [], sprays = [];
   const bamboo = (x, z, hgt, rad, y0 = 0) => {
@@ -147,10 +137,8 @@ function buildBamboo(scene) {
     }
   };
   const clearOK = (x, z, m) => polyDist(BAMBOO_PATH, x, z) > m && polyDist(BAMBOO_STREAM, x, z) > m * .9 && Math.hypot(x, z + 40.5) > 5.5;
-  // 场内竹丛：天然掩体
   const clumps = [[-15, 10, 1.9], [13, -18, 2.1], [-24, -10, 1.7], [-9, -26, 1.6], [9, 26, 1.8], [-30, 18, 2.0], [33, 4, 1.4], [-20, 31, 1.6], [16, -34, 1.5], [-34, -24, 1.9], [36, -12, 1.3]];
   for (const [cx, cz, cr] of clumps) { if (!clearOK(cx, cz, cr + 2)) continue; const n = 9 + (rng() * 7 | 0); for (let i = 0; i < n; i++) { const a = R2(0, TAU), r = Math.sqrt(rng()) * cr; bamboo(cx + Math.cos(a) * r, cz + Math.sin(a) * r, R2(9, 15), R2(.055, .085)); } addCol(cx, cz, cr + .25); }
-  // 场外竹海
   for (let i = 0; i < 260; i++) {
     const a = R2(0, TAU), r = R + 1.2 + Math.pow(rng(), 1.5) * 70, cx = Math.cos(a) * r, cz = Math.sin(a) * r; if (polyDist(BAMBOO_PATH, cx, cz) < 3 && cz > 0) continue; if (polyDist(BAMBOO_STREAM, cx, cz) < 2.5) continue;
     const n = 5 + (rng() * 7 | 0), cr = R2(1.2, 3);
@@ -161,7 +149,6 @@ function buildBamboo(scene) {
   const lm = new T.InstancedMesh(leafSprayGeo(), windMat(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), .14, -2.4, false), sprays.length);
   sprays.forEach(([p, qq, sc, col], i) => { m4.compose(p, qq, sc); lm.setMatrixAt(i, m4); lm.setColorAt(i, col); }); lm.castShadow = true; lm.receiveShadow = true; lm.frustumCulled = false; lm.userData.full = sprays.length; scene.add(lm); World.leaves = lm;
 
-  /* 青苔石 */
   const rockGeo = new T.IcosahedronGeometry(1, 1); { const p = rockGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .78 + .45 * hash2(Math.round(x * 31), Math.round(y * 17 + z * 53)); p.setXYZ(i, x * k, y * k * .75, z * k); } rockGeo.computeVertexNormals(); }
   const rocks = new Batch(rockGeo, stdMat(0xffffff, { flat: true, rough: .95 }));
   const rock = (x, z, sc, y0 = 0) => { e.set(R2(-.3, .3), R2(0, TAU), R2(-.3, .3)); const l = R2(.2, .3); rocks.add(new V3(x, y0 + sc * .3, z), new T.Quaternion().setFromEuler(e), new V3(sc * R2(.9, 1.4), sc * R2(.7, 1.2), sc * R2(.9, 1.3)), new T.Color(l * .85, l, l * .82)); };
@@ -170,20 +157,17 @@ function buildBamboo(scene) {
   for (let i = 0; i < 60; i++) { const a = R2(0, TAU), r = R2(R + 2, 100), x = Math.cos(a) * r, z = Math.sin(a) * r; rock(x, z, R2(.5, 2.4), bambooH(x, z)); }
   rocks.build(scene);
 
-  /* 草：场内稀疏低矮，竹丛、石边、场外更密 */
   const nearCover = (x, z) => { let d = 1e9; for (const c of World.colliders) d = Math.min(d, Math.hypot(x - c.x, z - c.z) - c.r); return d; };
   grassBlades(scene, 36000, () => {
     const r = Math.sqrt(rng()) * 70, a = rng() * TAU, x = Math.cos(a) * r, z = Math.sin(a) * r; if (!clearOK(x, z, 1.8 + rng() * 1.4)) return null; if (polyDist(BAMBOO_STREAM, x, z) < 2.6) return null;
     const out = r > 44.5, cov = out ? 0 : nearCover(x, z), dense = out || cov < 2.5 ? 1 : .22 + .5 * sstep(.45, .7, fbm(x * .05 + 7, z * .05, 2)); if (rng() > dense) return null;
     const nn = fbm(x * .06 + 3, z * .06, 2); return [x, bambooH(x, z) - (out ? .1 : 0), z, (out ? R2(.35, .7) : R2(.12, .3)) * (.75 + nn * .5), R2(.8, 1.3), lerp(.1, .19, nn) + R2(0, .04), lerp(.19, .28, nn) + R2(0, .05), lerp(.11, .15, nn)];
   });
-  /* 倒伏的竹竿、竹桩 */
   { const fall = new Batch(stalkGeo, bambooStalkMat()); const col = C(.17, .32, .28);
     for (let i = 0; i < 14; i++) { const a = R2(0, TAU), r = R2(8, 40), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!clearOK(x, z, 2.5)) continue; e.set(PI / 2 + R2(-.06, .06), R2(0, TAU), 0); fall.add(new V3(x, .07, z), new T.Quaternion().setFromEuler(e), new V3(.07, R2(3, 7), .07), col); }
     for (let i = 0; i < 24; i++) { const a = R2(0, TAU), r = R2(6, 42), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!clearOK(x, z, 2)) continue; fall.add(new V3(x, 0, z), null, new V3(.08, R2(.25, .6), .08), C(.15, .3, .3)); }
     fall.build(scene); }
 
-  /* 土地祠 */
   const stone = stdMat(0x575852, { rough: .95 }), stoneD = stdMat(0x41423e, { rough: .95 }), redF = stdMat(0x5a2620, { rough: .8 }), tile = stdMat(0x1e2a2c, { rough: .6, flat: true, side: T.DoubleSide, metal: .1 }), wood = stdMat(0x3a2c22, { rough: .85 });
   const lanternM = stdMat(0xffa060, { emissive: 0xff7a2a, ei: 2.2, rough: .7 }), glowM = stdMat(0xffc070, { emissive: 0xffa040, ei: 3 });
   const sh = group(0, 0, -40.8, scene);
@@ -197,26 +181,22 @@ function buildBamboo(scene) {
   for (let i = -1; i <= 1; i++) { mesh(cylG(.012, .012, .5, 4), wood, i * .07, 1.85, -.6, sh); mesh(sphG(.025, 6, 4), glowM, i * .07, 2.1, -.6, sh); }
   World.smokes = [new V3(0, 2.15, -41.4)];
   shadowAll(sh); plq.castShadow = false; addCol(0, -40.8, 3.3);
-  // 祠前两盏挂灯
   for (const sx of [-4.2, 4.2]) {
     const lg = group(sx, 0, -37.6, scene); mesh(cylG(.07, .09, 3.6, 6), wood, 0, 1.8, 0, lg); mesh(boxG(1.1, .07, .07), wood, sx > 0 ? -.45 : .45, 3.45, 0, lg);
     const l = mesh(sphG(.34, 12, 8), lanternM, sx > 0 ? -.85 : .85, 2.85, 0, lg); l.scale.set(1, 1.3, 1); mesh(cylG(.14, .14, .08, 8), wood, sx > 0 ? -.85 : .85, 3.33, 0, lg); mesh(cylG(.14, .14, .08, 8), wood, sx > 0 ? -.85 : .85, 2.37, 0, lg);
     shadowAll(lg); l.castShadow = false; addCol(sx, -37.6, .3); World.lamps.push(l);
     const pl = new T.PointLight(0xff9a4a, 1.6, 16, 2); pl.position.set(sx + (sx > 0 ? -.85 : .85), 2.7, -37.2); scene.add(pl); World.lamps.push(pl);
   }
-  // 小径旁的石灯
   const lampGlow = stdMat(0xffb060, { emissive: 0xff9a3a, ei: 2.2 }), capM = stdMat(0x4a4b46, { rough: .9, flat: true, side: T.DoubleSide });
   for (const [x, z] of [[3.6, 21], [-4.6, -6], [3.2, -22]]) {
     const g = group(x, 0, z, scene); mesh(boxG(.7, .26, .7), stone, 0, .13, 0, g); mesh(cylG(.13, .18, 1.1, 8), stone, 0, .8, 0, g); mesh(boxG(.58, .12, .58), stone, 0, 1.4, 0, g);
     const gl = mesh(boxG(.34, .36, .34), lampGlow, 0, 1.64, 0, g); const cp = roofMesh(.92, .92, .36, capM); cp.position.y = 1.82; g.add(cp);
     shadowAll(g); gl.castShadow = false; addCol(x, z, .45); World.lamps.push(gl);
   }
-  /* 石碑：竹海听涛 */
   { const sg = group(-16, 0, -19, scene); sg.rotation.y = .5; mesh(boxG(1.9, .5, 1.1), stone, 0, .25, 0, sg); mesh(boxG(1.3, 2.9, .34), stoneD, 0, 1.95, 0, sg);
     const face = new T.Mesh(new T.PlaneGeometry(1.2, 2.5), stdMat(0xffffff, { map: canvasTex(texStele('竹海听涛')), rough: .9 })); face.position.set(0, 1.98, .175); sg.add(face);
     const cap = mesh(boxG(1.5, .22, .5), stone, 0, 3.5, 0, sg); cap.rotation.z = 0; shadowAll(sg); addCol(-16, -19, 1.1); }
 
-  /* 萤火、落叶、地雾 */
   const leaves = fallingBits(scene, { n: 200, w: .05, h: .2, color: 0x56643a, fall: .45, spin: 1.5, drift: [.35, .15], top: [8, 15] });
   const mistLow = mistRing(scene, { n: 18, color: 0x8ea6b4, op: [.05, .1], r: [16, 70], y: [.6, 2.4], sx: [26, 52], sy: [4, 8], fog: true, speed: .6 });
   const mistFar = mistRing(scene, { n: 10, color: 0x5a7080, op: [.08, .16], r: [90, 170], y: [4, 16], sx: [50, 100], sy: [10, 20] });
@@ -229,6 +209,7 @@ function buildBamboo(scene) {
   };
 }
 
+// --- Module Execution ---
 MAPS.bamboo = {
   R: 44, spawn: [0, 30, PI], build: buildBamboo,
   env: {

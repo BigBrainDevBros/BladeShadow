@@ -1,6 +1,6 @@
-/* ---------------- 剑谱：Q/E/R 三槽剑技 + V 绝学 ---------------- */
-// 本文件：剑谱：SK（Q / E / R 三个槽能学的剑技）和 ULT（V 绝学），地面区域效果（Zones）、冰冻、连锁雷，以及各招的具体做法 SKST。
-/* 剑技从破境的三选一里得来：槽没满就学新的，满了只出已学的升重（最多三重） */
+/** @module src/qfx/55-skills.js — 55 Skills module. */
+
+// --- Constants & State ---
 const SK = {
   qi: { n: '剑气纵横', g: '气', mp: 20, cd: 4, st: 'castQ', d: l => `横扫出 ${1 + 2 * (l - 1)} 道剑气，穿身而过。` },
   whirl: { n: '回风落雁', g: '风', mp: 30, cd: 9, st: 'whirl', d: l => `旋身成风 ${(1.3 + .3 * (l - 1)).toFixed(1)} 息，可走动、减伤一半，收势一震。` },
@@ -16,6 +16,8 @@ const ULT = {
   leiting: { n: '雷霆万钧', g: '霆', st: 'ultL', d: '三息之内天雷连落，专劈敌人，头领也躲不开。' },
   wuying: { n: '无影', g: '影', st: 'ultW', d: '天地一静：四息半之内敌人几近停滞，你的每一剑伤害 +50%。' },
 };
+
+// --- Internal Helpers ---
 const skLv = id => (Pl.skLv && Pl.skLv[id]) || 0;
 const slotDef = i => i === 3 ? (Pl.ult ? ULT[Pl.ult] : null) : (Pl.slots[i] ? SK[Pl.slots[i]] : null);
 function learnSkill(id) {
@@ -24,9 +26,11 @@ function learnSkill(id) {
   const i = Pl.slots.indexOf(null); if (i < 0) return; Pl.slots[i] = id; Pl.skLv[id] = 1; Pl.cds[i] = 0; UI.toast(`悟得剑技「${SK[id].n}」· ${'QER'[i]} 施展`, 3);
 }
 
-/* 技能区域：焚天火痕等留在地上的东西 */
+// --- Constants & State ---
 const Zones = [];
 let fireTex = null;
+
+// --- Internal Helpers ---
 function fireStrip(z) {
   if (!fireTex) { const c = document.createElement('canvas'); c.width = 64; c.height = 256; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 64, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 256);
     g.globalCompositeOperation = 'destination-in'; const gv = g.createLinearGradient(0, 0, 0, 256); gv.addColorStop(0, 'rgba(0,0,0,0)'); gv.addColorStop(.08, '#000'); gv.addColorStop(.85, '#000'); gv.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gv; g.fillRect(0, 0, 64, 256); fireTex = new T.CanvasTexture(c); }
@@ -50,15 +54,16 @@ function updateZones(dt) {
   }
 }
 
-/* 金钟罩的光罩 */
+// --- Constants & State ---
 let bellMesh = null;
+
+// --- Internal Helpers ---
 function bellFx(on, t) {
   if (!bellMesh) { bellMesh = new T.Mesh(sphG(1.25, 24, 16), new T.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false })); bellMesh.renderOrder = 7; GFX.scene.add(bellMesh); }
   bellMesh.visible = on; if (!on) return; bellMesh.position.set(Pl.pos.x, 1.05, Pl.pos.z); bellMesh.scale.set(1, 1.15, 1); bellMesh.rotation.y = t * .8;
   bellMesh.material.opacity = (.1 + Math.sin(t * 6) * .03) * Math.min(1, Pl.bellT * 2);
 }
 
-/* 冻住：小卒精英定在原地露出破绽；头领只减速、掉架势 */
 function freezeEnemy(e, dur) {
   if (e.state === 'dead') return;
   if (e.boss) { e.slowT = Math.max(e.slowT, dur * 2.2); e.poiseD += e.cfg.poise * .25; if (e.poiseD >= e.cfg.poise) breakPoise(e); return; }
@@ -67,7 +72,6 @@ function freezeEnemy(e, dur) {
 }
 
 function boltOn(e, mult) { FX.bolt(e.pos); playerDamage(e, mult, { cls: 'bolt', knock: 1.5, poise: 2.5, noProc: true, stop: .03 }); }
-/* 一条闪电链：先劈 first，再按远近跳 n 次，每跳隔一小会 */
 function chainBolts(first, n, mult) {
   const hit = new Set([first]); let cur = first, delay = 0; boltOn(first, mult); Snd.bolt();
   for (let k = 0; k < n; k++) {
@@ -77,7 +81,7 @@ function chainBolts(first, n, mult) {
 }
 function arcFx(a, b) { for (let i = 0; i <= 10; i++) { const k = i / 10; FX.add.emit({ x: lerp(a.x, b.x, k) + rand(-.2, .2), y: 1.2 + Math.sin(k * PI) * .8 + rand(-.2, .2), z: lerp(a.z, b.z, k) + rand(-.2, .2), life: .18, s0: .3, s1: 0, r: .75, g: .85, b: 1, grav: 0 }); } }
 
-/* 各剑技的状态：返回 [动作, 动画速率, 拖尾] */
+// --- Constants & State ---
 const SKST = {
   skThunder(dt, c) {
     const u = Pl.st / .42; Pl.vel.x *= .8; Pl.vel.z *= .8;
@@ -123,7 +127,6 @@ const SKST = {
     if (!Pl.fired && u >= .35) { Pl.fired = true; Pl.bellT = 3 + skLv('bell'); FX.ring(Pl.pos, .4, 3, 0xffc860, .4); FX.pillar(Pl.pos, 0xffc860, 4); Snd.gong(); }
     if (u >= 1) Pl.state = 'free'; return [{ name: 'parry', u: Math.min(1, u * .4) }, 24, false];
   },
-  /* 雷霆万钧：三息天雷 */
   ultL(dt, c) {
     const dur = 3.2, u = Pl.st / dur; Pl.vel.x = Pl.vel.z = 0; Pl.tick -= dt; Cam.distT = 10.5;
     if (u > .12 && u < .92 && Pl.tick <= 0) { Pl.tick = .16; const pool = G.enemies.filter(e => e.state !== 'dead' && Math.hypot(e.pos.x - Pl.pos.x, e.pos.z - Pl.pos.z) < 18);
@@ -132,19 +135,18 @@ const SKST = {
     if (Math.random() < .5) FX.wisp({ x: Pl.pos.x, y: 1.4, z: Pl.pos.z }, 0xcfe0ff, 2, 2);
     if (u >= 1) { Pl.state = 'free'; Pl.iframe = .5; Cam.distT = 7.4; } return [{ name: 'ult', u: Math.min(1, u * 1.1) }, 20, false];
   },
-  /* 无影：天地一静 */
   ultW(dt, c) {
     const u = Pl.st / .55; Pl.vel.x *= .7; Pl.vel.z *= .7;
     if (!Pl.fired && u >= .5) { Pl.fired = true; Pl.wuyingT = 4.5; G.enemyTS = .06; G.slowT = 4.5; GFX.final.uniforms.uFlash.value = .3; FX.ring(Pl.pos, .5, 18, 0xffffff, .8, .4); Snd.flash(); }
     if (u >= 1) Pl.state = 'free'; return [{ name: 'charge', u: Math.min(1, u) }, 24, true];
   },
 };
+
+// --- Internal Helpers ---
 const rig0 = () => Pl.rig;
 
-/* 剑意：命中、弹反、处决、踏雪都长，满了可放绝学 */
 function gainRage(v) { if (!Pl.ult) return; const b = Pl.rage; Pl.rage = Math.min(100, Pl.rage + v); if (b < 100 && Pl.rage >= 100) { UI.toast(`剑意已满 · V「${ULT[Pl.ult].n}」`, 2); Snd.charged(); } }
 
-/* 身法六重：踏雪时原地留一道残影，一息后炸开 */
 function afterImage() {
   const p = { x: Pl.pos.x, y: 1, z: Pl.pos.z }; let t = 0, done = false; const tr = swordTier().trail;
   FX.list.push({ update(dt) {

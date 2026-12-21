@@ -1,10 +1,9 @@
-// ======================= 声音 =======================
-// 本文件：所有声音。
-//   1. 音效：用 Web Audio 现场合成（噪声、音调、金属声），SFX.xxx() 调用，不需要音频文件
-//   2. 程序生成的背景音乐（没有音乐文件时的后备）
-//   3. 背景音乐文件：assets/music/*.mp3，按需下载、循环播放；离线版从 window.MUSIC_DATA 读
-// 找 bug 提示：浏览器要用户先点一下页面才允许出声，initAudio 在第一次交互时才建 AudioContext。
+/** @module src/game/01-engine/05-audio.js — 05 Audio module. */
+
+// --- Constants & State ---
 let AC = null, master = null, noiseBuf = null, muted = false;
+
+// --- Internal Helpers ---
 function initAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try {
@@ -14,7 +13,6 @@ function initAudio() {
     MUSIC.gain = AC.createGain(); MUSIC.gain.gain.value = 0.32 * SETTINGS.music; MUSIC.gain.connect(comp);
     MUSIC.fileGain = AC.createGain(); MUSIC.fileGain.gain.value = 0.5 * SETTINGS.music; MUSIC.fileGain.connect(comp);
     setTimeout(() => { if (MUSIC.mode) musicFileSet(MUSIC.mode); }, 0);
-    // 简单混响：让刀声有空间感
     const verb = AC.createConvolver(), len = AC.sampleRate * 1.4, ir = AC.createBuffer(2, len, AC.sampleRate);
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
     verb.buffer = ir; const send = AC.createGain(); send.gain.value = 0.22;
@@ -24,10 +22,14 @@ function initAudio() {
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   } catch (e) { AC = null; }
 }
-// 第一次按下就把音频图建好：别让建图那几毫秒挤在按钮动画的第一帧里
+
+// --- Module Execution ---
 window.addEventListener('pointerdown', () => { initAudio(); }, { capture: true, once: true });
-// 水墨微声：主按钮与卡片鼠标悬停掠过时的毛笔轻拂声 (轻柔柔和，带防抖)
+
+// --- Constants & State ---
 let lastBrushHoverT = 0;
+
+// --- Module Execution ---
 document.addEventListener('pointerover', e => {
   if (!AC || (typeof muted !== 'undefined' && muted)) return;
   const t = performance.now();
@@ -39,7 +41,8 @@ document.addEventListener('pointerover', e => {
     if (typeof SFX !== 'undefined' && typeof SFX.brush === 'function') SFX.brush();
   }
 }, { passive: true });
-// 空间立体声定位、连击升调与音效字幕辅助（纯表现层，零回滚影响）
+
+// --- Internal Helpers ---
 function sfxPanFor(worldX) {
   if (typeof SETTINGS !== 'undefined' && SETTINGS.spatialAudio === false) return 0;
   if (!Number.isFinite(worldX)) return 0;
@@ -63,8 +66,12 @@ function comboPitchMul(combo) {
   const n = Math.max(1, combo | 0);
   return 1 + Math.min(0.45, (n - 1) * 0.045);
 }
+
+// --- Constants & State ---
 const SFX_CAPTIONS = [];
 let _sfxCapTimer = 0;
+
+// --- Internal Helpers ---
 function sfxCaption(label, kind = 'hit', pan = 0) {
   if (typeof RESIM !== 'undefined' && RESIM) return;
   if (typeof SETTINGS === 'undefined' || !SETTINGS.audioCaptions || !label) return;
@@ -92,7 +99,7 @@ function sfxCaptionRender() {
   _sfxCapTimer = setTimeout(sfxCaptionRender, 600);
 }
 function sNoise(dur, f0, f1, q, vol, type = 'bandpass', pan = 0) {
-  if (!AC || muted || ![dur, f0, f1, q, vol].every(Number.isFinite)) return;   // 数值不对就不播，免得浏览器报错
+  if (!AC || muted || ![dur, f0, f1, q, vol].every(Number.isFinite)) return;
   const t = AC.currentTime, src = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain();
   src.buffer = noiseBuf; fl.type = type; fl.Q.value = q;
   fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -106,7 +113,6 @@ function sTone(f0, f1, dur, vol, type = 'sine', pan = 0) {
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(sfxOut(pan)); o.start(t); o.stop(t + dur + 0.02);
 }
-// 金属振动：几组不成整数倍的泛音，每组两个略微走音的正弦波产生“嗡嗡”的拍频，这就是刀身的声音
 function metal(f0, dur, vol, pan = 0) {
   if (!AC || muted || ![f0, dur, vol].every(Number.isFinite)) return;
   const t = AC.currentTime, out = sfxOut(pan), ratios = [1, 2.32, 4.25, 6.63, 9.38, 12.5];
@@ -121,6 +127,8 @@ function metal(f0, dur, vol, pan = 0) {
     }
   });
 }
+
+// --- Constants & State ---
 const SFX = {
   iceSlide() { sNoise(0.13, 4500, 1800, 1.2, 0.07, 'highpass'); },
   cliffFall() { sNoise(0.45, 900, 120, 0.7, 0.18, 'lowpass'); sTone(180, 70, 0.25, 0.08, 'triangle'); },
@@ -210,7 +218,6 @@ const SFX = {
   gear() { metal(rand(1400, 1600), 0.18, 0.1); sNoise(0.08, 4000, 1500, 2, 0.15); },
   ballHit() { metal(rand(850, 1150), 0.35, 0.22); sNoise(0.04, 8000, 3000, 0.8, 0.35, 'highpass'); },
   needleBurst() { metal(2400, 0.25, 0.18); sNoise(0.12, 9000, 4500, 3, 0.35, 'highpass'); },
-  // 武侠拟真呼吸吐纳与气势呼喝 (Procedural Martial Voice Shouts & Callouts)
   voiceKiai(pitch = 1) {
     if (!AC || muted) return;
     sTone(220 * pitch, 140 * pitch, 0.16, 0.32, 'sawtooth');
@@ -227,11 +234,9 @@ const SFX = {
     metal(440 * pitch, 0.6, 0.15);
     sNoise(0.35, 2400, 800, 2.4, 0.35, 'bandpass');
   },
-  // 武库的好皮肤：开出金一串往上走的铃音；绝世级命中“叮”一声，赤霄级命中“铮”一声
   sparkle() { [1318.5, 1661.2, 1975.5, 2637, 3322.4].forEach((f, i) => bellAt(f, i * 0.075, 1.2 - i * 0.1, 0.075)); },
   shine(p = 1) { bellAt(2093, 0, 0.55, 0.05 * p); bellAt(3136, 0.025, 0.4, 0.028 * p); },
   shing(p = 1) { sNoise(0.05, 9500, 6000, 0.8, 0.12 * p, 'highpass'); metal(1850, 0.3, 0.035 * p); },
-  // 天工传世 · 器灵纪：材质分层音效（瓷、青铜、古琴、铁花、珐琅、琉璃、绸纸、漆木）与攻守双境切换音效
   relicAccent(mat, p = 1) {
     if (!AC || muted) return;
     const v = clamp(p, 0.4, 1.3);
@@ -265,7 +270,8 @@ const SFX = {
     }
   },
 };
-// 铃：一个基音加两个不成整数倍的泛音，起音快、尾音长（delay 秒后响）
+
+// --- Internal Helpers ---
 function bellAt(f, delay, dur, vol, pan = 0) {
   if (!AC || muted || ![f, delay, dur, vol].every(Number.isFinite)) return;
   const t = AC.currentTime + delay, out = sfxOut(pan);
@@ -283,13 +289,18 @@ function haptic(pattern = 15) {
   }
 }
 
-// ======================= 原创音乐（全部由程序实时生成，不用任何现成曲子） =======================
-// 五声音阶（宫商角徵羽）+ 拨弦（Karplus-Strong 算法模拟琴弦）+ 箫一样的长音 + 战鼓
+// --- Constants & State ---
 const MUSIC = { mode: null, next: 0, step: 0, key: 0, gain: null, mel: 7, flute: 0 };
 const PENTA = [0, 2, 4, 7, 9];
+
+// --- Internal Helpers ---
 function applyVolumes() { if (!AC) return; master.gain.value = 0.5 * SETTINGS.sfx; if (MUSIC.gain) MUSIC.gain.gain.value = 0.32 * SETTINGS.music; if (MUSIC.fileGain) MUSIC.fileGain.gain.value = muted ? 0 : 0.5 * SETTINGS.music; }
 function noteF(deg, oct = 0) { const o = Math.floor(deg / 5), k = ((deg % 5) + 5) % 5; return 146.83 * Math.pow(2, (MUSIC.key + 12 * (oct + o) + PENTA[k]) / 12); }
+
+// --- Constants & State ---
 const PLUCK = {};
+
+// --- Internal Helpers ---
 function pluckBuf(freq) {
   const key = Math.round(freq);
   if (PLUCK[key]) return PLUCK[key];
@@ -339,18 +350,18 @@ function musicMode() {
   const on = id => document.getElementById(id).classList.contains('on');
   if (on('bp')) return 'bp';
   if (on('end')) return 'end';
-  if (on('armory')) return 'gacha';   // 武库：藏锋阁
+  if (on('armory')) return 'gacha';
   if (M.mode === 'cpu' || M.mode === 'net' || M.mode === 'replay' || M.mode === 'tag3') return M.ot && M.phase === 'fight' ? 'overtime' : 'fight';
   if (M.mode === 'train') return 'practice';
   return 'menu';
 }
-// ======================= 背景音乐文件（music 文件夹） =======================
-// 每个界面一首原创曲（管弦乐 + 古筝、笛子、二胡、尺八、太鼓，用音色库渲染再混音，录成首尾无缝的 mp3）；
-// 切换时旧曲淡出、新曲淡入。加载失败就用程序生成的音乐
+
+// --- Constants & State ---
 const MFILE = { menu: 'menu', bp: 'select', fight: 'battle', overtime: 'overtime', practice: 'practice', gacha: 'gacha' };
-const MGAIN = { menu: 1, select: 1, battle: 1, overtime: 1, practice: 1, gacha: 1, victory: 1, defeat: 1, legendary: 1 };   // 新曲子录制时已按响度拉平
+const MGAIN = { menu: 1, select: 1, battle: 1, overtime: 1, practice: 1, gacha: 1, victory: 1, defeat: 1, legendary: 1 };
 const MBUF = {}, MF = { name: null, g: null, srcs: [], tok: 0, tm: 0 };
-// 音乐文件的网址（相对网页位置）；双击打开本地文件时没有，改用程序生成的音乐
+
+// --- Internal Helpers ---
 function musicURL(name) {
   if (TOY_BUILD) return `music/${name}.mp3`;
   if (OFFLINE_BUILD || !/^https?:$/.test(location.protocol)) return null;
@@ -358,8 +369,8 @@ function musicURL(name) {
 }
 function mload(name) {
   if (MBUF[name] !== undefined) return MBUF[name] instanceof Promise ? MBUF[name] : Promise.resolve(MBUF[name]);
-  const embedded = window.MUSIC_DATA && window.MUSIC_DATA[name];   // 离线版：音乐打包在网页里
-  const url = musicURL(name);                                       // 联网版：从 assets/music 下载
+  const embedded = window.MUSIC_DATA && window.MUSIC_DATA[name];
+  const url = musicURL(name);
   if ((!embedded && !url) || (!embedded && !window.fetch) || !AC) { MBUF[name] = false; return Promise.resolve(false); }
   const raw = embedded
     ? Promise.resolve().then(() => { const b = atob(embedded.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; })
@@ -368,7 +379,7 @@ function mload(name) {
     .then(ab => new Promise((ok, bad) => AC.decodeAudioData(ab, ok, bad))).then(b => (MBUF[name] = b)).catch(() => (MBUF[name] = false));
   return MBUF[name];
 }
-function musicFileOn() { const n = MF.name; return !!n && MBUF[n] !== false; }   // 正在用音乐文件（或正在加载）
+function musicFileOn() { const n = MF.name; return !!n && MBUF[n] !== false; }
 function musicFileSet(mode) {
   if (!AC || !MUSIC.fileGain) return;
   const name = MFILE[mode] || null;
@@ -378,7 +389,6 @@ function musicFileSet(mode) {
   if (!name) return;
   const tok = ++MF.tok;
   mload(name).then(buf => { if (buf && tok === MF.tok) musicLoop(name, buf, tok); });
-  // 顺便预加载其他曲子
   if (name === 'menu') setTimeout(() => { for (const n of ['select', 'battle', 'overtime', 'practice', 'victory', 'defeat', 'legendary']) mload(n); }, 3000);
 }
 function musicLoop(name, buf, tok) {   // 曲子本身首尾无缝，直接原生循环，不再交叉淡化（淡化会吃掉 0.3 秒，节拍会跳）
@@ -404,11 +414,10 @@ function musicSet(mode) {
   else if (mode === 'menu') MUSIC.key = 0;
   if (AC) MUSIC.next = Math.max(MUSIC.next, AC.currentTime + 0.12);
 }
-// 往后排 0.3 秒的音符，保证节奏稳定
 function musicTick() {
   if (!AC || !MUSIC.gain || AC.state !== 'running') return;
   if (MUSIC.fileGain) MUSIC.fileGain.gain.value = muted ? 0 : 0.5 * SETTINGS.music;
-  if (musicFileOn() || (MUSIC.mode === 'end' && MBUF.victory)) { MUSIC.next = AC.currentTime + 0.05; return; }   // 有音乐文件时不放程序生成的
+  if (musicFileOn() || (MUSIC.mode === 'end' && MBUF.victory)) { MUSIC.next = AC.currentTime + 0.05; return; }
   if (MUSIC.next < AC.currentTime) MUSIC.next = AC.currentTime + 0.05;
   const ahead = AC.currentTime + 0.3;
   while (MUSIC.next < ahead) {
@@ -448,5 +457,7 @@ function musicTick() {
     }
   }
 }
+
+// --- Module Execution ---
 setInterval(musicTick, 60);
 

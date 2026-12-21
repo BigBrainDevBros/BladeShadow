@@ -1,6 +1,6 @@
-// Player profile and equipped skin behavior.
-// 本文件：玩家存档 PROF（拥有的侠客、皮肤、墨锭、进度……）和"现在穿哪款皮肤"的判断。
-// 找 bug 提示：存档的读写和云同步在 src/cloud/；这里的 applyProfile 只负责把存档里的东西用到游戏上。
+/** @module src/game/05-ui/19-progress-02-profile.js — 19 Progress 02 Profile module. */
+
+// --- Constants & State ---
 const PROF = {
   loaded: false,
   guest: true,
@@ -22,8 +22,9 @@ const PROF = {
   online10Unlocked: false
 };
 const MSTAT = { maxcombo: 0, ults: 0 };
-function toast(t, sec) { const el = $id('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('on'), (sec || 2.6) * 1000); }   // sec：长一点的说明多留几秒
-// 侠客全部直接能用：问剑阁撤掉以后，侠客不再靠抽卡、碎片解锁（皮肤从武库拿）
+
+// --- Internal Helpers ---
+function toast(t, sec) { const el = $id('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.tm); toast.tm = setTimeout(() => el.classList.remove('on'), (sec || 2.6) * 1000); }
 function ownsHero(id) { return CHARS.some(c => c.id === id); }
 function heroesFree() { return true; }
 function availList() {
@@ -52,9 +53,7 @@ function skinUltName(fOrKey) {
 }
 function freeSkinEvent(now = Date.now()) { return now >= FREE_SKIN_EVENT.start && now < FREE_SKIN_EVENT.end; }
 function freeSkinDaysLeft() { return Math.max(0, Math.ceil((FREE_SKIN_EVENT.end - Date.now()) / 86400e3)); }
-// 限免活动只包括原来的皮肤；武库里的饰品（cs）要自己开出来或买到
 function skinOwned(k) { return !k || (PROF.skins || []).includes(k) || OFFLINE_BUILD || (freeSkinEvent() && !(SKINS[k] && SKINS[k].cs)); }
-// 自动穿最好的皮肤：没手动选过的角色，穿已拥有里品质综合权重最高的那款（统合绑定传说/绝世与武库顶级饰品）
 function bestSkin(id) {
   let best = '', bw = 0;
   for (const [k, v] of Object.entries(SKINS)) {
@@ -77,7 +76,11 @@ function mySkin(id) {
   return SETTINGS.autoSkin !== false && !(id in eq && k === '') ? bestSkin(id) : '';
 }
 function mySkinMap() { const m = {}; for (const c of CHARS) { const k = mySkin(c.id); if (k) m[c.id] = k; } return m; }
+
+// --- Module Execution ---
 if (typeof window !== 'undefined') { window.skinLook = skinLook; window.mySkin = mySkin; window.skinSkillName = skinSkillName; window.skinUltName = skinUltName; }
+
+// --- Internal Helpers ---
 function applySkins() {
   for (const f of allFighters()) {
     let k = '';
@@ -92,7 +95,6 @@ function applySkins() {
         if (charSkins.length) k = charSkins[(f.idx + f.chIdx) % charSkins.length];
       }
     } else {
-      // 无论是 cpu、tag3、tower、stage、train、pvp 还是 demo，均显示已装备的皮肤
       k = mySkin(f.ch.id);
     }
     if (!f.dummy) f.look = skinLook(f.chIdx, k);
@@ -107,15 +109,17 @@ function applySkins() {
   }
   pickScene();
 }
+
+// --- Module Execution ---
 if (typeof window !== 'undefined') window.applySkins = applySkins;
+
+// --- Internal Helpers ---
 function flagsKey() { return 'renying-flags-' + (curName() || 'guest'); }
 function loadFlags() { try { return JSON.parse(localStorage.getItem(flagsKey()) || '{}') || {}; } catch (e) { return {}; } }
 function saveFlag(k, v) { const fl = loadFlags(); fl[k] = v; try { localStorage.setItem(flagsKey(), JSON.stringify(fl)); } catch (e) {} }
 function applyProfile(p, opts) {
   if (!p) return;
   if (p.guest) {
-    // 游客答案不是一份完整存档，只是“本周轮换/概率”这类提示。
-    // 拿它覆盖角色、墨锭和奖励状态会把存档打回新手：只有明示的 reset（退出账号）才允许清档。
     PROF.guest = true;
     if (p.rotation) PROF.rotation = p.rotation;
     if (p.rates) PROF.rates = p.rates;
@@ -139,11 +143,8 @@ function applyProfile(p, opts) {
   } else {
     const saga0 = PROF.saga;
     Object.assign(PROF, p);
-    // 游客身份只认“有没有登录”：云端字段白名单里没有 guest，存回来的存档不带这个标记，
-    // 以前这里直接写 false，重载一次就把任务、系统补偿的登录门全打开了。
-    // 游客身份只看有没有登录（离线单文件版没有账号体系，从来不拦任务和补偿）
     PROF.guest = OFFLINE_BUILD ? false : !(window.CloudSave && CloudSave.getUser && CloudSave.getUser());
-    if (saga0) PROF.saga = sagaMerge(saga0, p.saga);   // 列传进度和关卡星一样：本机和云端每位侠客取走得远的那份
+    if (saga0) PROF.saga = sagaMerge(saga0, p.saga);
   }
   PROF.loaded = true;
   if (!PROF.guest && p.stageStars && typeof p.stageStars === 'object') {   // 关卡星跟着账号走：取云存档和本机（退出时已清空）两边较高的
@@ -151,7 +152,7 @@ function applyProfile(p, opts) {
     PROF.stageStars = STAGE_STARS;
     try { localStorage.setItem('renying-stage', JSON.stringify(STAGE_STARS)); } catch (e) {}
   }
-  { const fl = loadFlags();   // 一次性奖励的领取记录不进云存档，按账号记在本机，刷新后还在
+  { const fl = loadFlags();
     if (fl.codes) PROF.redeemedCodes = Array.from(new Set([...(PROF.redeemedCodes || []), ...fl.codes]));
     if (fl.tutorial && !PROF.guest) PROF.tutorial = 1;
   }
@@ -166,7 +167,6 @@ function applyProfile(p, opts) {
     }
   }
   renderAcc(); updateTutBtn();
-  // 青锋行的最高分直接写进 PROF.qfx：以前这里调一个从来没定义过的 qfxClaim，这个分支永远是死的
   if (!PROF.guest && typeof qfxBest === 'function') { const qb = qfxBest(); if (qb > (PROF.qfx || 0)) PROF.qfx = qb; }
   const eq = JSON.stringify(PROF.equip || {});
   if (eq !== applyProfile.eq) {

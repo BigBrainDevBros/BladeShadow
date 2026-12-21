@@ -1,7 +1,9 @@
-/* ---------------- 特效：粒子、剑光、预警、飘字 ---------------- */
-// 本文件：特效：粒子池（Particles）、剑光拖尾（Trail）、扇形 / 矩形攻击预警（fanGeo / rectGeo）、飘字。
+/** @module src/qfx/40-fx.js — 40 Fx module. */
+
+// --- Constants & State ---
 const FX = { list: [], add: null, ink: null, nums: [], shake: 0 };
 
+// --- Internal Helpers ---
 class Particles {
   constructor(max, additive) {
     this.max = max; this.n = 0; const g = this.geo = new T.BufferGeometry();
@@ -36,7 +38,10 @@ class Particles {
   }
 }
 
+// --- Constants & State ---
 const _c = new T.Color();
+
+// --- Module Execution ---
 FX.sparks = (p, n, color, sp = 7, up = 2) => { _c.set(color); for (let i = 0; i < n; i++) { const a = rand(TAU), e = rand(-.4, 1), s = rand(.3, 1) * sp; FX.add.emit({ x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * s, vy: e * s * .7 + up, vz: Math.sin(a) * s, life: rand(.2, .55), s0: rand(.06, .16), s1: 0, r: _c.r, g: _c.g, b: _c.b, grav: 14, drag: 1.5 }); } };
 FX.glow = (p, color, size = 1.6, life = .22) => { _c.set(color); FX.add.emit({ x: p.x, y: p.y, z: p.z, life, s0: size * .3, s1: size, r: _c.r, g: _c.g, b: _c.b, a: .9, grav: 0 }); };
 FX.inkBurst = (p, n, sc = 1) => { for (let i = 0; i < n; i++) { const a = rand(TAU), s = rand(.5, 3.2) * sc, l = rand(.02, .09); FX.ink.emit({ x: p.x + rand(-.2, .2), y: p.y + rand(-.3, .3), z: p.z + rand(-.2, .2), vx: Math.cos(a) * s, vy: rand(.2, 2.6) * sc, vz: Math.sin(a) * s, life: rand(.5, 1.2), s0: rand(.5, 1.3) * sc, s1: rand(.1, .5) * sc, r: l, g: l, b: l * 1.2, a: rand(.5, .85), grav: rand(-.5, 1.5), drag: 2.2 }); } };
@@ -45,9 +50,11 @@ FX.dust = (p, n, rad = 1) => { for (let i = 0; i < n; i++) { const a = rand(TAU)
 FX.wisp = (p, color, n = 4, sp = 1) => { _c.set(color); for (let i = 0; i < n; i++) FX.add.emit({ x: p.x + rand(-.3, .3), y: p.y + rand(-.5, .5), z: p.z + rand(-.3, .3), vx: rand(-1, 1) * sp, vy: rand(.2, 1.5) * sp, vz: rand(-1, 1) * sp, life: rand(.3, .8), s0: rand(.1, .28), s1: 0, r: _c.r, g: _c.g, b: _c.b, a: .85, grav: -1, drag: 1.5 }); };
 FX.pillar = (p, color, h = 6) => { _c.set(color); for (let i = 0; i < 70; i++) { const a = rand(TAU), r = rand(.2, 1.1); FX.add.emit({ x: p.x + Math.cos(a) * r, y: rand(0, .5), z: p.z + Math.sin(a) * r, vx: 0, vy: rand(3, h * 2), vz: 0, life: rand(.5, 1.2), s0: rand(.12, .34), s1: 0, r: _c.r, g: _c.g, b: _c.b, grav: -2, drag: .6 }); } };
 
-/* 剑光拖尾 */
+// --- Constants & State ---
 const TRAIL_VS = TERR_PARS + 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * terrMV(position); }';
 const TRAIL_FS = 'varying vec2 vUv; uniform vec3 uCol; uniform float uInt; void main(){ float t = 1. - vUv.x; float a = t * t * (.12 + .88 * pow(vUv.y, 2.2)) * smoothstep(0., .05, vUv.x + .05); vec3 c = mix(uCol, vec3(1.), pow(vUv.y, 6.) * t * .85); gl_FragColor = vec4(c * uInt, a); }';
+
+// --- Internal Helpers ---
 class Trail {
   constructor(color, life = .2, inten = 1.1) {
     this.pts = []; this.life = life; this.SUB = 3; this.MAXP = 18; const nv = ((this.MAXP - 1) * this.SUB + 1) * 2;
@@ -77,19 +84,27 @@ class Trail {
   dispose() { GFX.scene.remove(this.mesh); this.geo.dispose(); this.mat.dispose(); }
 }
 
-/* 月牙剑光 */
+// --- Constants & State ---
 const _sect = {};
+
+// --- Internal Helpers ---
 function sectorGeo(arc, inner = .5) {
   const k = arc.toFixed(2) + '_' + inner; if (_sect[k]) return _sect[k];
   const N = 40, pos = [], uv = [], idx = []; for (let i = 0; i <= N; i++) { const u = i / N, th = (u - .5) * arc, sx = Math.sin(th), cz = Math.cos(th); pos.push(sx * inner, 0, cz * inner, sx, 0, cz); uv.push(u, 0, u, 1); if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return _sect[k] = g;
 }
+
+// --- Constants & State ---
 const SLASH_FS = `varying vec2 vUv; uniform vec3 uCol; uniform float uProg, uDir, uInt, uStatic;
   void main(){ float al = uDir > 0. ? vUv.x : 1. - vUv.x; float head = uProg * 1.9; float rev = smoothstep(head, head - .35, al) * smoothstep(head - 1.25, head - .25, al);
     float rad = pow(vUv.y, 5.) * smoothstep(1., .92, vUv.y) * .75 + pow(vUv.y, 16.) * .8; float a = rev * rad * (1. - uProg * uProg);
     if (uStatic > .5) a = pow(sin(3.14159 * vUv.x), 1.4) * rad * (1. - uProg);
     vec3 c = mix(uCol, vec3(1.), pow(vUv.y, 7.) * .9); gl_FragColor = vec4(c * uInt, a); }`;
+
+// --- Internal Helpers ---
 function slashMat(color, inten) { return terrSM({ vertexShader: TRAIL_VS, fragmentShader: SLASH_FS, uniforms: { uCol: { value: new T.Color(color) }, uProg: { value: 0 }, uDir: { value: 1 }, uInt: { value: inten }, uStatic: { value: 0 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }); }
+
+// --- Module Execution ---
 FX.slash = o => {
   const m = new T.Mesh(sectorGeo(o.arc || 2.8, o.inner || .45), slashMat(o.color, o.inten || .85)); m.frustumCulled = false; m.renderOrder = 8;
   m.position.set(o.x, o.y, o.z); m.rotation.set(o.pitch || 0, o.yaw, o.roll || 0, 'YXZ'); m.scale.setScalar(o.r); m.material.uniforms.uDir.value = o.dir || 1; GFX.scene.add(m);
@@ -109,7 +124,6 @@ FX.bolt = p => {
   FX.sparks({ x: p.x, y: .3, z: p.z }, 26, 0xcfe0ff, 9, 3); FX.ring(p, .5, 4.5, 0xa8c4ff, .35); GFX.flashAt(p, 0xbcd0ff, 5);
 };
 
-/* 寒光：出手前刀尖一闪的星芒（红色即不可弹反） */
 FX.glint = (p, color = 0xffffff, size = 1.3, dur = .32) => {
   if (!FX.starTex) {
     const S = 128, c = makeCanvas(S, S), g = c.getContext('2d'), blob = (sx, sy, a) => { g.save(); g.translate(S / 2, S / 2); g.scale(sx, sy); const gr = g.createRadialGradient(0, 0, 0, 0, 0, S / 2); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(.22, `rgba(255,255,255,${a * .35})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, S / 2, 0, TAU); g.fill(); g.restore(); };
@@ -119,12 +133,16 @@ FX.glint = (p, color = 0xffffff, size = 1.3, dur = .32) => {
   let t = 0; FX.list.push({ update(dt) { t += dt; const k = t / dur, s = size * (k < .25 ? easeOut(k / .25) : 1 - .5 * (k - .25) / .75); m.scale.set(s, s, 1); m.material.rotation = k * .9; m.material.opacity = k < .25 ? 1 : 1 - (k - .25) / .75; if (k >= 1) { GFX.scene.remove(m); m.material.dispose(); return false; } return true; } });
 };
 
-/* 地面预警 */
+// --- Constants & State ---
 const TELE_FS = `varying vec2 vUv; uniform vec3 uCol; uniform float uProg, uFade, uSide;
   void main(){ float fill = step(vUv.y, uProg); float rim = smoothstep(.94, 1., vUv.y); float side = uSide * (smoothstep(.05, 0., vUv.x) + smoothstep(.95, 1., vUv.x));
     float front = smoothstep(.07, 0., abs(vUv.y - uProg)); float a = (fill * .17 + max(rim, side) * .6 + front * .3 + .05) * uFade; gl_FragColor = vec4(uCol, a); }`;
+
+// --- Internal Helpers ---
 function fanGeo(arc) { const k = 'f' + arc.toFixed(2); if (_sect[k]) return _sect[k]; const N = 48, pos = [0, 0, 0], uv = [.5, 0], idx = []; for (let i = 0; i <= N; i++) { const u = i / N, th = (u - .5) * arc; pos.push(Math.sin(th), 0, Math.cos(th)); uv.push(u, 1); if (i < N) idx.push(0, i + 1, i + 2); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return _sect[k] = g; }
 function rectGeo() { if (_sect.rect) return _sect.rect; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, -.5, 0, 1, .5, 0, 1], 3)); g.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2)); g.setIndex([0, 2, 1, 1, 2, 3]); return _sect.rect = g; }
+
+// --- Module Execution ---
 FX.telegraph = o => {
   const mat = terrSM({ vertexShader: TRAIL_VS, fragmentShader: TELE_FS, uniforms: { uCol: { value: new T.Color(o.color || 0xff3a22) }, uProg: { value: 0 }, uFade: { value: 1 }, uSide: { value: o.type === 'circle' ? 0 : 1 } }, transparent: true, depthWrite: false, side: T.DoubleSide });
   const m = new T.Mesh(o.type === 'line' ? rectGeo() : fanGeo(o.type === 'circle' ? TAU : o.arc), mat); m.position.set(o.x, .3, o.z); m.rotation.y = o.yaw || 0; m.renderOrder = 3; m.frustumCulled = false;
@@ -132,7 +150,6 @@ FX.telegraph = o => {
   const h = { t: 0, dur: o.dur, dead: false, mesh: m, cancel() { this.dead = true; }, update(dt) { this.t += dt; mat.uniforms.uProg.value = sat(this.t / this.dur); if (this.t > this.dur) this.dead = true; if (this.dead) { mat.uniforms.uFade.value -= dt * 7; if (mat.uniforms.uFade.value <= 0) { GFX.scene.remove(m); mat.dispose(); return false; } } return true; } };
   FX.list.push(h); return h;
 };
-/* 墨迹 */
 FX.decal = (p, size) => {
   if (!FX.inkTex) { FX.inkTex = [0, 1, 2].map(s => { const c = makeCanvas(128, 128), g = c.getContext('2d'), r = mulberry(s + 3); for (let i = 0; i < 16; i++) { const a = r() * TAU, d = r() * r() * 46, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, rr = (i < 4 ? 26 : 4 + r() * 12) * (1 - d / 80); const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(.7, 'rgba(255,255,255,.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr, 0, TAU); g.fill(); } return canvasTex(c, false); }); FX.decals = []; }
   const m = new T.Mesh(FX.decalGeo || (FX.decalGeo = new T.PlaneGeometry(1, 1).rotateX(-PI / 2)), new T.MeshBasicMaterial({ map: pick(FX.inkTex), color: 0x0b0b0e, transparent: true, opacity: .78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
@@ -140,8 +157,10 @@ FX.decal = (p, size) => {
   FX.list.push({ update(dt) { t += dt; if (t > 9) { m.material.opacity = .78 * (1 - (t - 9) / 3); if (t > 12) { GFX.scene.remove(m); m.material.dispose(); return false; } } return true; } });
 };
 
-/* 飘字 */
+// --- Constants & State ---
 const _pv = new V3();
+
+// --- Module Execution ---
 FX.initNums = () => { const host = $('dmg'); for (let i = 0; i < 56; i++) { const el = document.createElement('span'); el.style.opacity = 0; host.appendChild(el); FX.nums.push({ el, t: 0, life: 0, p: new V3(), ox: 0 }); } FX.ni = 0; };
 FX.num = (p, text, cls = '', life = .85) => { if (!setting('nums') && !/word|exec|parry/.test(cls)) return; const n = FX.nums[FX.ni++ % FX.nums.length]; n.el.textContent = text; n.el.className = cls; n.t = 0; n.life = life; n.p.set(p.x + rand(-.35, .35), p.y + rand(-.1, .3), p.z + rand(-.35, .35)); n.ox = rand(-14, 14); };
 FX.updateNums = (dt, cam, w, h) => {

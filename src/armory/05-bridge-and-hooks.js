@@ -1,3 +1,6 @@
+/** @module src/armory/05-bridge-and-hooks.js — 05 Bridge And Hooks module. */
+
+// --- Internal Helpers ---
   async function openArmory(tab) {
     if (tab) TAB = tab;
     ensurePortraits();
@@ -9,6 +12,8 @@
     clearInterval(POLL);
     POLL = setInterval(() => { if (!$id('armory').classList.contains('on')) { clearInterval(POLL); return; } if (!BUSY && !REEL.on && !bulkOpening) act('sync', {}, { bg: true }).then(() => { if (!BUSY && !REEL.on && !bulkOpening && $id('arModal').hidden && $id('arIns').hidden) render(); }); }, 60000);
   }
+
+// --- Module Execution ---
   window.openArmory = openArmory;
   window.armoryCombatLoadoutMap = function () {
     const s = blankS(), out = {};
@@ -105,7 +110,6 @@
     if (!$id('arModal').hidden) { if (!REEL.on) closeModal(); }
     else if (INS) closeIns();
   });
-  // 检视用的小舞台：一直在，打开检视时才画
   demoLoop($id('arInsCv'), () => INS ? CHARS.findIndex(c => c.id === C.charOf(INS.it.k)) : -1, () => !$id('arIns').hidden && !!INS, () => INS ? INS.it.k : '', () => null);
   (function leaveWatch() {   // 离开武库就收起检视和弹窗（开箱滚轮转完再收）
     if (!$id('armory').classList.contains('on')) {
@@ -115,9 +119,10 @@
     requestAnimationFrame(leaveWatch);
   })();
 
-  /* ---------- 接到游戏里 ---------- */
-  // 存档同步的回执：墨锭按服务器的账走；服务器拿掉 / 补上的皮肤照着改
+// --- Constants & State ---
   let CAP_TOAST = 0;
+
+// --- Module Execution ---
   if (CS && CS.onLedger) CS.onLedger((L, fix, capped, owed) => {
     const before = Math.floor(PROF.ink || 0), v = LSYNC(L, before);
     if (v > before) GRANT(v - before);
@@ -135,12 +140,16 @@
     }
     if (capped > 0 && NOW() - CAP_TOAST > 10 * 60000) {   // 十分钟最多提醒一次
       CAP_TOAST = NOW();
-      toast(owed > 0 ? `墨锭收入超过今天的额度，${capped} 先记着，之后补上` : `墨锭收入超过今天的额度，${capped} 没有计入`);   // 额度：每天 1500 + 每局对战 80
+      toast(owed > 0 ? `墨锭收入超过今天的额度，${capped} 先记着，之后补上` : `墨锭收入超过今天的额度，${capped} 没有计入`);
     }
     for (const el of document.querySelectorAll('.gInk')) el.textContent = PROF.ink;
     try { renderTopNav(); } catch (e) {}
   });
+
+// --- Constants & State ---
   const baseApply = applyProfile;
+
+// --- Module Execution ---
   applyProfile = function (p) {
     if (p && p !== PROF && typeof p === 'object') {
       const u = user(), uid = u ? String(u.uid || u.name || '') : '';
@@ -154,9 +163,12 @@
     return r;
   };
   window.applyProfile = applyProfile;
-  // 斩数：这局里自己的侠客每击倒一个对手记一笔（按侠客分开记，车轮战换人也不乱）。重算、预演的不算
+
+// --- Constants & State ---
   let KO = {};
   const baseHitVisual = hitVisual;
+
+// --- Module Execution ---
   hitVisual = function (ev, quiet) {
     try {
       if (ev && ev.ko && !quiet && !RESIM && ev.a === localIdx() && C.MODES.includes(M.mode)) {
@@ -166,8 +178,11 @@
     } catch (e) {}
     return baseHitVisual.apply(this, arguments);
   };
-  // 开局领一张票（服务器用来判断这局是不是真打了）
+
+// --- Constants & State ---
   const baseStartRound = startRound;
+
+// --- Module Execution ---
   startRound = function () {
     if (M.round === 1) KO = {};
     const r = baseStartRound.apply(this, arguments);
@@ -177,13 +192,18 @@
     } catch (e) {}
     return r;
   };
-  // 一局打完：斩数、行动任务、每周补给进度、掉落
+
+// --- Constants & State ---
   const baseTaskEnd = taskMatchEnd;
+
+// --- Module Execution ---
   taskMatchEnd = function (w) {
     const r = baseTaskEnd.apply(this, arguments);
     try { matchEnd(w); } catch (e) { console.warn('armory match end', e); }
     return r;
   };
+
+// --- Internal Helpers ---
   async function matchEnd(w) {
     const el = $id('endArm'); if (el) el.innerHTML = '';
     const ko = KO; KO = {};
@@ -202,13 +222,16 @@
     if (res.drop) { SFX.chargeFull && SFX.chargeFull(); }
     if (el && notes.length) el.innerHTML = notes.join(' · ');
   }
+
+// --- Constants & State ---
   const baseTopNav = renderTopNav;
+
+// --- Module Execution ---
   renderTopNav = function () {
     const r = baseTopNav.apply(this, arguments);
     try { const b = document.querySelector('#topNav [data-nav="armory"]'); if (b) b.classList.toggle('tn-dot', !!dots().any); } catch (e) {}
     return r;
   };
-  // 礼包兑换码（管理后台建的 + 全服通用解锁码 RENYINGALL）：码在服务器上核对，里面的东西直接进存档；全服通用码也支持本机/离线存档
   window.armoryRedeem = async function (code) {
     const up = String(code || '').trim().toUpperCase();
     const isUniversal = up === C.UNIVERSAL_PROMO_CODE;
@@ -230,7 +253,7 @@
     if (BUSY) return { err: '上一步还没做完，稍等一下' };
     BUSY = true; busyUi(true);
     try {
-      if (FLUSH) await Promise.race([FLUSH().catch(() => {}), new Promise(r => setTimeout(r, 3000))]);   // 先把本机的存档变化报上去，免得两边对不上
+      if (FLUSH) await Promise.race([FLUSH().catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
       const out = await ECON('claimCode', { code: up });
       apply(out);
       redrawLooks();
@@ -238,17 +261,17 @@
       return out && out.code ? { ok: true, note: String(out.code.note || ''), text: giftText(out.code) } : { err: '兑换码无效或已过期' };
     } catch (e) {
       if (e && e.ban && typeof acRefresh === 'function') acRefresh();
-      if (e && e.status === 400 && e.message === '不认识的操作') return { err: '兑换码无效或已过期' };   // 服务器还是没有兑换码的旧版：那上面也就没有码
+      if (e && e.status === 400 && e.message === '不认识的操作') return { err: '兑换码无效或已过期' };
       return { err: e && e.message ? e.message : '服务器出错了' };
     } finally { BUSY = false; busyUi(false); }
   };
-  /* ---------- 一次性、按天按周的奖励（任务、系统补偿、新手教程、关卡星、列传） ----------
-     云端账号：领没领过只看服务器上武库存档里的 rw，墨锭由服务器发（armory-core 的 A.task、A.comp、A.tut、A.stars、A.saga），
-     本机记的领取记录不算数，换设备、清缓存、退出再登录都领不到第二次。离线版、本机账号返回 null，调用的地方照旧本机算。
-     关卡星、列传是打完自动领的（queue）：连不上就先记在本机，下次连上再报；服务器每关每星、每节每结局只给一次，报几遍都一样 */
+
+// --- Internal Helpers ---
   const pendKey = () => 'renying-rw-pend-' + UID;
   const pendLoad = () => { try { const a = JSON.parse(localStorage.getItem(pendKey()) || '[]'); return Array.isArray(a) ? a.filter(x => Array.isArray(x) && ['stars', 'saga'].includes(x[0])).slice(-200) : []; } catch (e) { return []; } };
   const pendSave = a => { try { if (a.length) localStorage.setItem(pendKey(), JSON.stringify(a)); else localStorage.removeItem(pendKey()); } catch (e) {} };
+
+// --- Module Execution ---
   window.armoryRewardServer = () => !PROF.guest && cloudOn();
   window.armoryReward = async function (name, args, opt = {}) {
     if (!window.armoryRewardServer()) return null;
@@ -257,6 +280,8 @@
     if (!res && opt.queue) pendSave(pendLoad().concat([[name, args || {}]]));
     return res || { err: '连不上服务器，等联网了再领' };
   };
+
+// --- Internal Helpers ---
   async function rewardFlush() {
     const a = pendLoad();
     if (MODE !== 'server' || !a.length) return;
@@ -267,17 +292,16 @@
       if (r.gain) toast(`补领到 ${r.gain} 墨锭`);
     }
   }
-  // 网页显示用：服务器上的任务进度和领取记录（没连上服务器时是 null）
+
+// --- Module Execution ---
   window.armoryTasks = () => MODE === 'server' && ST ? C.taskView(ST, NOW()) : null;
   window.armoryRw = () => MODE === 'server' && ST && ST.rw ? ST.rw : null;
   window.armoryHasAll = function (keys) {
     if (!ST || !Array.isArray(ST.inv)) return false;
     return keys.every(k => ST.inv.some(x => x.k === k));
   };
-  // 本机武库发饰品（游戏里自带的兑换码）：走规则核心的 addItem，校验跟着更新。
-  // 不能“读出 PROF.armory、改完再写回去”：读出来的是带旧校验的副本，写回去校验不过会被当成作弊、整个武库作废
   window.armoryGrantLocal = function (keys, src) {
-    if (MODE === 'server' || cloudOn()) return 0;   // 云端账号的武库只有服务器能改：网页里加的一刷新就没了
+    if (MODE === 'server' || cloudOn()) return 0;
     if (!ST && !PROF.guest) loadLocal(LOCAL_V, true);
     if (!ST) return 0;
     const env = envBase(); let n = 0;
@@ -288,9 +312,7 @@
     try { render(); } catch (e) {}
     return n;
   };
-  // game.js 先载入，那时首页角色和头像是按不认识武库皮肤画的：这里重画一次
   redrawLooks();
-  // 本机模式：存档每秒对一次校验，绕过这里直接改的会被发现
   setInterval(() => {
     if (MODE !== 'local' || !ST) return;
     if (sigOf(ST) !== SIG) { strike('武库数据被篡改'); loadLocal(undefined); render(); }

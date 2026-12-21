@@ -1,3 +1,6 @@
+/** @module src/armory/03-cases-and-reel.js — 03 Cases And Reel module. */
+
+// --- Internal Helpers ---
   function pCases() {
     const s = blankS(), dl = C.openLeft(s, C.REG[0], CF()), wl = C.openLeft(s, 'c7', CF()), zl = C.openLeft(s, 'c8', CF()), hl = C.openLeft(s, 'c14', CF());
     const available = Math.min(dl, C.REG.reduce((n, c) => n + (s.cases[c] || 0), 0)) + Math.min(wl, s.cases.c7 || 0) + Math.min(zl, s.cases.c8 || 0) + Math.min(hl, s.cases.c14 || 0);
@@ -37,9 +40,12 @@
     const premOrder = C.CASES.filter(c => C.COLS[c].prem).sort((a, b) => (C.COLS[b].heirloom ? 1 : 0) - (C.COLS[a].heirloom ? 1 : 0));
     return `${gift}${lim}<div class="ar-cases">${premOrder.map(premCard).join('')}${C.REG.map(card).join('')}</div>`;
   }
-  // 开箱滚轮：结果已经由服务器（或本机）定好了，滚轮只是把它转出来
+
+// --- Constants & State ---
   const REEL = { on: false };
   let bulkOpening = false;
+
+// --- Internal Helpers ---
   async function openAllCases() {
     if (bulkOpening || REEL.on || BUSY || !live()) return;
     bulkOpening = true;
@@ -59,7 +65,11 @@
       }
     }
   }
-  const CW = 132;   // 每格宽 + 间隔
+
+// --- Constants & State ---
+  const CW = 132;
+
+// --- Internal Helpers ---
   function reelFill(cid, win) {   // 滚轮上的其他格子按这个箱子的爆率随便摆（好的那几档多摆一点，看着热闹）
     const col = C.COLS[cid], O = C.oddsOf(cid, CF()), ts = C.TIERS.filter(t => O[t] > 0 && (col[t] || []).length), w = ts.map((t, i) => O[t] * (i ? 3 : 1)), sum = w.reduce((a, b) => a + b, 0), out = [];
     for (let i = 0; i < 56; i++) {
@@ -105,8 +115,11 @@
     requestAnimationFrame(() => { el.style.transition = 'transform 6.2s cubic-bezier(0.06, 0.62, 0.1, 1)'; el.style.transform = `translateX(${target}px)`; raf = requestAnimationFrame(tick); });
     el.addEventListener('transitionend', land, { once: true });
   }
-  // 开箱的声音：五档各有一套，越好的越长、越响、越热闹（D 大调五声音阶，和游戏配乐同调）
-  const PENT = [587.33, 659.26, 739.99, 880, 987.77];   // D5 E5 F♯5 A5 B5
+
+// --- Constants & State ---
+  const PENT = [587.33, 659.26, 739.99, 880, 987.77];
+
+// --- Internal Helpers ---
   const pent = (i, o = 0) => PENT[((i % 5) + 5) % 5] * Math.pow(2, Math.floor(i / 5) + o);
   function toneAt(f0, f1, at, dur, vol, type = 'sine', dest) {
     const t = AC.currentTime + at, o = AC.createOscillator(), g = AC.createGain();
@@ -140,7 +153,6 @@
     for (const f of fs) for (const det of [0.996, 1.004]) { const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * det; o.connect(fl); o.start(t); o.stop(t + dur + 0.05); }
   }
   const bells = (notes, at, gap, dur, vol) => notes.forEach((n, i) => bellAt(n, at + i * gap, dur, vol));
-  // 滚轮停在灵犀以上时先“吸一口气”：一段往上走的风声，正好在揭晓那一下收住
   function riser(lv, dur) {
     if (!AC || muted || lv < 2) return;
     try {
@@ -184,7 +196,6 @@
       }
     } catch (e) {}
   }
-  // 揭晓的特效：五档各不相同。精铁只有一圈柔光；碧玉多几颗星点；灵犀起光芒和冲击波；赤霄再加一道红色的二次冲击和飘起的火星；绝世满屏金光、金叶落下
   function revealFx(lv) {
     const n = [0, 6, 10, 16, 26][lv] || 0, dots = [];
     for (let i = 0; i < n; i++) {
@@ -207,5 +218,5 @@
     if (again) $id('arAgain').addEventListener('click', () => { closeModal(); openCase(cid); });
   }
 
-  // 货郎：开封后一次报一件，买下就用掉；不要就换下一件，最多 5 件；也支持一键批量开启全部可用货郎
-  let TERM_FX = 0;   // 新的一件刚出来：卡面播一下“解码”的动画
+// --- Constants & State ---
+  let TERM_FX = 0;

@@ -1,12 +1,6 @@
-// ======================= 姿势动画 =======================
-// 本文件：动画、特效和主循环。
-//   1. 姿势动画：按状态挑目标姿势（targetPose），插值、反向运动学（ik）、骨架、围巾
-//   2. 特效粒子：addP / hitFX / ring / dust，updateFX 每帧更新
-//   3. 主循环：step（固定步长推进一帧逻辑）、镜头、simTick、后台标签页时用 Worker 计时
-//   4. 青锋行入口、对战回放（录制、保存、播放）、青锋行奖励
-//   5. frame / frameBody：浏览器每次刷新调用一次，按需要跑几步 step 再画一帧；自动画质（autoQualityTick）
-// 找 bug 提示：逻辑只在 step 里推进（每步 STEP 秒），画面帧率高低不影响结果；卡顿时看 frameBody 一帧跑了几步。
-// 空中放技能：地面姿势换成空中专属姿势（伤害判定不变）；没列出的收招姿势用下落姿势
+/** @module src/game/02-combat/11-loop-01-anim-fx.js — 11 Loop 01 Anim Fx module. */
+
+// --- Constants & State ---
 const AIR_SKILL_POSE = {
   gale: { qf_charge: 'ak_gale0', qf_thrust: 'ak_gale1' },
   swordqi: { qf_charge: 'ak_swordqi0', qf_thrust: 'ak_swordqi1' },
@@ -54,6 +48,8 @@ const CHARGE_POSES = {
   chixiao: 'rk_l2s', xuanji: 'sg_l1s', qingluan: 'jf_l2s', xuanwu: 'bs_l1s', liying: 'ib_l1s'
 };
 const _TP_OUT = { sw: 0, k: 16, hip: [0, 0], neck: [0, 0], hf: [0, 0], hb: [0, 0], ff: [0, 0], fb: [0, 0] };
+
+// --- Internal Helpers ---
 function targetPose(f) {
   const s = f.state;
   let p, k = 16, atkOvershoot = 0;
@@ -62,14 +58,14 @@ function targetPose(f) {
     const p0 = (m.p && POSES[m.p[0]]) || POSES.l1s, p1 = (m.p && POSES[m.p[1]]) || POSES.l1a;
     if (f.t < m.su) {
       p = p0; k = 32;
-      atkOvershoot = -0.08; // 蓄势微收（Anticipation coil）
+      atkOvershoot = -0.08;
     } else if (f.t < m.su + m.ac) {
       p = p1; k = 74;
       const acProg = clamp((f.t - m.su) / Math.max(0.01, m.ac), 0, 1);
-      atkOvershoot = Math.sin(acProg * Math.PI) * 0.14; // 爆发弹性超调（Spring overshoot）
+      atkOvershoot = Math.sin(acProg * Math.PI) * 0.14;
     } else {
       p = p1; k = 15;
-      atkOvershoot = -0.04; // 收招余韵缓冲（Follow-through settle）
+      atkOvershoot = -0.04;
     }
   } else if (s === 'special') {
     if (f.sp === 'charge') {
@@ -102,7 +98,6 @@ function targetPose(f) {
   else if (s === 'victory') { p = POSES.victory; k = 6; }
   else if (s === 'charge' || s === 'aircharge') { p = POSES.charge; k = 18; }
   else p = POSES.idle;
-  // 复用模块级缓冲区，避免 16 人 × 120Hz 每秒数万次短命数组分配
   const out = _TP_OUT;
   out.sw = p.sw + atkOvershoot * 0.85;
   out.k = k;
@@ -149,8 +144,6 @@ function targetPose(f) {
       out.hip[1] += 3.5; out.neck[0] -= 3; out.hf[0] -= 3.5; out.hf[1] += 2; out.hb[0] += 4; out.sw -= 0.28;
     }
   }
-  // Combat-feel poses are presentation only: weight changes how fighters brace and
-  // recover visually, while the fixed-step hit timing and all combat values stay intact.
   const weight = clamp((f.ch && f.ch.stat && f.ch.stat.weight) || 1, 0.75, 1.4);
   if (s === 'attack' && f.move && f.t < f.move.su) {
     const brace = weight - 1;
@@ -173,7 +166,6 @@ function targetPose(f) {
     out.fb[0] += brace * 5;
     out.hf[0] -= brace * 3;
   }
-  // 醉翁's sway tells opponents when his wine-fueled evasive passive is active.
   if (f.ch && f.ch.passive === 'drunk' && (f.drunk || 0) >= 50 && ['idle', 'walk'].includes(s)) {
     const sway = Math.sin(clock * 7 + f.idx) * Math.min(1, (f.drunk - 45) / 35);
     out.neck[0] += sway * 3.5;
@@ -197,13 +189,11 @@ function animFighter(f) {
     fj[0] += (tj[0] - fj[0]) * a; fj[1] += (tj[1] - fj[1]) * a;
   }
   f.j.sw += (tp.sw - f.j.sw) * a;
-  if (f.state === 'skill' && f.skill === 'spin') { f.j.sw = f.t * 26; f.j.hf[0] = 44; f.j.hf[1] = -72; }   // 枪在身前旋转
+  if (f.state === 'skill' && f.skill === 'spin') { f.j.sw = f.t * 26; f.j.hf[0] = 44; f.j.hf[1] = -72; }
   if (f.snap && f.state === 'special' && f.sp !== 'final') f.snap = false;
-  // 身体旋转（被击飞时翻滚）
   const rotT = f.state === 'launched' ? clamp(f.vy / 1600, -0.7, 0.7) * -1 : 0;
   f.rot += (rotT - f.rot) * (1 - Math.exp(-10 * STEP));
   f.sk = skeleton(f);
-  // 剑光拖尾（原地压缩，避免每帧 O(N) shift 分配）
   const swinging = (f.state === 'attack' && f.move && f.t > f.move.su * 0.45 && f.t < f.move.su + f.move.ac + 0.05)
     || (f.state === 'special' && ['dash', 'flurry', 'final', 'thrusts', 'slam', 'sweep', 'rush'].includes(f.sp))
     || (f.state === 'skill' && (f.skPh === 1 || f.skPh === 2) && f.t < 0.22);
@@ -216,7 +206,6 @@ function animFighter(f) {
     if (e.life > 0) trail[tw++] = e;
   }
   trail.length = tw;
-  // 残影（原地压缩）
   f.ghostT -= STEP;
   const ghosts = f.ghosts;
   if ((f.escInvul || f.state === 'dash' || (f.state === 'special' && f.sp !== 'charge' && f.sp !== 'cast' && f.sp !== 'wave') || (f.state === 'skill' && f.skPh === 1 && SKILLS[f.skill] && SKILLS[f.skill].nofric)) && f.ghostT <= 0) {
@@ -233,7 +222,6 @@ function animFighter(f) {
   updateScarf(f);
   if (f.lagDelay > 0) f.lagDelay -= STEP; else f.lagHp = damp(f.lagHp, f.hp, 6, STEP);
 }
-// 两段骨骼反向运动学：给定起点、终点和两段长度，求中间关节
 function ik(ax, ay, tx, ty, l1, l2, bend) {
   let dx = tx - ax, dy = ty - ay, d = Math.hypot(dx, dy);
   const max = l1 + l2 - 0.01;
@@ -249,7 +237,6 @@ function skeleton(f) {
   const tx = neck[0] - hip[0], ty = neck[1] - hip[1], tl = Math.hypot(tx, ty) || 1;
   const head = [neck[0] + tx / tl * 13.5, neck[1] + ty / tl * 13.5];
   const sh = [neck[0] - tx / tl * 5, neck[1] - ty / tl * 5];
-  // 动态肩部扭转（Shoulder Twist）：随出招角度前送后收，增强挥砍与出拳立体感
   const twist = clamp((j.hf[0] - j.hb[0]) / 45, -1, 1) * 3.2;
   const shF = [sh[0] + twist, sh[1] - Math.abs(twist) * 0.25];
   const shB = [sh[0] - twist, sh[1] + Math.abs(twist) * 0.25];
@@ -288,9 +275,11 @@ function updateScarf(f) {
   }
 }
 
-// ======================= 特效 =======================
+// --- Constants & State ---
 const particles = [];
 const ESSENTIAL_P = { dmg: 1, callout: 1, text: 1, ring: 1, slash: 1, lightning: 1, beam: 1, flash: 1 };
+
+// --- Internal Helpers ---
 function addP(p) {
   if (RESIM) return;
   const essential = !!ESSENTIAL_P[p.type];
@@ -359,6 +348,7 @@ function updateFX(dt) {
   }
   particles.length = w;
 }
-// 背景飘落的叶子
+
+// --- Constants & State ---
 const petals = Array.from({ length: 46 }, () => ({ x: rand(0, STAGE_W), y: rand(-700, 0), vx: rand(-40, -10), vy: rand(20, 55), r: rand(0, 6), s: rand(2.5, 4.5), ph: rand(0, 6) }));
 

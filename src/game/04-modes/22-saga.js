@@ -1,30 +1,24 @@
-// ======================= 侠客列传：引擎 =======================
-// 找 bug 提示：列传进度存在 PROF 里（sagaRec / sagaPut），云端账号还会和服务器合并（sagaMerge）；对话框一行一行推进（sagaNext）。
-// 故事都在 22-saga-data.js（SAGA）。这里管：列传页、对话框、按故事里写的条件开打、记进度、江湖足迹。
-// 进度每位侠客单独一份，存在 PROF.saga[侠客]（跟着存档走，云端账号会同步）：
-//   r 重走了几次（合并两份存档时先比它，重走之后不会被旧存档改回去）、s 打完了几节（0 ~ 5），f 第 3 节的抉择，c 第 3 节打赢了但还没选（刷新回来直接接着选），e 拿到过的结局。
-// 江湖足迹：云端账号走完一节、做了抉择、看到结局，会记一笔到服务器（/api/saga）；列传页显示的人数和比例
-// 都是真实玩家的记录，各自打各自的，不是同场联机。
+/** @module src/game/04-modes/22-saga.js — 22 Saga module. */
+
+// --- Constants & State ---
 const SAGA_INK = { node: 40, end: 150 };
 const SAGA_GOAL = { ko: '击败对手', survive: '撑过 {t} 秒', fast: '{t} 秒内击败对手' };
 const SG = { hero: '', node: -1, replay: false, lines: [], li: 0, after: null, opts: null, spec: null };
-const SAGA_FOOT = {};   // 侠客 → { at, data, err }
+const SAGA_FOOT = {};
 let sagaPick = '';
 
+// --- Internal Helpers ---
 function sagaRec(h) {
   const r = (PROF.saga && PROF.saga[h]) || {};
   const n = SAGA[h] ? SAGA[h].nodes.length : 5;
   return { r: Math.max(0, Math.floor(+r.r || 0)), s: Math.max(0, Math.min(n, Math.floor(+r.s || 0))), f: typeof r.f === 'string' ? r.f : '', c: r.c ? 1 : 0, e: Array.isArray(r.e) ? r.e.filter(x => typeof x === 'string') : [], t: +r.t || 0 };
 }
-// rw：这一步该领的列传墨锭（{ n: 第几节, end: 结局 }）。云端账号找服务器领，每节、每个结局每个号只给一次，
-// 所以「重走」照样能玩，只是不再发墨锭；离线版、本机账号照旧按 ink 本机加
 function sagaPut(h, rec, ink, rw) {
   PROF.saga = Object.assign({}, PROF.saga || {}, { [h]: { r: rec.r, s: rec.s, f: rec.f, c: rec.c ? 1 : 0, e: rec.e, t: Date.now() } });
   if (rw && typeof rwServer === 'function' && rwServer()) { window.armoryReward('saga', { h, ...rw }, { queue: true }); ink = 0; }
   if (ink) PROF.ink = (PROF.ink || 0) + ink;
   if (window.CloudSave) CloudSave.saveProfile(PROF);
 }
-// 云端账号：这一节 / 这个结局服务器上还给不给墨锭（看服务器武库存档里的领取记录），显示用；没连上服务器时按本机算的 local
 function sagaSrvInk(h, n, end, local) {
   const rw = typeof rwServer === 'function' && rwServer() && typeof window.armoryRw === 'function' ? window.armoryRw() : null;
   if (!rw) return local;
@@ -44,13 +38,11 @@ function sagaMerge(a, b) {
   }
   return out;
 }
-// 第 5 节的内容按抉择分岔：{ flag: 内容 }；没有分岔就原样用
 const sagaVar = (v, f) => v && !Array.isArray(v) && typeof v === 'object' && !v.foe && !v.title ? (v[f] || v[Object.keys(v)[0]]) : v;
 const sagaHeroes = () => CHARS.map(c => c.id).filter(id => SAGA[id]);
 const sagaCanPlay = h => availList().includes(CHAR_IDX[h]);
 function sagaGoalText(sp) { return SAGA_GOAL[sp.goal || 'ko'].replace('{t}', sp.time || ROUND_TIME); }
 
-// ---------- 列传页（单人模式里的一个分页） ----------
 function renderSaga() {
   const list = $id('sagaHeroes'), box = $id('sagaRoute'); if (!list || !box) return;
   const ids = sagaHeroes();
@@ -78,6 +70,8 @@ function renderSaga() {
   renderSagaFoot();
   sagaFootLoad(sagaPick);
 }
+
+// --- Module Execution ---
 $id('sagaHeroes').addEventListener('click', e => { const b = e.target.closest('button[data-h]'); if (!b) return; sagaPick = b.dataset.h; SFX.slice && SFX.slice(); renderSaga(); });
 $id('sagaRoute').addEventListener('click', e => {
   const b = e.target.closest('button[data-n]');
@@ -85,7 +79,7 @@ $id('sagaRoute').addEventListener('click', e => {
   if (e.target.closest('#sagaReset')) { const r = sagaRec(sagaPick); r.r++; r.s = 0; r.f = ''; r.c = 0; sagaPut(sagaPick, r); renderSaga(); }
 });
 
-// 图鉴里「宿命篇章」那一格下面：这位侠客的列传走到哪了
+// --- Internal Helpers ---
 function sagaCodexLine(h) {
   const S = SAGA[h]; if (!S) return '';
   const r = sagaRec(h), last = S.nodes[S.nodes.length - 1];
@@ -93,7 +87,6 @@ function sagaCodexLine(h) {
   return `<div style="margin-top:8px"><b style="color:#efe8d8">侠客列传 · ${escapeHTML(S.title)}</b><br>${st}<div style="margin-top:6px"><button type="button" class="ghost small cx-go-saga" data-h="${h}" style="padding:2px 10px;font-size:12px;border-radius:4px;color:var(--gold);border-color:rgba(233,196,106,.4);cursor:pointer">📜 读这条列传</button></div></div>`;
 }
 
-// ---------- 江湖足迹：别的玩家在这条路上走到了哪、选了什么（服务器上的真实记录） ----------
 async function sagaFootLoad(h, force) {
   if (OFFLINE_BUILD || !window.CloudSave || !CloudSave.saga) return;
   const F = SAGA_FOOT[h] || (SAGA_FOOT[h] = { at: 0, data: null, err: '' });
@@ -130,7 +123,6 @@ function sagaMark(h, node, pick) {
   CloudSave.sagaMark({ hero: h, node, pick: String(pick) }).then(() => { if (SAGA_FOOT[h]) SAGA_FOOT[h].at = 0; }).catch(() => {});
 }
 
-// ---------- 对话框 ----------
 function sagaTalk(lines, after, opts) {
   SG.lines = lines || []; SG.li = 0; SG.after = after || null; SG.opts = opts || null;
   showScreen('sagaTalk');
@@ -153,12 +145,14 @@ function sagaShowLine() {
 function sagaNext(skip) {
   if (currentScreen !== 'sagaTalk') return;
   const atEnd = SG.li >= SG.lines.length - 1;
-  if (atEnd && SG.opts) return;   // 要选一个
+  if (atEnd && SG.opts) return;
   if (skip && !atEnd) { SG.li = SG.lines.length - 1; sagaShowLine(); if (SG.opts) return; }
   else if (!atEnd) { SG.li++; sagaShowLine(); return; }
   const fn = SG.after; SG.after = null;
   if (fn) fn();
 }
+
+// --- Module Execution ---
 $id('sagaTalk').addEventListener('click', e => {
   const b = e.target.closest('button[data-o]');
   if (b) { const o = SG.opts[+b.dataset.o]; SG.opts = null; if (o && o.fn) o.fn(); return; }
@@ -166,12 +160,12 @@ $id('sagaTalk').addEventListener('click', e => {
 });
 window.addEventListener('keydown', e => {
   if (currentScreen !== 'sagaTalk') return;
-  const choosing = SG.opts && SG.li >= SG.lines.length - 1;   // 到了抉择：Enter / 空格按键盘选中的那个选项（26-kbnav.js）
+  const choosing = SG.opts && SG.li >= SG.lines.length - 1;
   if ((e.code === 'Space' || e.code === 'Enter') && !choosing) { e.preventDefault(); e.stopImmediatePropagation(); sagaNext(false); }
   else if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); sagaNext(true); }
 }, true);
 
-// ---------- 走一节：开打前的对话 → 按条件开打 → 打赢的对话 / 抉择 / 结局 ----------
+// --- Internal Helpers ---
 function sagaPlay(h, i) {
   const S = SAGA[h], nd = S && S.nodes[i]; if (!nd || !sagaCanPlay(h)) return;
   const r = sagaRec(h);
@@ -187,7 +181,7 @@ function sagaPlay(h, i) {
   showScreen(null);
   startRound();
   M.phase = 'talk'; paused = true;
-  if (!SG.replay && r.c && nd.choice) { sagaChoose(); return; }   // 上次打赢了、还没选：直接选
+  if (!SG.replay && r.c && nd.choice) { sagaChoose(); return; }
   const pre = (sagaVar(nd.pre, r.f) || []).concat([['', `【这一战】${sagaGoalText(SG.spec)}${SG.spec.hp && SG.spec.hp < 1 ? `，开局只剩 ${Math.round(SG.spec.hp * 100)}% 生命` : ''}`]]);
   sagaTalk(pre, sagaFight);
 }
@@ -197,13 +191,12 @@ function sagaFight() {
   M.towerPerks = (sp.mySc || []).filter(id => SC_BY[id]); M.foeScrolls = (sp.foeSc || []).filter(id => SC_BY[id]);
   B.ctrl = new AICtrl(sp.lv || 'normal');
   recBegin('loc');
-  startRound();   // 故事给的秘卷在这里生效
+  startRound();
   if (sp.hp && sp.hp < 1) A.hp = A.lagHp = Math.max(1, Math.round(A.maxHp * sp.hp));
   if (sp.foeHp && sp.foeHp !== 1) { B.maxHp = Math.round(B.maxHp * sp.foeHp); B.hp = B.lagHp = B.maxHp; }
   M.timer = sp.time || ROUND_TIME;
   say(sagaGoalText(sp), 1.4);
 }
-// 时间到：撑过就算赢、限时没打倒算输、普通的比血量
 function sagaTimeUp(ra, rb) {
   const g = SG.spec ? SG.spec.goal : 'ko';
   if (g === 'survive') timeDeath(A.hp > 0 ? 0 : 1, '撑住了');
@@ -227,7 +220,7 @@ function sagaEnd(w) {
     return;
   }
   const lines = nd.post ? nd.post.slice() : [];
-  let ink = r.e.length ? 0 : SAGA_INK.node;   // 每节的墨锭只在第一次走这条路时给；重走只给新结局的
+  let ink = r.e.length ? 0 : SAGA_INK.node;
   if (last) {
     const E = sagaVar(nd.end, r.f), fresh = !r.e.includes(r.f);
     if (fresh) { r.e.push(r.f); ink += SAGA_INK.end; }

@@ -1,23 +1,21 @@
 #!/usr/bin/env node
-// Benchmarks each AI difficulty tier against the next best difficulty tier:
-//   - normal vs easy
-//   - hard vs normal
-//   - impossible vs hard
-//   - god vs impossible
-// and writes a Markdown report to docs/ai/ai-ladder-benchmark.md.
-// Usage:
-//   node tools/ai/ai-ladder-report.mjs [--n 2] [--out docs/ai/ai-ladder-benchmark.md]
+/** @module tools/ai/ai-ladder-report.mjs — Ai Ladder Report module. */
+
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { Pool, HEROES, NAMES, score, byHero } from './ai-arena.mjs';
 
 import { fileURLToPath } from 'node:url';
-// 文件结构：1. 参数和难度阶梯  2. 带种子的对局表  3. 逐级对打  4. 写 Markdown 报告
-// ---------- 1. 参数和难度阶梯 ----------
+
+// --- Constants & State ---
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const args = process.argv.slice(2);
+
+// --- Internal Helpers ---
 const arg = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
-const N = +arg('n', 2); // games per hero pair (144 * N matches per tier comparison)
+
+// --- Constants & State ---
+const N = +arg('n', 2);
 const OUT = arg('out', ROOT + 'docs/ai/ai-ladder-benchmark.md');
 
 const TIERS = [
@@ -28,7 +26,6 @@ const TIERS = [
   { id: 'god',        zh: '天道 (God)' },
 ];
 
-// Adjacent difficulty matchups: higher tier vs next best (immediately below it)
 const STEP_PAIRS = [
   { hi: TIERS[1], lo: TIERS[0], desc: '基础立回与适度格挡 vs 初学随机出招' },
   { hi: TIERS[2], lo: TIERS[1], desc: '确反、招式取消与选人微调 vs 标准立回' },
@@ -36,7 +33,7 @@ const STEP_PAIRS = [
   { hi: TIERS[4], lo: TIERS[3], desc: '天道极致预判、精准招架与完全体打法基因 vs 绝顶' },
 ];
 
-// ---------- 2. 带种子的对局表：同一对侠客每场换一个种子，结果可复现 ----------
+// --- Internal Helpers ---
 function seededMatchupGames(la, lb, n, seed0 = 1000) {
   const g = [];
   let s = seed0;
@@ -55,12 +52,14 @@ function seededMatchupGames(la, lb, n, seed0 = 1000) {
   return g;
 }
 
-// ---------- 3. 逐级对打 ----------
+// --- Constants & State ---
 const t0 = Date.now();
 const pool = new Pool(os.cpus().length);
 const stepResults = [];
 
 const matchesPerTier = HEROES.length * HEROES.length * N;
+
+// --- Module Execution ---
 console.log(`===== RenYing AI Difficulty Ladder Benchmark (n=${N}, ${matchesPerTier} matches per tier step, ${HEROES.length}x${HEROES.length} roster) =====\n`);
 
 for (let i = 0; i < STEP_PAIRS.length; i++) {
@@ -81,11 +80,14 @@ for (let i = 0; i < STEP_PAIRS.length; i++) {
 }
 
 pool.close();
+
+// --- Constants & State ---
 const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
 
-// ---------- 4. 写报告 ----------
+// --- Internal Helpers ---
 const pct = v => `${(v * 100).toFixed(1)}%`;
 
+// --- Constants & State ---
 const lines = [
   '# 刃影 AI 难度阶梯胜率报告 (AI Difficulty Ladder Benchmark)',
   '',
@@ -100,6 +102,7 @@ const lines = [
   '| :--- | :--- | :--- | :--- | :--- | :--- |',
 ];
 
+// --- Module Execution ---
 for (const r of stepResults) {
   lines.push(`| **${r.hi.zh}** | ${r.lo.zh} | **${pct(r.winRate)}** | ${r.wins}W / ${r.losses}L / ${r.draws}D | ${r.avgSec.toFixed(1)}s | ${r.desc} |`);
 }
@@ -135,7 +138,6 @@ lines.push(
 writeFileSync(OUT, lines.join('\n'), 'utf8');
 console.log(`\nReport written to ${OUT} (${elapsed}s)`);
 
-// Fail gate if any higher difficulty fails to beat the difficulty below it (> 50%)
 for (const r of stepResults) {
   if (r.winRate <= 0.5) {
     console.error(`FAIL: ${r.hi.id} did not beat ${r.lo.id} (win rate ${(r.winRate * 100).toFixed(1)}% <= 50%)`);

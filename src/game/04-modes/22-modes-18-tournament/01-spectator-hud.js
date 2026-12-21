@@ -1,10 +1,11 @@
-// ======================= 实时观战 HUD 与武林大会赛程 (#56) =======================
-// 1. Live Spectator HUD & Read-Only Online Spectating
-// 纯渲染、只读广播与镜头控制，不修改任何战斗物理、随机数或回滚状态。
+/** @module src/game/04-modes/22-modes-18-tournament/01-spectator-hud.js — 01 Spectator HUD module. */
+
+// --- Constants & State ---
 const SPEC_HUD = { focusIdx: -1, clean: false, stage: false, lastDraw: 0, liveSpecs: 0, liveTitle: '', bcastAcc: 0 };
 const TOUR_PERSIST_KEY = 'renying-tournament-active';
-const SPEC_BCAST_INTERVAL = 1 / 20;   // 20Hz 被动只读快照广播，不干扰 120Hz 回滚输入通道
+const SPEC_BCAST_INTERVAL = 1 / 20;
 
+// --- Internal Helpers ---
 function spectatorHudAvail() {
   if (typeof currentScreen !== 'undefined' && currentScreen) return false;
   if (!M || M.phase === 'end' || M.mode === 'demo' || M.mode === 'train') return false;
@@ -44,7 +45,6 @@ function specHudToggleStage() {
   return SPEC_HUD.stage;
 }
 
-// 房主被动向只读观战者广播当前画面快照（绝不修改任何战斗或 ROLL 状态）
 function specBroadcastTick(dt) {
   if (typeof p2pSpecCount !== 'function' || typeof p2pSpecBroadcast !== 'function') return 0;
   const count = p2pSpecCount();
@@ -196,6 +196,7 @@ function specHudUpdate() {
   specHudRender(false);
 }
 
+// --- Module Execution ---
 if ($id('specHud')) {
   $id('specHud').addEventListener('click', e => {
     const btn = e.target.closest('[data-spec-focus]');
@@ -214,7 +215,7 @@ window.addEventListener('keydown', e => {
   else if (e.code === 'BracketRight') { e.preventDefault(); specHudCycleFocus(1); }
 });
 
-// 2. 武林大会单败淘汰赛（支持 4 / 8 / 16 人签表、标准/随机种子、自动推进、本地/联机与可分享战绩码）
+// --- Constants & State ---
 let TOUR = null;
 let tourFormat = 'player';
 let tourSize = 8;

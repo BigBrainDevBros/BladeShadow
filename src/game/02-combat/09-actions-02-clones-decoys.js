@@ -1,11 +1,9 @@
-// ======================= 腾空闪状态机 =======================
-// 按冲刺键（左键 + 右键）触发，有两种：
-//   rise  地上或挨打时：解除硬直、倒地、定身，向后上方闪起。无敌到落地、自己出手、开始飞，最长 ESC.riseMax 秒；落地有 ESC.landLag 秒落地硬直
-//   hover 在空中不按方向：原地凝住 ESC.hover 秒（秘卷「凌霄御风」1.5 秒），悬停期间无敌，悬停结束或自己出手就结束
-// 用不了的情况都在 escapeBlock 里：冷却没好、被抓住（投技、扯链、大招锁定）、自己在放大招、被灌醉（挨一下就醒）。醉翁亭可用腾空闪脱困。
-// 冷却：rise 用侠客的 escCD（没写就是 BREAK_CD），hover 最多 ESC.hoverCdCap 秒；秘卷「轻身」「如履薄冰」在 esc 时机改冷却
-// 被月华太阴绝罚、被月镜格开会把冷却顶到一个下限（见 03-skills.js 的 mirror、本文件的 parry）
+/** @module src/game/02-combat/09-actions-02-clones-decoys.js — 09 Actions 02 Clones Decoys module. */
+
+// --- Constants & State ---
 const ESC = { riseMax: 1.1, hover: 0.85, hoverCdCap: 4.5, landLag: 0.15, riseVy: 1000, riseVx: 150 };
+
+// --- Internal Helpers ---
 function escapeBlock(f) {
   if (f.hp <= 0) return 'dead';
   if (M.phase !== 'fight') return 'phase';
@@ -16,30 +14,30 @@ function escapeBlock(f) {
   if (f.drinkT > 0) return 'drink';
   return '';
 }
-// 每帧：rise 的无敌最长 ESC.riseMax 秒，开始飞（燕翎）也结束；hover 的无敌跟着悬停走（physics 里悬停结束就 endEscape）
 function escapeTick(f) {
   if (!f.escInvul) return;
   f.escT += STEP;
   if (f.flying || (f.escMode !== 'hover' && f.escT > ESC.riseMax)) endEscape(f);
 }
+
+// --- Constants & State ---
 const ESC_FX = { qingfeng: 'wind', feiying: 'smoke', tieshan: 'quake', lingshuang: 'wind', liuyun: 'wind', leiming: 'bolt', moyu: 'ink', yuehua: 'moon', yanling: 'wing', yuxiao: 'wind', zuixian: 'smoke', gouchen: 'smoke', cixian: 'bolt', qianji: 'smoke' };
+
+// --- Internal Helpers ---
 function tryEscape(f, foe) {
   if (escapeBlock(f)) return false;
   if (!f.ctrl.consume('dash')) return false;
-  // 亭中留客会在 updateFighter 后段把目标钉回 jailX。清除禁锢再执行闪身，
-  // 避免脱困后的物理更新仍被旧的 jail 状态拉回原位。
   f.jailT = 0;
   const noDir = !f.ctrl.held.left && !f.ctrl.held.right && !f.ctrl.held.down;
   const inAir = airH(f) > 15 || !f.onGround();
   if (inAir && noDir) {
-    // 腾空·凌空凝势 (TengKong Air Freeze / Hover)
     f.breakCD = Math.min(f.ch.escCD || BREAK_CD, ESC.hoverCdCap);
     f.state = 'air'; f.t = 0; f.move = null; f.skill = null; f.sp = null; f.rooted = false; f.stun = 0;
     f.vx = 0; f.vy = 0;
     f.airHover = ESC.hover;
     f.escInvul = true; f.escMode = 'hover'; f.escT = 0; f.invul = f.airHover;
     f.juggle = 0; f.comboHits = 0; f.spiked = false; f.bounced = false; f.jumps = 1; f.rot = 0; f.armorT = 0;
-    f.airRecover = false;   // 腾空闪接管这次下落：不然落地会走受身那条路，腾空闪的无敌不会结束
+    f.airRecover = false;
     f.beaconT = 0.5;
     delete f.ctrl.buf.light; delete f.ctrl.buf.heavy; f.ctrl.atkT = clock + 1e6;
     comboUI[foe.idx].t = Math.min(comboUI[foe.idx].t, 0.3);
@@ -63,7 +61,7 @@ function tryEscape(f, foe) {
   f.juggle = 0; f.comboHits = 0; f.spiked = false; f.bounced = false; f.jumps = 1; f.rot = 0; f.armorT = 0;
   f.airRecover = false;
   f.beaconT = 0.5;
-  delete f.ctrl.buf.light; delete f.ctrl.buf.heavy; f.ctrl.atkT = clock + 1e6;   // 松开左键前不会开始蓄力
+  delete f.ctrl.buf.light; delete f.ctrl.buf.heavy; f.ctrl.atkT = clock + 1e6;
   comboUI[foe.idx].t = Math.min(comboUI[foe.idx].t, 0.3);
   if (scOn()) scFire(f, 'esc', foe, false);
   const kind = ESC_FX[f.ch.id] || 'wind', c = f.look.slash;
@@ -76,7 +74,6 @@ function tryEscape(f, foe) {
   return true;
 }
 function endEscape(f) { if (f.escInvul) { f.escInvul = false; f.invul = 0; } f.escMode = ''; }
-// 绝境受击反击（Breakout Skill）：在硬直/受击/浮空状态下消耗带 breakout 标记的技能反制脱困
 function tryBreakoutSkill(f, foe) {
   if (f.hp <= 0 || M.phase !== 'fight') return false;
   if (f.state === 'held' || f.jailT > 0 || f.drinkT > 0 || f.state === 'special' || f.state === 'victory') return false;
@@ -116,7 +113,11 @@ function tryBreakoutSkill(f, foe) {
   }
   return false;
 }
+
+// --- Constants & State ---
 const decoys = [];
+
+// --- Internal Helpers ---
 function updateDecoys() {
   for (const d of decoys) {
     d.life -= STEP;
@@ -130,9 +131,7 @@ function updateDecoys() {
   }
   for (let i = decoys.length - 1; i >= 0; i--) if (decoys[i].gone) decoys.splice(i, 1);
 }
-// 攻击先打到假人：假人碎掉，这一刀作废
 function hitDecoy(att, box) { hitClones(box, att.idx); if (hitDecoyBox(box, att.idx)) { att.hitDone = true; return true; } return false; }
-// 击打场上的玄铁傀丸（保留既有动能、墙角连击蓄能与任意变向爆射）
 function hitBall(att, box, m) {
   for (const p of projs) {
     if (p.dead || p.kind !== 'ironball' || p.owner !== att.idx || !p.yoyo) continue;
@@ -203,14 +202,12 @@ function hitDecoyBox(box, attIdx) {
   }
   return false;
 }
-// ======================= 雾身（离影） =======================
-// 雾身存在主人身上（f.clones = [{ id, x, y, p, t, hp, maxHp, sub }]，t 是已经存在了几秒），回滚存档跟着侠客一起存、一起回；全程不用随机数。
-// 规则的数都在 char.clone（src/data/heroes/13-liying.js）：最多 10 个（含本体留影与子影），存在 life 秒，离本体超过 leash 像素自己散。
-// 雾身拥有高额生命值（默认本体留影 120 HP，子影 60 HP），受到对手攻击扣除自身血量；归零碎裂时产生「碎影自爆」造成反噬并附带短暂削弱。
-// 雾身随本体出招释放内功波动飞刃，虽伤害偏低但直透防御、加剧对手架势耐力流失。
-// 渡影（R）只能瞬移至本体真身所留雾身（!c.sub），并获得 0.25 秒霸体；发动时全场进入 0.5 秒时空凝滞（0.5x 减速）。
 const cloneBox = c => [c.x - 22, (c.y || 0) - 100, c.x + 22, (c.y || 0) + 2];
+
+// --- Constants & State ---
 let swapFreezeTimer = 0;
+
+// --- Internal Helpers ---
 function triggerSwapFreeze(f, dur = 0.5) {
   swapFreezeTimer = Math.max(swapFreezeTimer, dur);
   if (!RESIM) {
@@ -223,12 +220,10 @@ function plantClone(f, x) {
   const C = f.ch.clone || { max: 10, life: 15, hp: 120, subHp: 60 };
   if (!f.clones) f.clones = [];
 
-  // 若场上已存在雾身：现有雾身同步复制本体出刀并在身后留下一具较弱的子影（sub: true）
   const existing = f.clones.slice();
   const baseHp = C.hp || 120;
   const subHp = C.subHp || 60;
 
-  // 本体留下主真身雾身（sub: false，可以被 R 渡影瞬移）
   while (f.clones.length >= C.max) cloneGone(f, f.clones[0], false);
   f.cloneN = (f.cloneN || 0) + 1;
   const mainClone = {
@@ -245,11 +240,9 @@ function plantClone(f, x) {
   if (!RESIM && f.sk) CLONE_SK[f.idx + ':' + mainClone.id] = { sk: JSON.parse(JSON.stringify(f.sk)), dx: mainClone.x - f.x };
   if (!RESIM) { smoke(mainClone.x, mainClone.y - 40, 6); ring(mainClone.x, mainClone.y - 10, 46, f.look.slash, 0.3); }
 
-  // 现有雾身复制留影：出刀并在各自后方留下一具子影（sub: true，不可渡影，较弱）
   if (existing.length > 0) {
     for (const ec of existing) {
       if (f.clones.length >= C.max) break;
-      // 产生子影攻击剑气
       spawnCloneWave(f, ec.x, ec.y, f.face, 30);
       f.cloneN = (f.cloneN || 0) + 1;
       const subX = clamp(ec.x - f.face * 65, WALL, STAGE_W - WALL);
@@ -269,7 +262,11 @@ function plantClone(f, x) {
     }
   }
 }
+
+// --- Constants & State ---
 const SHADOW_MARK_MAX = 25;
+
+// --- Internal Helpers ---
 function addShadowMark(att, def, count = 1) {
   if (!att || !def || def.hp <= 0 || def.forestProxy || def.worldProxy || !count) return;
   const C = (att.ch && att.ch.clone) || {};
@@ -282,7 +279,6 @@ function addShadowMark(att, def, count = 1) {
     }
     return;
   }
-  // 叠满 25 层影印：立即引爆魂噬重创该对手，并赋予离影向该对手正上方瞬移破势的强力追击时机
   def.shadowMarks = 0;
   def.shadowMarkT = 0;
   const rawBurst = (C.shadowBurstDmg || 85) * (typeof balDmg === 'function' ? balDmg(att, { skill: true }) : 1);
@@ -307,7 +303,7 @@ function addShadowMark(att, def, count = 1) {
   if (def.hp > 0) {
     att.shadowExecTarget = def.idx;
     att.shadowExecT = C.shadowExecWindow || 5.0;
-    att.skill2CD = 0;   // 立即可按 R 瞬移至该对手正上方发动影落破势
+    att.skill2CD = 0;
   }
   if (!RESIM) {
     ring(def.x, def.y - 58, 170, '127,214,224', 0.48);
@@ -337,7 +333,6 @@ function cloneGone(f, c, broken) {
   f.clones.splice(i, 1);
   delete CLONE_SK[f.idx + ':' + c.id];
   if (broken) {
-    // 碎影余波：极低伤害、不削减架势，为附近对手叠加 2 层影印
     const bx = c.x, by = (c.y || 0) - 50;
     const boomR = 140;
     for (const foe of foesOf(f)) {
@@ -375,7 +370,6 @@ function cloneTick(f) {
     if (c.t >= C.life || (C.leash > 0 && Math.abs(c.x - f.x) > C.leash) || f.hp <= 0) cloneGone(f, c, false);
   }
 }
-// 生成雾身影刃波动：极低伤害、零架势削减，每次命中为该对手独立叠加 1 层影印
 function spawnCloneWave(f, srcX, srcY, dir, dmg = 4) {
   const waveDmg = Math.max(2, Math.round(dmg * ((f.ch.bal && f.ch.bal.normal) || 1)));
   spawnProj(f, {
@@ -399,7 +393,6 @@ function spawnCloneWave(f, srcX, srcY, dir, dmg = 4) {
     unbreakable: true
   });
 }
-// 离影出招时，雾身在各自位置重放判定并释放影刃波动：极低伤害、不削减架势，但每次命中均叠加影印
 function echoCloneAttack(f, hb, m, phase = '') {
   if (!f.clones || !f.clones.length || f.ch.passive !== 'mist' || !hb || !m || m.cloneEcho) return;
   const key = [f.state, f.moveName || '', f.skill || '', f.skPh || 0, f.spN || 0, f.spinN || 0, f.mChain || 0, phase, m.name || ''].join(':');
@@ -411,7 +404,6 @@ function echoCloneAttack(f, hb, m, phase = '') {
     if (c.echoHitKey === key) continue;
     c.echoHitKey = key;
 
-    // 释放影刃气波（极低伤害、零架势削减、叠影印）
     const waveDir = Math.sign(f.face) || 1;
     const waveDmg = c.sub ? Math.max(2, Math.round(baseDmg * 0.75)) : baseDmg;
     spawnCloneWave(f, c.x, c.y, waveDir, waveDmg);
@@ -422,7 +414,6 @@ function echoCloneAttack(f, hb, m, phase = '') {
       if (!target || target.hp <= 0 || target.invul > 0) continue;
       const hu = hurtbox(target);
       if (!overlap(cb, hu)) continue;
-      // 雾身同步斩击：极低伤害、不削减架势、附加 1 层影印
       const mirrorDmg = Math.max(2, Math.round((m.dmg || 0) * (c.sub ? 0.12 : 0.18)));
       const mirror = {
         ...m,
@@ -441,7 +432,6 @@ function echoCloneAttack(f, hb, m, phase = '') {
     }
   }
 }
-// 攻击框碰到对手的雾身：雾身承受伤害，高血量被打散后引爆；攻击本身不受影响
 function hitClones(box, attIdx, attackDmg = 35) {
   const att = fighterByIdx(attIdx);
   for (const o of foesOf(att)) {
@@ -470,8 +460,6 @@ function hitClones(box, attIdx, attackDmg = 35) {
     }
   }
 }
-// 按 R 时换到哪个雾身：只能传送至本体留下的真身雾身（!c.sub）
-// 支持方向选择；若未指定方向或未匹配到，则随机或按最近距离拣选一个真身雾身
 function steerClone(f, foe) {
   const primaryClones = (f.clones || []).filter(c => !c.sub);
   if (!primaryClones.length) return null;
@@ -490,7 +478,6 @@ function steerClone(f, foe) {
 }
 function cloneMark(f, foe) {
   let best = null;
-  // 高亮显示真身雾身中离对手最近的
   const primaryClones = (f.clones || []).filter(c => !c.sub);
   for (const c of primaryClones) if (!best || Math.abs(c.x - foe.x) < Math.abs(best.x - foe.x)) best = c;
   return best;
@@ -500,7 +487,6 @@ function pickClone(f, foe) {
   if (!primaryClones.length) return null;
   const steered = steerClone(f, foe);
   if (steered) return steered;
-  // 未按方向选择：随机授予一个真身雾身（在真身列表中随机选择）
   const idx = Math.floor(grnd() * primaryClones.length);
   return primaryClones[idx] || primaryClones[0];
 }

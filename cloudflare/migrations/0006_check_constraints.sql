@@ -1,9 +1,4 @@
--- 0006：给武库存档、玩家市场、处罚记录加 CHECK 约束，代码哪天写错了，数据库也不会存进负墨锭、不认识的挂单状态这种值。
--- SQLite 不能给已有的表加 CHECK，只能新建一张带约束的表、把数据搬过去、删掉旧表、改名。三张表都没有别的表用外键指着，
--- 删旧表不会连带删别的数据（users 被 sessions、devices 用外键指着，所以不动它）。
--- 搬的时候顺手把不合规的值夹回范围里（正常数据不会有）：负的墨锭、版本号当 0，市场状态不认识的当撤下，paid 只留 0 / 1，
--- 标价至少 1，斩数至少 -1；记过次数不为负，perm 只留 0 / 1。
--- 整个文件在一个事务里：中途出错就整个退回，什么都不改，下次请求再试。
+-- cloudflare/migrations/0006_check_constraints.sql — 0006 Check Constraints SQL.
 
 CREATE TABLE econ_new (uid TEXT PRIMARY KEY, state_json TEXT NOT NULL, srv_json TEXT NOT NULL, ink INTEGER NOT NULL CHECK (ink >= 0), ver INTEGER NOT NULL CHECK (ver >= 0), updated_at INTEGER NOT NULL);
 INSERT INTO econ_new (uid, state_json, srv_json, ink, ver, updated_at) SELECT uid, state_json, srv_json, MAX(ink, 0), MAX(ver, 0), updated_at FROM econ;
@@ -24,9 +19,3 @@ INSERT INTO sanctions_new (uid, strikes, ban_until, perm, log_json, at, pardon) 
 DROP TABLE sanctions;
 ALTER TABLE sanctions_new RENAME TO sanctions;
 
--- 回滚：三张表各做一遍反过来的（以 econ 为例，mkt 记得重建三个索引）：
--- CREATE TABLE econ_old (uid TEXT PRIMARY KEY, state_json TEXT NOT NULL, srv_json TEXT NOT NULL, ink INTEGER NOT NULL, ver INTEGER NOT NULL, updated_at INTEGER NOT NULL);
--- INSERT INTO econ_old SELECT uid, state_json, srv_json, ink, ver, updated_at FROM econ;
--- DROP TABLE econ;
--- ALTER TABLE econ_old RENAME TO econ;
--- DELETE FROM schema_migrations WHERE id = 6;

@@ -1,11 +1,11 @@
+/** @module src/game/02-combat/03-skills/qingfeng.js — Qingfeng module. */
+
 Object.assign(SKILLS, {
-  // ---- 青锋 · Q：疾风斩（gale） ----
   gale: { name: '疾风斩', cd: 6, pass: true, nofric: true, desc: '一步居合，身随刀走，直穿敌身；锋刃掠过处施加【居合斩穴】强定身（0.65 秒），并立即重置瞬步冲刺冷却。途中若遇墨阵，一刀两断。',
     start(f) { f.vx = 0; },
     update(f, foe) {
       if (f.skPh === 0 && f.t >= 0.08) { f.skPh = 1; f.t = 0; f.vx = 1500 * f.face; f.invul = 0.12; f.hitDone = false; SFX.dash(); }
       if (f.skPh === 1) {
-        // 破墨阵：穿过同层敌方墨阵直接净化
         for (const p of projs) {
           const py = p.groundY !== undefined ? p.groundY : p.y;
           if (p.kind === 'trap' && p.owner !== f.idx && fighterTeam(fighterByIdx(p.owner)) !== fighterTeam(f) && Math.abs(p.x - f.x) < 80 && Math.abs(py - f.y) < 90) {
@@ -24,7 +24,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['qf_charge', 26] : f.skPh === 1 ? ['qf_thrust', 60] : ['idle', 14],
     ai: (me, foe, d) => d > 140 && d < 330 },
-  // ---- 青锋 · R（右键）：剑气（swordqi） ----
   swordqi: { name: '剑气', cd: 5, desc: '沉步拔刀，横扫出一道宏大弧月剑气。中距离直接【掀天挑空】（无地面硬直，直接送上半空），暗器更不在话下。',
     start(f) { f.vx = 0; },
     update(f) {

@@ -1,5 +1,6 @@
-// ----- 画面 -----
-// 头顶的帅旗：每队统帅都看得见（敌帅也是显眼的目标）；自己队的队友另外显示被分到的任务
+/** @module src/game/04-modes/22-modes-17-command/04-hud-render.js — 04 HUD Render module. */
+
+// --- Internal Helpers ---
 function cmdDrawCrown(f, hx, hy, px) {
   const C = M.cmd; if (!C || f.hidden || f.hp <= 0) return;
   const t = fighterTeam(f), mine = t === localTeam();
@@ -39,7 +40,6 @@ function cmdDrawCrown(f, hx, hy, px) {
   }
   ctx.restore();
 }
-// 左下角的紧凑战术指挥条：仅在符合条件的多人团队对抗模式显示（不遮挡战场中心）
 function drawCmdPanel() {
   const C = M.cmd; if (!C || !teamCmdEligible()) return;
   const t = localTeam(), T = C.team[t], c = cmdFighter(t);

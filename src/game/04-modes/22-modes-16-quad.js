@@ -1,11 +1,9 @@
-// ======================= 四象争锋：4v4v4v4 四方混战 =======================
-// 四支队伍各 N 人（默认 4 人）同屏混战：苍龙、朱雀、玄武、白虎。你带着苍龙；另外三方和你的队友都由电脑补齐。
-// 战场是五层立体战场：两队在地面左右，两队在顶层左右（每局随机排位，不是永远在同一个角落）。
-// 每人能复活一次（统帅只有一条命），兵力 = 全队还剩的命数，兵力清零就覆灭；最后一支站着的队伍夺魁，时间到按兵力和剩余气血排名。
-// 队伍编号 = 侠客编号 % 4（fighterTeam 在 08-fighter-01-entity.js）。
-// 找 bug 提示：队伍分错先看 teamCount / fighterTeam；开局站位不对看 quadSpawn；结算不对看 quadMatch / quadShowEnd。
+/** @module src/game/04-modes/22-modes-16-quad.js — 22 Modes 16 Quad module. */
+
+// --- Internal Helpers ---
 const quadOn = () => M.mode === 'quad' || (M.mode === 'replay' && REPLAY.on && !!(REPLAY.m && (REPLAY.m.mode === 'quad' || REPLAY.m.room === 'quad'))) || !!(typeof netRoom === 'function' && netRoom() && netRoom().rule === 'quad');
 
+// --- Constants & State ---
 const QUAD_TEAMS = [
   { n: '苍龙', rgb: '70,211,234', hex: '#46d3ea' },
   { n: '朱雀', rgb: '255,100,112', hex: '#ff6470' },
@@ -14,7 +12,8 @@ const QUAD_TEAMS = [
 ];
 const QUAD_MATCH_TIME = 210;
 const QUAD_RESPAWN_TIME = 3.2;
-// 阵营的颜色：四象争锋里每队一种，其余模式里「我方青、敌方红」（开启色觉辅助时改用无障碍色板）
+
+// --- Internal Helpers ---
 const teamHexOf = f => {
   const cb = typeof SETTINGS !== 'undefined' && SETTINGS.colorblind && SETTINGS.colorblind !== 'none';
   if (quadOn()) return cb ? a11yTeamHex(fighterTeam(f)) : (QUAD_TEAMS[fighterTeam(f)] || QUAD_TEAMS[0]).hex;
@@ -29,7 +28,6 @@ const teamRgbOf = f => {
 };
 const teamNameOf = t => quadOn() ? (QUAD_TEAMS[t] || QUAD_TEAMS[0]).n : (t === localTeam() ? '我方' : '敌方');
 
-// 四个出生点：0 地面左、1 地面右、2 顶层左、3 顶层右。每局随机打乱，哪队在哪里不固定
 function quadPlaceSpots() {
   const spots = [0, 1, 2, 3];
   for (let i = 3; i > 0; i--) { const j = (grnd() * (i + 1)) | 0; [spots[i], spots[j]] = [spots[j], spots[i]]; }
@@ -43,7 +41,7 @@ function quadSpawnPoint(team, slot) {
   const maxSpan = Math.min(STAGE_W * 0.28, (sz - 1) * 72);
   const step = sz > 1 ? Math.min(72, Math.max(46, maxSpan / (sz - 1))) : 0;
   const x = left ? x0 + slot * step : STAGE_W - x0 - slot * step;
-  return { x, deck: top ? 0 : -1, face: left ? 1 : -1 };   // deck：顶层平台的下标（decks[0]）；-1 是地面
+  return { x, deck: top ? 0 : -1, face: left ? 1 : -1 };
 }
 function quadSpawn(f, offsetSlot) {
   const team = fighterTeam(f), slot = offsetSlot !== undefined ? offsetSlot : Math.floor(f.idx / teamCount());
@@ -71,7 +69,6 @@ function quadRoundInit() {
   M.timer = QUAD_MATCH_TIME;
 }
 
-// 每队活着的人数（含倒下等复活的算「还在场」：兵力没清零就还会回来）
 function quadTeamAlive(team) { return sideFighters(team).filter(f => f.hp > 0).length; }
 function quadTeamHp(team) { return sideFighters(team).reduce((s, f) => s + Math.max(0, f.hp), 0); }
 function quadStanding() {
@@ -80,7 +77,6 @@ function quadStanding() {
   for (let t = 0; t < 4; t++) if (!S.out[t]) out.push(t);
   return out;
 }
-// 排名：兵力多的在前，同兵力比场上剩余气血
 function quadRanking() {
   const S = M.quad;
   return [0, 1, 2, 3].sort((a, b) => (S.tickets[b] + (S.out[b] ? -99 : 0)) - (S.tickets[a] + (S.out[a] ? -99 : 0)) || quadTeamHp(b) - quadTeamHp(a) || a - b);
@@ -100,7 +96,7 @@ function quadMatch() {
         S.wait[f.idx] = true;
         S.deaths[f.idx] = (S.deaths[f.idx] || 0) + 1;
         const canReturn = teamLivesLeft(S, f) > 0;
-        S.respawn[f.idx] = canReturn ? QUAD_RESPAWN_TIME : 1e9;   // 命用完了：不再复活
+        S.respawn[f.idx] = canReturn ? QUAD_RESPAWN_TIME : 1e9;
         if (!RESIM && f.idx === localIdx()) say(canReturn ? '即将重返战场…（最后一条命）' : '阵亡 · 观战队友', 1.3, 'go');
         if (typeof cmdOnFall === 'function') cmdOnFall(f);
       } else {
@@ -120,7 +116,6 @@ function quadMatch() {
     }
   }
   for (let t = 0; t < 4; t++) S.tickets[t] = teamTickets(S, t);
-  // 兵力清零又没人活着：这一队覆灭
   for (let t = 0; t < 4; t++) {
     if (S.out[t]) continue;
     if (S.tickets[t] <= 0 && quadTeamAlive(t) === 0) {
@@ -150,7 +145,6 @@ function startQuad(teamSize = 4, heroIdx = 0, level = 'normal', mutator = 'norma
   M.teamMutator = mutator === 'mayhem' ? 'mayhem' : 'normal';
   M.wins = [0, 0, 0, 0]; M.round = 1; M.watchAi = false; M.bans = [];
   const total = sz * 4;
-  // 电脑的侠客：从剩下的人里抽，尽量不重复
   const pool = [];
   for (let i = 0; i < CHARS.length; i++) if (i !== (heroIdx | 0)) pool.push(i);
   for (let i = pool.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [pool[i], pool[j]] = [pool[j], pool[i]]; }
@@ -170,7 +164,6 @@ function startQuad(teamSize = 4, heroIdx = 0, level = 'normal', mutator = 'norma
   say(`${cvT('四象争锋')} · ${sz}v${sz}v${sz}v${sz}`, 1.4);
 }
 
-// 四个出生点在地上画一圈队色，让人一眼看出各队的地盘
 function drawQuadField() {
   if (!quadOn() || !M.quad) return;
   const bm = battleMapDef();
@@ -186,7 +179,6 @@ function drawQuadField() {
   }
 }
 
-// 顶部四队状态：队名、在场人数、兵力、总气血条
 function drawHUDQuad(top, cx) {
   const S = M.quad; if (!S) return;
   const bw = Math.min(236, Math.round(W * 0.19)), bh = 12, gap = 10, mid = 46;
@@ -216,7 +208,6 @@ function drawHUDQuad(top, cx) {
   ctx.restore();
 }
 
-// 结算：名次、各队兵力。只看名次，不发墨锭
 function quadShowEnd(w) {
   const S = M.quad || { tickets: [0, 0, 0, 0], out: [false, false, false, false], rank: [0, 1, 2, 3] };
   const rank = S.rank || quadRanking();

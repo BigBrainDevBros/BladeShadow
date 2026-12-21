@@ -1,3 +1,5 @@
+/** @module src/data/17-hero-guides.js — 17 Hero Guides module. */
+
 const HERO_GUIDES = {
   qingfeng:  { tip: '攻守均衡，借疾风斩穿身抢先手，再用弧月剑气远程压制。', combo: 'J J J → Q 疾风斩 → 右键 弧月剑气' },
   feiying:   { tip: '高机动刺客，用烟幕隐身绕背偷袭，打完一套立刻拉扯。', combo: 'Q 瞬影步 → J J J → 右键 飞镖' },

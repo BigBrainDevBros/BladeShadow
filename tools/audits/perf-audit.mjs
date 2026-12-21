@@ -1,26 +1,23 @@
-// 性能预算检查：用无头 Chromium 打开网页，量三样东西，超过 tools/audits/perf-budget.json 的预算就失败。
-//   1. 首页加载：不带缓存打开网页，到主菜单显示出来用了多久（跑几次取中位数）；
-//   2. 面板切换：打开每个常用面板，到下一帧画出来用了多久（每个面板几次取中位数，报最慢的那个）；
-//   3. 对局帧率：电脑对电脑观战 1v1 和 2v2 各看几秒，量平均帧率和 95% 的帧间隔。
-// 用法（先在仓库根目录开本地服务器：python3 -m http.server 8791）：
-//   node tools/audits/perf-audit.mjs [outdir]
-//   RENYING_URL=…  换网址；RENYING_CHROME=…  指定浏览器；PERF_BUDGET_SCALE=1.5  把预算整体放宽（慢机器上用）
-// 只用 Node 自带的东西（fetch、WebSocket），和 ui-audit / hud-audit 一样直接连 Chrome 的调试接口。
-//
-// 找 bug 提示：超预算时先确认是不是机器本身慢（重跑一次）；预算在 tools/audits/perf-budget.json，不要为了通过去放宽它。
+/** @module tools/audits/perf-audit.mjs — Perf Audit module. */
+
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, readFileSync, openSync, existsSync } from 'node:fs';
 
+// --- Constants & State ---
 const CHROME = process.env.RENYING_CHROME || [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
   '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
   '/usr/bin/chromium', '/usr/bin/chromium-browser',
 ].find(p => existsSync(p));
+
+// --- Module Execution ---
 if (!CHROME) { console.error('Chrome/Chromium not found - set RENYING_CHROME=/path/to/chrome'); process.exit(1); }
+
+// --- Constants & State ---
 const GAME_URL = process.env.RENYING_URL || 'http://127.0.0.1:8791/';
 const PORT = +(process.env.CDP_PORT || 9347);
 const OUT = process.argv[2] || join(tmpdir(), 'renying-perf-audit');
@@ -30,12 +27,16 @@ const BUDGET = JSON.parse(readFileSync(join(ROOT, 'tools', 'audits', 'perf-budge
 const SCALE = +(process.env.PERF_BUDGET_SCALE || 1) || 1;
 const LOADS = 3, SWITCHES = 3, WATCH_MS = 5000;
 
+// --- Module Execution ---
 mkdirSync(OUT, { recursive: true });
+
+// --- Constants & State ---
 const LOG = `${OUT}/chrome.log`;
+
+// --- Internal Helpers ---
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 
-// ---------- CDP 小客户端：send 发命令等回包，once 等某个事件一次 ----------
 class CDP {
   constructor(ws) { this.ws = ws; this.id = 0; this.pend = new Map(); this.events = new Map();
     ws.onmessage = e => { const m = JSON.parse(e.data);
@@ -48,7 +49,7 @@ class CDP {
   once(method) { return new Promise(r => this.events.set(method, p => { this.events.delete(method); r(p); })); }
 }
 
-// ---------- 启动无头 Chrome 并连上 ----------
+// --- Constants & State ---
 const logFd = openSync(LOG, 'w');
 const chrome = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',
@@ -57,24 +58,38 @@ const chrome = spawn(CHROME, [
   `--remote-debugging-port=${PORT}`, '--remote-allow-origins=*', '--remote-debugging-address=127.0.0.1',
   `--user-data-dir=${OUT}/chrome`, `--window-size=${VW},${VH}`, 'about:blank',
 ], { stdio: ['ignore', logFd, logFd] });
+
+// --- Module Execution ---
 process.on('exit', () => { try { chrome.kill(); } catch (e) {} });
 
+// --- Constants & State ---
 let wsUrl = null;
+
+// --- Module Execution ---
 for (let i = 0; i < 80 && !wsUrl; i++) { await sleep(250);
   try { const m = readFileSync(LOG, 'utf8').match(/DevTools listening on (ws:\/\/\S+)/); if (m) wsUrl = m[1]; } catch {} }
 if (!wsUrl) { console.error('Chrome never reported a DevTools endpoint'); chrome.kill(); process.exit(1); }
+
+// --- Constants & State ---
 const ws = new WebSocket(wsUrl);
+
+// --- Module Execution ---
 ws.onclose = e => { console.error('CDP socket closed:', e.code, e.reason); process.exit(1); };
 await new Promise((res, rej) => { ws.onopen = res; setTimeout(() => rej(new Error('ws open timeout')), 10000); });
+
+// --- Constants & State ---
 const cdp = new CDP(ws);
 
 const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
 const { sessionId: S } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+
+// --- Module Execution ---
 await cdp.send('Page.enable', {}, S);
 await cdp.send('Runtime.enable', {}, S);
 await cdp.send('Network.enable', {}, S);
 await cdp.send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1, mobile: false }, S);
 
+// --- Internal Helpers ---
 const ev = async (expr, awaitPromise = false) => {
   const r = await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise }, S);
   if (r.exceptionDetails) throw new Error('eval: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
@@ -82,7 +97,7 @@ const ev = async (expr, awaitPromise = false) => {
 };
 async function nav(url) { const l = cdp.once('Page.loadEventFired'); await cdp.send('Page.navigate', { url }, S); await Promise.race([l, sleep(20000)]); }
 
-// 每次打开网页之前都装上：网页脚本全部跑完（DOMContentLoaded）、主菜单（#menu.scr.on）显示出来之后画出的第一帧，记进 window.__menuAt
+// --- Module Execution ---
 await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   const check = () => {
     const m = document.getElementById('menu');
@@ -92,16 +107,20 @@ await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   document.addEventListener('DOMContentLoaded', check);
 })();` }, S);
 
-// 先打开一次写好设置（跳过教程、关掉音乐），后面才开始计时
 await nav(GAME_URL);
 await ev(`localStorage.setItem('renying-tut-seen','1'); localStorage.setItem('renying-tut-done','1');
   localStorage.setItem('renying-settings', JSON.stringify({bloom:1,fps:0,shake:1,quality:'auto',blur:true,vig:1,music:0,sfx:0,aim:true}));`);
 
+// --- Constants & State ---
 const result = { when: new Date().toISOString(), url: GAME_URL, scale: SCALE, load: {}, panels: {}, match: {} };
 
-/* ---------- 1. 首页加载（不带缓存） ---------- */
+// --- Module Execution ---
 await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }, S);
+
+// --- Constants & State ---
 const loads = [];
+
+// --- Module Execution ---
 for (let i = 0; i < LOADS; i++) {
   await nav(GAME_URL);
   let t = null;
@@ -114,12 +133,14 @@ await cdp.send('Network.setCacheDisabled', { cacheDisabled: false }, S);
 result.load = { runs: loads, menuMs: median(loads.map(l => l.menu ?? 1e9)), dclMs: median(loads.map(l => l.dcl)), loadMs: median(loads.map(l => l.load)) };
 await sleep(1500);
 
-/* ---------- 2. 面板切换 ---------- */
+// --- Constants & State ---
 const PANELS = [
   ['single', `openScreen('single')`], ['cpu', `openScreen('cpu')`], ['netp', `openScreen('netp')`],
   ['codex', `openScreen('codex')`], ['settings', `openScreen('settings')`], ['community', `openScreen('community')`],
   ['tasks', `openScreen('tasks')`], ['armory', `openScreen('armory')`], ['help', `openScreen('help')`],
 ];
+
+// --- Module Execution ---
 for (const [name, js] of PANELS) {
   const runs = [];
   for (let i = 0; i < SWITCHES; i++) {
@@ -132,7 +153,7 @@ for (const [name, js] of PANELS) {
 }
 await ev(`backToMenu()`); await sleep(500);
 
-/* ---------- 3. 对局帧率（电脑对电脑观战） ---------- */
+// --- Constants & State ---
 const FPS_PROBE = `new Promise(res => {
   const gaps = []; let last = performance.now(); const t0 = last;
   const step = now => { gaps.push(now - last); last = now;
@@ -145,19 +166,29 @@ const MATCHES = [
   ['watch1v1', `startMatch('cpu','normal',[0,2],true); showScreen(null); paused=false;`],
   ['watch2v2', `startWatch2v2(); showScreen(null); paused=false;`],
 ];
+
+// --- Module Execution ---
 for (const [name, js] of MATCHES) {
   await ev(`(() => { ${js} })()`);
-  await sleep(2500);   // 开场动画过去，进入正式对打
+  await sleep(2500);
   result.match[name] = await ev(FPS_PROBE, true);
   await ev(`try { backToMenu(); } catch (e) {}`); await sleep(800);
 }
 
-/* ---------- 和预算比 ---------- */
+// --- Constants & State ---
 const checks = [];
+
+// --- Internal Helpers ---
 const over = (label, value, budget, unit) => checks.push({ label, value, budget: Math.round(budget * 10) / 10, unit, ok: value <= budget });
 const under = (label, value, budget, unit) => checks.push({ label, value, budget: Math.round(budget * 10) / 10, unit, ok: value >= budget, min: true });
+
+// --- Module Execution ---
 over('首页加载到主菜单', result.load.menuMs, BUDGET.load.menuMs * SCALE, 'ms');
+
+// --- Constants & State ---
 const slowest = Object.entries(result.panels).sort((a, b) => b[1].ms - a[1].ms)[0];
+
+// --- Module Execution ---
 for (const [name, p] of Object.entries(result.panels)) over(`面板切换 ${name}`, p.ms, (BUDGET.panels[name] ?? BUDGET.panels.default) * SCALE, 'ms');
 for (const [name, m] of Object.entries(result.match)) {
   const b = BUDGET.match[name];
@@ -173,7 +204,11 @@ console.log(`最慢的面板：${slowest[0]} ${slowest[1].ms} ms`);
 for (const [name, m] of Object.entries(result.match)) console.log(`${name}：${m.fps} fps，95% 帧间隔 ${m.p95} ms，最长一帧 ${m.worst} ms`);
 console.log('');
 for (const c of checks) console.log(`  ${c.ok ? 'ok  ' : 'FAIL'} ${c.label.padEnd(20)} ${String(c.value).padStart(7)} ${c.unit}  预算 ${c.min ? '≥' : '≤'} ${c.budget} ${c.unit}`);
+
+// --- Constants & State ---
 const bad = checks.filter(c => !c.ok);
+
+// --- Module Execution ---
 console.log(`\n${checks.length - bad.length} 项在预算内，${bad.length} 项超出`);
 for (const c of bad) console.log(`::error::性能预算超出：${c.label} ${c.value} ${c.unit}（预算 ${c.min ? '≥' : '≤'} ${c.budget} ${c.unit}）`);
 chrome.kill();

@@ -1,9 +1,5 @@
-/* =====================================================================
-   87 — Shared Modal Host (#uiModalHost)
-   Single unified overlay host adopting #modal2v2, #modalRouge,
-   #modalWorld, #rkInfo, and #rkReveal with mutual exclusion and
-   responsive mobile/tablet containment.
-   ===================================================================== */
+/* src/styles/87-shared-modal-host.css — 87 Shared Modal Host stylesheet. */
+
 .ui-modal-host {
   position: fixed;
   inset: 0;

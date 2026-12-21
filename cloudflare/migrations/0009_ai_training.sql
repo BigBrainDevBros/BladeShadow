@@ -1,4 +1,5 @@
--- 匿名对局训练样本：只存校验后的战斗状态、按键、奖励与模式，不含账号或玩家名称。
+-- cloudflare/migrations/0009_ai_training.sql — 0009 Ai Training SQL.
+
 CREATE TABLE IF NOT EXISTS ai_training_matches (
   id TEXT PRIMARY KEY,
   mode TEXT NOT NULL,
@@ -8,6 +9,3 @@ CREATE TABLE IF NOT EXISTS ai_training_matches (
 );
 CREATE INDEX IF NOT EXISTS idx_ai_training_received ON ai_training_matches (received_at);
 
--- 回滚：
--- DROP TABLE ai_training_matches;
--- DELETE FROM schema_migrations WHERE id = 9;

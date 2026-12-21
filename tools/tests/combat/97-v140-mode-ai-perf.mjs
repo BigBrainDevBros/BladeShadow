@@ -1,3 +1,6 @@
+/** @module tools/tests/combat/97-v140-mode-ai-perf.mjs — 97 V140 Mode Ai Perf module. */
+
+// --- Public API & Implementation ---
 export default [
   {
     name: 'v1.4.0: resetMatchState clears match-scoped flags and saga/train handlers exist',

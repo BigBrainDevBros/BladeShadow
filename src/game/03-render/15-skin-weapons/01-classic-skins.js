@@ -1,17 +1,16 @@
-// ======================= 皮肤兵器：每款皮肤一把自己的兵器（只换样子，判定、范围、出招都和原皮一样） =======================
-// 本文件：每款皮肤自己的兵器外形（只换样子，判定还是原来的长度），以及几种通用的画法。
-//   skinWeapon：按侠客和皮肤挑兵器画法；下面按侠客分段（剑、双刃、巨剑、枪、扇……）
-//   weapon：普通兵器的画法；hat / topknot / drawWings / drawScarf / drawTrail：帽子、发髻、翅膀、围巾、拖尾
-//   drawParticles / drawProjs / drawPetals：粒子、飞行道具、花瓣的画法
-// 找 bug 提示：兵器画出来和判定对不上属于正常（皮肤只换样子）；判定长度看 02-heroes.js 的 WEAPON_LEN。
+/** @module src/game/03-render/15-skin-weapons/01-classic-skins.js — 01 Classic Skins module. */
+
+// --- Constants & State ---
 const SKIN_WEAP = {};
+
+// --- Internal Helpers ---
 function skinWeapon(ws, sk, L, o, flash, f) {
   const draw = SKIN_WEAP[ws]; if (!draw) return false;
   const g = sk.guard, t = sk.tip, hl = sk.hilt, pf = sk.face || 1;
   const dx = t[0] - g[0], dy = t[1] - g[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, px = -uy * pf, py = ux * pf;
   const T = typeof clock === 'number' ? clock : 0, live = !o && !flash;
-  const P = (s, w = 0) => [g[0] + dx * s + px * w, g[1] + dy * s + py * w];                  // 从护手沿刃走 s（1 是刃尖），往刃口一侧偏 w
-  const At = (b, s, w = 0) => [b[0] + ux * s + px * w, b[1] + uy * s + py * w];              // 从 b 点沿刃的方向走 s 像素
+  const P = (s, w = 0) => [g[0] + dx * s + px * w, g[1] + dy * s + py * w];
+  const At = (b, s, w = 0) => [b[0] + ux * s + px * w, b[1] + uy * s + py * w];
   const fillWith = (build, col) => {
     ctx.beginPath(); build(); ctx.closePath();
     if (o) { ctx.fillStyle = ctx.strokeStyle = L.outline; ctx.lineWidth = 3.4; ctx.stroke(); ctx.fill(); }
@@ -34,21 +33,22 @@ function skinWeapon(ws, sk, L, o, flash, f) {
   ctx.restore();
   return true;
 }
-// ---------- 剑：青锋 ----------
+
+// --- Module Execution ---
 SKIN_WEAP.rain_sword = W => {   // 烟雨：细长青钢剑，刃上一道水纹，护手是一圈涟漪，剑首垂青穗，刃尖挂着水珠
   const { P, poly, bar, live, t, T } = W;
   bar(W.hl, W.g, 4, '#2f4a4c');
   poly([P(0, -2.2), P(0.9, -2), t, P(0.9, 2), P(0, 2.2)], W.lg(W.g, t, [[0, '#7fa9ad'], [0.55, '#d6eef0'], [1, '#ffffff']]));
   poly([P(0.02, -6.5), P(-0.03, -7.5), P(-0.05, 0), P(-0.03, 7.5), P(0.02, 6.5), P(0.0, 0)], '#5f9a9c');
   if (!live) return;
-  ctx.strokeStyle = 'rgba(60,110,115,0.8)'; ctx.lineWidth = 0.9; ctx.beginPath();   // 刃上水纹
+  ctx.strokeStyle = 'rgba(60,110,115,0.8)'; ctx.lineWidth = 0.9; ctx.beginPath();
   for (let i = 0; i <= 14; i++) { const k = 0.05 + i / 14 * 0.8, q = P(k, Math.sin(k * 14 - T * 5) * 0.9); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(190,230,232,0.6)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(...P(-0.03, 0), 4.2, 0, 7); ctx.stroke();   // 护手涟漪
-  ctx.strokeStyle = 'rgba(95,160,150,0.9)'; ctx.lineWidth = 1;   // 剑穗
+  ctx.strokeStyle = 'rgba(190,230,232,0.6)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(...P(-0.03, 0), 4.2, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(95,160,150,0.9)'; ctx.lineWidth = 1;
   const hl = W.hl, sw = Math.sin(T * 4) * 2;
   for (const d of [-1.5, 0, 1.5]) { ctx.beginPath(); ctx.moveTo(hl[0], hl[1]); ctx.quadraticCurveTo(hl[0] + d, hl[1] + 6, hl[0] + d * 1.5 + sw, hl[1] + 13); ctx.stroke(); }
-  const ph = (T * 0.8) % 1, dq = P(0.35 + ph * 0.6, 1.6);   // 一颗水珠沿刃滑到刃尖
+  const ph = (T * 0.8) % 1, dq = P(0.35 + ph * 0.6, 1.6);
   ctx.fillStyle = `rgba(225,248,255,${0.9 - ph * 0.5})`; circle(dq, 1.3);
   const ph2 = (T * 1.1 + 0.4) % 1; ctx.fillStyle = `rgba(200,235,242,${0.8 * (1 - ph2)})`; circle([t[0], t[1] + ph2 * 18], 1.2);
 };
@@ -91,8 +91,11 @@ SKIN_WEAP.qfx_sword = W => {   // 青锋行：素白长剑，剑脊一道青痕�
   for (const d of [0, 2.5]) { ctx.beginPath(); ctx.moveTo(k0[0], k0[1]); ctx.quadraticCurveTo(k0[0] - W.ux * 6 + d, k0[1] + 7, k0[0] - W.ux * 5 + sw + d, k0[1] + 17 - d); ctx.stroke(); }
   ctx.fillStyle = '#e8b04a'; circle(k0, 1.6);
 };
-// ---------- 双刃：绯影 ----------
+
+// --- Internal Helpers ---
 function dualPair(W) { const s = W.sk; return [[W.g, W.t, 1], [s.hb, [s.hb[0] + W.ux * 38, s.hb[1] + W.uy * 38], -1]]; }
+
+// --- Module Execution ---
 SKIN_WEAP.jade_daggers = W => {   // 碧影：一对柳叶翠玉短刃
   const pr = dualPair(W);
   W.bar(W.hl, W.g, 4, '#1c3a2c');
@@ -143,7 +146,6 @@ SKIN_WEAP.phantom_kunai = W => {   // 幻灵：一对青白苦无，身后拖着
     ctx.strokeStyle = '#7fe8ff'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(a[0] - ex / el * 3, a[1] - ey / el * 3, 2.6, 0, 7); ctx.stroke();
   }
 };
-// ---------- 巨剑：铁山 ----------
 SKIN_WEAP.bronze_cleaver = W => {   // 青铜：宽背大刀，刀身铸着饕餮回纹，长着铜绿
   const { P, poly, bar, live, t } = W;
   bar(W.hl, W.g, 5, '#3a2a1e');
@@ -183,7 +185,6 @@ SKIN_WEAP.shura_blade = W => {   // 修罗：锯齿鬼刃，刃口一排血牙�
   ctx.globalCompositeOperation = 'lighter';
   for (let k = 0; k < 3; k++) { const fl = 6 + Math.sin(T * 22 + k * 2) * 2.5, b = P(0.84 + k * 0.05, 0); ctx.fillStyle = `rgba(255,${90 + k * 40},40,0.55)`; ctx.beginPath(); ctx.moveTo(b[0] - 3, b[1]); ctx.quadraticCurveTo(b[0], b[1] - fl * 1.4, b[0] + 1, b[1] - fl * 1.7); ctx.quadraticCurveTo(b[0] + 2, b[1] - fl * 0.6, b[0] + 3, b[1]); ctx.fill(); }
 };
-// ---------- 枪：凌霜 ----------
 SKIN_WEAP.plum_spear = W => {   // 红梅：朱漆枪杆缠金箍，银枪头上錾一朵梅花，红缨蓬松
   const { At, t, bar, live, T } = W, back = At(W.g, -36), head0 = At(t, -22);
   bar(back, head0, 3.2, '#9a1e34');
@@ -224,8 +225,11 @@ SKIN_WEAP.dragon_spear = W => {   // 沧龙：蛇形游龙枪头，龙口吞刃�
   ctx.strokeStyle = '#e8c45a'; ctx.lineWidth = 1.2; for (let s = -34; s > -70; s -= 6) line(At(t, s, -2), At(t, s - 3, 2));
   ctx.strokeStyle = 'rgba(40,120,220,0.85)'; ctx.lineWidth = 0.9; ctx.beginPath(); for (const q of l1) ctx.lineTo(q[0], q[1]); ctx.lineTo(...t); ctx.stroke();
 };
-// ---------- 扇：流云 ----------
+
+// --- Internal Helpers ---
 function fanSector(W, r, a0, a1) { const g = W.g; ctx.moveTo(g[0], g[1]); ctx.arc(g[0], g[1], r, a0, a1); }
+
+// --- Module Execution ---
 SKIN_WEAP.dusk_fan = W => {   // 晚霞：扇面一片晚霞，从金到橘到紫，扇骨深褐
   const { g, live } = W, a = Math.atan2(W.uy, W.ux);
   W.bar(W.hl, g, 3.4, '#5a2a1a');
@@ -272,7 +276,7 @@ SKIN_WEAP.fox_fan = W => {   // 狐火：一面圆圆的火光扇面，上面三
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = 'rgba(255,120,60,0.3)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(g[0], g[1], R, 0, 7); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,225,190,0.85)'; ctx.lineWidth = 1.1; ctx.stroke();
-    for (const [k, a] of [[3, 0.3], [2, 0.5], [1, 0.75]]) for (let i = 0; i < 3; i++) fillTri(tri(spin + i * 2.094 - k * 0.5 * W.pf), `rgba(255,${120 + k * 20},70,${a})`);   // 重影：越旧越淡
+    for (const [k, a] of [[3, 0.3], [2, 0.5], [1, 0.75]]) for (let i = 0; i < 3; i++) fillTri(tri(spin + i * 2.094 - k * 0.5 * W.pf), `rgba(255,${120 + k * 20},70,${a})`);
     ctx.restore();
   }
   for (let i = 0; i < 3; i++) { const pts = tri(spin + i * 2.094); fillTri(pts, W.flash ? '#fff' : W.lg(pts[2], pts[1], [[0, '#fff8ee'], [0.5, '#ffb07a'], [1, '#ff4a1a']])); }
@@ -283,7 +287,8 @@ SKIN_WEAP.fox_fan = W => {   // 狐火：一面圆圆的火光扇面，上面三
   const sw = Math.sin(T * 3.5) * 2.5, k0 = W.hl; ctx.strokeStyle = '#ff4a2a'; ctx.lineWidth = 1.5;
   for (const d of [0, 2.2]) { ctx.beginPath(); ctx.moveTo(k0[0], k0[1]); ctx.quadraticCurveTo(k0[0] - W.ux * 4 + d, k0[1] + 6, k0[0] - W.ux * 3 + sw + d, k0[1] + 14 - d); ctx.stroke(); }
 };
-// ---------- 拳套：雷鸣 ----------
+
+// --- Internal Helpers ---
 function fistPlates(W, fn) {
   const sk = W.sk;
   for (const [h, sz] of [[sk.hf, 1], [sk.hb, 0.92]]) {
@@ -292,6 +297,8 @@ function fistPlates(W, fn) {
     fn(Q, h, sz);
   }
 }
+
+// --- Module Execution ---
 SKIN_WEAP.violet_gauntlet = W => {   // 紫电：棱角分明的紫铁拳套，拳面刻着雷纹，周围噼啪跳电
   fistPlates(W, (Q, h) => {
     W.poly([Q(7, 6.5), Q(7, -6.5), Q(-5, -5.5), Q(-6, 0), Q(-5, 5.5)], '#4a2a8a');
@@ -325,8 +332,11 @@ SKIN_WEAP.vajra_gauntlet = W => {   // 金刚：金拳套，拳前三股金刚�
     ctx.strokeStyle = 'rgba(120,60,0,0.8)'; ctx.lineWidth = 1; line(Q(5.5, -5.5), Q(5.5, 5.5)); line(Q(0, -5.8), Q(0, 5.8));
   });
 };
-// ---------- 笔：墨羽 ----------
+
+// --- Internal Helpers ---
 function brushTip(W, col) { const { At, t } = W; W.fillWith(() => { ctx.moveTo(...At(t, -12, -3.4)); ctx.quadraticCurveTo(...At(t, -2, -6.8), ...At(t, 2.5)); ctx.quadraticCurveTo(...At(t, -2, 6.8), ...At(t, -12, 3.4)); }, col); }
+
+// --- Module Execution ---
 SKIN_WEAP.cinnabar_brush = W => {   // 朱砂：朱漆笔杆，笔头蘸满朱砂往下滴，杆上系一道黄符
   const { At, t, hl, bar, live, T } = W;
   bar(hl, At(t, -11), 4.2, '#9a2016');
@@ -358,7 +368,8 @@ SKIN_WEAP.star_brush = W => {   // 星墨：夜蓝笔杆缀着星点，笔头从
   ctx.globalCompositeOperation = 'lighter';
   for (const [k, s, w] of [[0, 4, 6], [1, -4, -8], [2, 8, -3]]) { const tw = Math.max(0, Math.sin(T * 3 + k * 2.3)); if (tw > 0.1) glint(...At(t, s, w), 2 + tw * 3.5, '140,210,255', tw); }
 };
-// ---------- 月刃：月华 ----------
+
+// --- Internal Helpers ---
 function moonCrescent(W, R, col, jag) {
   const { At, t } = W, c = At(t, -6), a = Math.atan2(W.uy, W.ux), c2 = At(c, -3.2);
   W.fillWith(() => {
@@ -369,6 +380,8 @@ function moonCrescent(W, R, col, jag) {
   return [c, a];
 }
 function moonBlade(W, col, hilt) { const { P, t } = W; W.bar(W.hl, W.g, 4.5, hilt); W.poly([P(0, -2), P(0.86, -1.7), t, P(0.86, 1.7), P(0, 2)], col); }
+
+// --- Module Execution ---
 SKIN_WEAP.sakura_moon = W => {   // 樱月：粉白月刃，护手开一朵樱花
   moonBlade(W, '#ffe6f0', '#7a3050');
   const [c, a] = moonCrescent(W, 11, W.lg(W.At(W.t, -14), W.At(W.t, 6), [[0, '#ff8ab8'], [1, '#fff2f8']]));
@@ -392,13 +405,16 @@ SKIN_WEAP.frost_moon = W => {   // 霜华：冰晶月刃，外沿结满冰牙
   ctx.strokeStyle = 'rgba(110,170,230,0.8)'; ctx.lineWidth = 0.9; line(W.P(0.05), W.P(0.85));
   const tw = 0.5 + 0.5 * Math.sin(W.T * 4); glint(c[0] + Math.cos(a) * 12, c[1] + Math.sin(a) * 12, 2.5 + tw * 2, '200,240,255', 0.5 + tw * 0.4);
 };
-// ---------- 羽刃：燕翎 ----------
+
+// --- Internal Helpers ---
 function featherVane(W, bulge, inner, n, edgeFn) {
   const { g, t, px, py } = W, m = [(g[0] + t[0]) / 2, (g[1] + t[1]) / 2], c1 = [m[0] + px * bulge, m[1] + py * bulge], c2 = [m[0] - px * inner, m[1] - py * inner];
   const bz = (c, u) => [(1 - u) * (1 - u) * g[0] + 2 * (1 - u) * u * c[0] + u * u * t[0], (1 - u) * (1 - u) * g[1] + 2 * (1 - u) * u * c[1] + u * u * t[1]];
   const outer = []; for (let i = 0; i <= n; i++) { const u = i / n, p = bz(c1, u), e = edgeFn ? edgeFn(i, u) : 0; outer.push([p[0] + px * e, p[1] + py * e]); }
   return { outer, c2, bz, c1 };
 }
+
+// --- Module Execution ---
 SKIN_WEAP.raven_feather = W => {   // 玄羽：乌鸦黑羽刃，外沿一道道羽缝，泛着蓝紫的光泽
   W.bar(W.hl, W.g, 4, '#20202a');
   const V = featherVane(W, 11, 2.5, 12, i => (i % 3 === 1 && i < 11 ? -2.6 : 0));
@@ -424,13 +440,16 @@ SKIN_WEAP.owl_feather = W => {   // 雪鸮：宽圆的雪白鸮羽，横着几�
   for (const u of [0.3, 0.45, 0.6, 0.75]) { const p = V.bz(V.c1, u), q = [W.g[0] + (W.t[0] - W.g[0]) * u, W.g[1] + (W.t[1] - W.g[1]) * u]; line([q[0] + (p[0] - q[0]) * 0.25, q[1] + (p[1] - q[1]) * 0.25], [q[0] + (p[0] - q[0]) * 0.8, q[1] + (p[1] - q[1]) * 0.8]); }
   ctx.strokeStyle = 'rgba(120,180,230,0.8)'; ctx.lineWidth = 0.9; line(W.g, W.t);
 };
-// ---------- 箫：玉箫 ----------
+
+// --- Internal Helpers ---
 function fluteBody(W, col, bands, bandC) {
   const { hl, t } = W, F = (s, w = 0) => [hl[0] + (t[0] - hl[0]) * s + W.px * w, hl[1] + (t[1] - hl[1]) * s + W.py * w];
   W.bar(hl, t, 4.6, col);
   if (W.live) { ctx.strokeStyle = bandC; ctx.lineWidth = 2; for (const s of bands) line(F(s, -2.8), F(s, 2.8)); ctx.fillStyle = 'rgba(30,40,60,0.8)'; for (let k = 0.42; k < 0.9; k += 0.12) circle(F(k), 1.1); }
   return F;
 }
+
+// --- Module Execution ---
 SKIN_WEAP.snow_flute = W => {   // 雪箫：白玉箫，冰蓝箍，穗子底下坠一枚雪花
   const F = fluteBody(W, '#f4fbff', [0.12, 0.92], '#9fd8ff');
   if (!W.live) return;
@@ -449,7 +468,8 @@ SKIN_WEAP.bell_flute = W => {   // 钧天：金箫，三道金箍，穗子上挂
     ctx.fillStyle = '#8a5a10'; circle([end[0], end[1] + 4.6], 0.9);
   }
 };
-// ---------- 葫芦：醉翁 ----------
+
+// --- Internal Helpers ---
 function gourdParts(W) {
   const sk = W.sk, up = sk.hb[1] < sk.neck[1] + 4, gp = up ? [sk.hb[0] + sk.face * 6, sk.hb[1] - 2] : [sk.hb[0], sk.hb[1] + 10];
   const top = up ? [gp[0] + sk.face * 5, gp[1] - 4] : [gp[0], gp[1] - 5], bot = up ? [gp[0] - sk.face * 6, gp[1] + 6] : [gp[0], gp[1] + 7];
@@ -457,6 +477,8 @@ function gourdParts(W) {
   ctx.fillStyle = W.flash ? '#fff' : '#e8d2a6'; circle(sk.hf, 6);
   return { top, bot, mid: [(top[0] + bot[0]) / 2, (top[1] + bot[1]) / 2] };
 }
+
+// --- Module Execution ---
 SKIN_WEAP.amber_gourd = W => {   // 琥珀：半透明的琥珀葫芦，里面晃着酒，腰上缠一圈青藤
   const G = gourdParts(W); if (!G) return;
   const { top, bot, mid } = G;
@@ -480,7 +502,6 @@ SKIN_WEAP.jade_gourd = W => {   // 酒剑仙：青玉葫芦刻着云纹，葫芦
   ctx.globalCompositeOperation = 'lighter';
   for (let k = 0; k < 3; k++) { const u = (W.T * 0.7 + k / 3) % 1, p = [top[0] + Math.sin(u * 6 + k) * 4, top[1] - 5 - u * 16]; ctx.fillStyle = `rgba(150,240,255,${0.35 * (1 - u)})`; circle(p, 2.5 + u * 3); }
 };
-// ---------- 新三侠专属与绝世兵器：素丝、惊雀、天罗星杼、幽夜星魄、极星乾坤 ----------
 SKIN_WEAP.silk_spindle = W => {   // 素丝：粉玉银丝飞梭
   const { sk, L, o, flash, ux, uy, g } = W;
   const spinDraw = (pt, ang) => {
@@ -516,15 +537,12 @@ SKIN_WEAP.star_spindle = W => {   // 天罗星杼（★绝世）：织女金翼�
       ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-3, -7); ctx.lineTo(20, 0); ctx.lineTo(-3, 7); ctx.closePath(); ctx.fill();
       ctx.restore(); return;
     }
-    // 外层鎏金凤翼护翼
     ctx.fillStyle = '#ffd24a';
     ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-2, -6.2); ctx.lineTo(10, 0); ctx.lineTo(-2, 6.2); ctx.closePath(); ctx.fill();
-    // 主梭流光星晶刃体
     const gr = ctx.createLinearGradient(-19, 0, 19, 0);
     gr.addColorStop(0, '#ffd6fa'); gr.addColorStop(0.5, '#ffffff'); gr.addColorStop(1, '#ff7ad9');
     ctx.fillStyle = flash ? '#fff' : gr;
     ctx.beginPath(); ctx.moveTo(-19, 0); ctx.lineTo(0, -3.8); ctx.lineTo(19, 0); ctx.lineTo(0, 3.8); ctx.closePath(); ctx.fill();
-    // 梭心紫金八角星核
     ctx.fillStyle = '#4a148c'; circle([0, 0], 3.2);
     ctx.fillStyle = '#ffd24a'; circle([0, 0], 1.8);
     ctx.strokeStyle = 'rgba(255,235,160,0.95)'; ctx.lineWidth = 1.1; line([-17, 0], [17, 0]);
@@ -546,24 +564,19 @@ SKIN_WEAP.star_spindle = W => {   // 天罗星杼（★绝世）：织女金翼�
 };
 SKIN_WEAP.star_mistblade = W => {   // 幽夜星魄（★绝世）：冥魄断界星渊太刀，镂空星轨血槽 + 冥角护手 + 刃尖幽蓝星芒
   const { P, poly, bar, live, t, g, hl, T, o, flash, L } = W;
-  // 刀柄与柄首幽蓝魂晶
   bar(hl, g, 4.6, '#091520');
   if (!o) { ctx.fillStyle = '#5ef0ff'; circle(hl, 2.6); }
-  // 镂空双翼冥角刀镡（护手）
   poly([P(0.04, -8.5), P(-0.03, -4.5), P(-0.05, 0), P(-0.03, 4.5), P(0.04, 8.5), P(0.01, 0)], '#0d2638');
   if (!o) {
     ctx.strokeStyle = '#7feeff'; ctx.lineWidth = 1.2;
     line(P(0.03, -8), P(0.03, 8));
     ctx.fillStyle = '#ffffff'; circle(P(0.01, 0), 2.0);
   }
-  // 双层弧光星渊刀身（背厚刃薄，带深空渐变与刃口寒芒）
   const gr = ctx.createLinearGradient(g[0], g[1], t[0], t[1]);
   gr.addColorStop(0, '#091826'); gr.addColorStop(0.38, '#1a4e6e'); gr.addColorStop(0.78, '#5ef0ff'); gr.addColorStop(1, '#ffffff');
   poly([P(0, -2.8), P(0.65, -3.1), P(0.92, -2.2), t, P(0.88, 2.4), P(0, 2.5)], gr);
-  // 刀脊黑曜加固棱线
   poly([P(0, -2.8), P(0.82, -2.5), P(0.82, -0.6), P(0, -0.8)], '#07131e');
   if (!live) return;
-  // 刀身流动的星脉裂纹与刀尖星魄寒芒
   ctx.strokeStyle = 'rgba(160,248,255,0.9)'; ctx.lineWidth = 1.1; ctx.beginPath();
   for (let i = 0; i <= 14; i++) { const k = 0.06 + i / 14 * 0.86, q = P(k, Math.sin(k * 18 - T * 7) * 0.9); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }
   ctx.stroke();
@@ -578,7 +591,6 @@ SKIN_WEAP.star_magnet = W => {   // 极星乾坤（★绝世）：掌托阴阳�
   const colA = pol > 0 ? '#ffb24a' : '#5ef0ff';
   const colB = pol > 0 ? '#ff5a3c' : '#3a68ff';
   for (const [p, r, isFront] of [[sk.hf, 9.2, true], [sk.hb, 8.0, false]]) {
-    // 外层紫金星盘底座与旋转刻度十字
     ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.arc(p[0], p[1], r + 2.4, 0, Math.PI * 2); ctx.stroke();
     const rot = T * (isFront ? 2.2 : -1.8);
@@ -586,7 +598,6 @@ SKIN_WEAP.star_magnet = W => {   // 极星乾坤（★绝世）：掌托阴阳�
       const a = rot + k * Math.PI / 2;
       line([p[0] + Math.cos(a) * (r - 1), p[1] + Math.sin(a) * (r - 1)], [p[0] + Math.cos(a) * (r + 3.8), p[1] + Math.sin(a) * (r + 3.8)]);
     }
-    // 中心发光磁极星核
     const gr = ctx.createRadialGradient(p[0] - r * 0.25, p[1] - r * 0.25, 1, p[0], p[1], r);
     gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, colA); gr.addColorStop(1, colB);
     ctx.fillStyle = flash ? '#fff' : gr; circle(p, r);

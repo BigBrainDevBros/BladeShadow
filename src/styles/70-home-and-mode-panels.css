@@ -1,6 +1,5 @@
-/* 第 7 层（最后加载）：全服肉鸽选秘卷、首页三大入口、横屏手机、纯键盘模式、木人试剑、
-   模式大厅、对战页、习武、地图战报、顿悟密卷。最后加载，所以这里的规则优先级最高。 */
-/* 全服肉鸽：共选秘卷 */
+/* src/styles/70-home-and-mode-panels.css — 70 Home And Mode Panels stylesheet. */
+
 .world-vote { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: calc(100vw - 24px); pointer-events: auto; }
 .world-vote .wv-h { font-size: 12px; color: #e9c46a; background: rgba(10,10,16,.78); padding: 3px 10px; border-radius: 10px; }
 .world-vote .wv-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
@@ -28,8 +27,6 @@
 .world-teleport .wt-btn { font-size: 12px; padding: 4px 10px; border-radius: 6px; background: var(--seal); color: #fff; border: 0; cursor: pointer; white-space: nowrap; font-family: var(--title); }
 .world-teleport .wt-btn:hover { filter: brightness(1.15); }
 
-
-/* ---------- 首页：左边三大入口（对战、肉鸽、开放世界）+ 一排次入口；右栏只放会变的东西（天魔讨伐、今日任务、版本动态） ---------- */
 .home-entries { position: absolute; left: 6vw; top: calc(12% + 34px + clamp(92px, 12vw, 162px) + 40px); z-index: 2;
   display: flex; flex-direction: column; gap: 10px; width: 340px; max-width: calc(100vw - 32px); }
 .menuscr .home-entries .mcard.mcard { position: relative; left: auto; top: auto; width: 100%; min-width: 0; max-width: none; }
@@ -55,13 +52,13 @@
 .mw-panel .rk-info-head { justify-content: space-between; gap: 12px; }
 .world-line button { padding: 4px 12px; font-size: var(--fs-sm); }
 @media (max-height: 700px) { .home-side .home-news { display: none; } }
-@media (max-height: 700px) { .menuscr .ver { left: auto; right: 16px; text-align: right; } }   /* 矮屏：版本行挪到右下角，别压在侠客脚下的按钮上 */   /* 矮屏：右栏放不下就先收起版本动态，免得卡片顶到导航栏下面 */
-@media (max-height: 700px) and (min-height: 521px) {   /* 1024x640 这类：标题、入口都收紧一点，次入口不压到底 */
+@media (max-height: 700px) { .menuscr .ver { left: auto; right: 16px; text-align: right; } }      
+@media (max-height: 700px) and (min-height: 521px) {   
   .home-entries { top: calc(12% + 34px + clamp(92px, 12vw, 162px) + 30px); gap: 8px; }
   .menuscr .home-entries .mcard.mcard { padding-top: 12px; padding-bottom: 12px; }
   .menuscr .home-entries .mcard.left { padding-top: 9px; padding-bottom: 9px; }
 }
-/* 横屏手机（844x390）：只留一行小标签、三大入口和中间的侠客；次入口在顶栏里都有 */
+
 @media (max-height: 520px) {
   .menuscr .mtitle, .home-tag { display: none; }
   .home-kicker { top: 10px; left: 16px; right: 16px; gap: 8px; flex-wrap: nowrap; overflow: hidden; }
@@ -73,7 +70,7 @@
   .menuscr .home-entries .mcard.mcard::after { top: 10px; right: 12px; width: 20px; height: 20px; font-size: 13px; }
   .home-hero { top: auto !important; bottom: 8px; }
 }
-/* 纯键盘模式：快捷键说明（? / F1）和左下角的提示 */
+
 .kb-help { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: 16px; background: var(--scrim); }
 .kb-help[hidden] { display: none; }
 .kb-help-box { width: min(680px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 18px 22px; background: var(--panel2); border: 1px solid rgba(233,196,106,.35); border-radius: var(--r-md); box-shadow: var(--sh-pop); }
@@ -90,7 +87,6 @@
   color: var(--gold); background: rgba(13,21,30,.82); border: 1px solid rgba(233,196,106,.45); border-radius: var(--r-pill); }
 body.kb-only.has-nav .kb-hint { display: block; }
 
-/* 木人试剑：对手行为栏（src/game/05-ui/21-buttons-02-training.js） */
 .dummy-bar-btn { position: fixed; left: calc(16px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 16; padding: 7px 14px; border-radius: 18px; border: 1px solid rgba(233,196,106,.55); background: rgba(10,10,24,.72); color: #f4ecd8; font: 600 13px var(--body); cursor: pointer; }
 .dummy-bar-btn:hover, .dummy-bar-btn:focus-visible { background: rgba(233,196,106,.22); }
 .dummy-bar-btn.hidden, .dummy-bar.hidden { display: none; }
@@ -136,7 +132,7 @@ body.touchdev .dummy-bar-btn { display: none; }
 .dummy-feat-chip span { opacity: .75; }
 .dummy-feat-chip.sel { background: rgba(233,196,106,.22); border-color: #e9c46a; color: #f4ecd8; }
 .dummy-feat-chip.sel b { color: #e9c46a; }
-/* 模式大厅：所有玩法分类管理（#singleTabs），上面是电脑境界 */
+
 .single-nav-deck.play-deck { padding: 8px; width: min(780px, 100%); margin: 0 auto; box-sizing: border-box; }
 .xiwu-category-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
 .xiwu-cat-btn { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-items: center; text-align: left;
@@ -201,13 +197,13 @@ body.touchdev .dummy-bar-btn { display: none; }
   .xiwu-cards-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .xiwu-cards-row button { padding: 6px 8px; min-height: 44px; }
 }
-/* 首页换侠客：按钮在正中侠客的名字下面，头像一排从按钮上方弹出 */
+
 .hh-swapwrap { position: relative; }
 .hh-swapwrap .hh-pick { z-index: 5; }
-/* 离线版没有联机：不显示「匹配对战」，「习武」当主按钮 */
+
 body.offline #mMatch { display: none !important; }
-#levels .lv-sub { white-space: normal; max-width: 100%; }   /* 英文说明比中文长：折行，不伸出按钮 */
-/* 对战页：一张 3v3 卡，里面并排快速匹配、排位赛、好友约战 */
+#levels .lv-sub { white-space: normal; max-width: 100%; }   
+
 .tag-portal { position: relative; border: 1px solid rgba(255,70,85,.35); border-radius: 12px; padding: 14px 16px 16px; background: linear-gradient(160deg, rgba(40,18,26,.55), rgba(12,14,26,.75)); }
 .tag-portal .tp-head { display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; column-gap: 12px; margin-bottom: 10px; }
 .tag-portal .tp-head .mm-kicker { grid-column: 1 / -1; justify-self: start; margin-bottom: 3px; }
@@ -234,7 +230,6 @@ body.offline #mMatch { display: none !important; }
 @media (max-width: 1160px) { .tag-portal .tp-cards { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .tag-portal { padding: 12px; } .tag-portal .tp-head { grid-template-columns: auto 1fr; } }
 
-
 .xiwu-presets { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-top:7px; }
 .xiwu-presets label { font-size:12px; color:var(--dim); }
 .xiwu-presets select { max-width:min(230px, 50vw); min-height:32px; padding:4px 8px; border:1px solid rgba(255,255,255,.18); border-radius:5px; background:rgba(8,10,18,.8); color:var(--ink); font:inherit; }
@@ -259,7 +254,6 @@ body.offline #mMatch { display: none !important; }
 .end-qol-row { justify-content: flex-end; margin: 4px 0 8px; }
 @media (max-width: 680px) { .end-review-grid { grid-template-columns: 1fr; } }
 
-/* XiWu studio: modes on the left, the selected practice on the right. */
 #single .singlep { max-width: min(1360px, 96vw); }
 #single .mode-title-wrap { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; text-align: left; max-width: none; margin: 0 0 10px; }
 #single .mode-title-wrap h2 { margin: 0; font-size: clamp(26px, 3.2vw, 38px); }
@@ -324,7 +318,6 @@ body.offline #mMatch { display: none !important; }
   #single .xiwu-cat-btn .cat-desc { display: none; }
 }
 
-/* ======================= 地图战报与通览 (Map Briefing) ======================= */
 .map-briefing-scr {
   display: flex;
   align-items: center;
@@ -373,7 +366,6 @@ body.offline #mMatch { display: none !important; }
 .mb-hint { font-size: 12px; color: var(--dim); }
 .mb-continue-btn { padding: 8px 24px; font-size: 16px; letter-spacing: 1px; min-width: 170px; }
 
-/* ======================= 顿悟密卷 (Insight Scroll Draft) ======================= */
 .buff-draft-scr {
   display: flex;
   align-items: center;
@@ -466,7 +458,6 @@ body.offline #mMatch { display: none !important; }
   .bd-card { min-height: 145px; }
 }
 
-/* ======================= 天枢城 · 守境（独立 2D 俯视角世界与 HUD） ======================= */
 #bastionGame { position: fixed; inset: 0; z-index: 9998; background: #090d14; overflow: hidden; font-family: var(--body); color: #efe8d8; }
 #bastionGame.hidden { display: none !important; }
 #bastionCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }

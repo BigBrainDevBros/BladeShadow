@@ -1,14 +1,15 @@
+/** @module src/game/02-combat/04-ults/moyu.js — Moyu module. */
+
 Object.assign(ULTS, {
-  // ---- 墨羽 · 大招 E：符阵（inkdragon） ----
   inkdragon: { name: '符阵', desc: `把攒下的符全部烧掉：整张图化作一张宣纸，全场一览无余，对手被朱砂染红，头顶的符轰然炸开。全图命中、不可格挡，伤害 = ${FU_BASE} + 每张符 ${FU_PER}（最多 ${FU_BASE + FU_PER * FU_MAX}）。`,
     begin(f) {
       f.sp = 'cast'; f.spPose = 'my_stroke'; f.invul = 0.2; SFX.superOn();
-      f.spN = f.fu || 0; f.fu = 0;   // 符全部烧掉，记下这次烧了几张
+      f.spN = f.fu || 0; f.fu = 0;
     },
     update(f, foe) {
       if (f.t >= 0.25) f.spPose = 'my_paint';
-      const foes = foesOf(f).filter(e => e && e.hp > 0);   // 全图命中：2v2 里两个对手都会炸
-      const wait = foes.some(e => e.invul > 0) && f.t < 2.4;   // 对手正无敌（比如也在放大招）就等它结束再炸，最多多等一秒多
+      const foes = foesOf(f).filter(e => e && e.hp > 0);
+      const wait = foes.some(e => e.invul > 0) && f.t < 2.4;
       if (f.t >= 0.95 && !f.hitDone && !wait) {
         f.hitDone = true; f.fuT = f.t;
         const n = f.spN || 0;

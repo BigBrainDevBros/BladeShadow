@@ -1,5 +1,6 @@
+/** @module src/game/02-combat/03-skills/chixiao.js — Chixiao module. */
+
 Object.assign(SKILLS, {
-  // ---- 炽霄 · Q：烈焰突刺（flamehalberd） ----
   flamehalberd: { name: '烈焰突刺', cd: 6, pass: true, nofric: true, desc: '挺起火耙冲刺，命中引燃对手。',
     start(f) { f.vx = 0; },
     update(f, foe) {
@@ -14,7 +15,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['qf_charge', 26] : f.skPh === 1 ? ['qf_thrust', 56] : ['idle', 14],
     ai: (me, foe, d) => d > 110 && d < 320 },
-  // ---- 炽霄 · R：炎轮扫荡（blazering） ----
   blazering: { name: '炎轮扫荡', cd: 5.5, desc: '横抡火耙，卷出的火轮挑飞近处对手并点燃他们。',
     start(f) { f.vx = 0; },
     update(f, foe) {

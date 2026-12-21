@@ -1,15 +1,13 @@
-// ======================= 输入 =======================
-// 本文件：键盘输入和联机的公共部分。
-//   1. 输入：Ctrl（一位玩家这一帧按了什么）、默认和自定义键位、隐藏的设置点击
-//   2. 联机：NET 状态、连上 / 断开 / 离开、系统消息、掉线后电脑接管或判胜
-//   3. 帧同步：snapshot / applySnapshot（整局状态）、onNetMsg 收消息、netTick 每帧收发、setupNetMatch 开局
-// 回滚联机的核心（存档、重算）在 src/game/01-engine/20-rollback.js，点对点连接在 src/net-p2p.js。
-// 找 bug 提示：联机两边画面不一样，先跑 node tools/tests/netplay-test.mjs，它会指出第一处不一致的字段。
+/** @module src/game/01-engine/06-input-net.js — 06 Input Net module. */
+
+// --- Constants & State ---
 let clock = 0;
 const DROP_TAP_MS = 280;
+
+// --- Internal Helpers ---
 class Ctrl {
   constructor() { this.held = { left: false, right: false, down: false, atk: false, jump: false }; this.atkT = 0; this.buf = {}; this.lastDownTap = 0; }
-  press(a) { if (a === 'heavy') return; this.buf[a] = clock; if (this.rec) this.rec.push(a); }   // 重斩已取消
+  press(a) { if (a === 'heavy') return; this.buf[a] = clock; if (this.rec) this.rec.push(a); }
   tapDown(now = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
     if (this.lastDownTap > 0 && now - this.lastDownTap <= DROP_TAP_MS) {
       this.lastDownTap = 0;
@@ -22,8 +20,8 @@ class Ctrl {
   consume(a) { const t = this.buf[a]; if (t !== undefined && clock - t <= BUF) { delete this.buf[a]; return true; } return false; }
   clear() { this.buf = {}; this.held.left = this.held.right = this.held.down = this.held.atk = this.held.jump = false; this.held.aim = 0; this.lastDownTap = 0; }
 }
-// 1P 攻击用鼠标（左键攻击/蓄力，右键重斩）或者 X 键（按住蓄力），其余用键盘；2P 全键盘
-// X 不和 2P、3P、4P 的任何键重复，同一台电脑多人玩时也不打架
+
+// --- Constants & State ---
 const DEFAULT_1P_KEYS = {
   left: 'KeyA', right: 'KeyD', jump: 'KeyW', jump2: 'Space', down: 'KeyS',
   atk: 'KeyX', dash: 'ShiftLeft', special: 'KeyE', skill: 'KeyQ', skill2: 'KeyR',
@@ -32,13 +30,17 @@ const DEFAULT_1P_KEYS = {
   stance: 'KeyZ', relicStance: 'KeyM', feint: 'KeyC', parry: 'KeyF', pet: 'KeyV',
   lock: 'KeyG', beacon: 'KeyB', rally: 'KeyT', scoreboard: 'Tab',
   orderFocus: 'Digit1', orderProtect: 'Digit2', orderSpread: 'Digit3', orderAuto: 'Digit4',
-  cmdSelect: 'KeyY', cmdRole: 'KeyN'   // 统帅：选队友 / 给他分任务（Tab 开关战术面板）
+  cmdSelect: 'KeyY', cmdRole: 'KeyN'
 };
 let custom1PKeys = { ...DEFAULT_1P_KEYS };
+
+// --- Module Execution ---
 try {
   const savedKeys = JSON.parse(localStorage.getItem('renying-1p-keys') || '{}');
   if (savedKeys && typeof savedKeys === 'object') custom1PKeys = { ...DEFAULT_1P_KEYS, ...savedKeys };
 } catch (e) {}
+
+// --- Internal Helpers ---
 function keyLabel(code) {
   if (!code) return '无';
   if (code.startsWith('Key')) return code.slice(3);
@@ -60,12 +62,16 @@ function keyLabel(code) {
   if (code === 'NumpadDivide') return 'Num /';
   return code;
 }
+
+// --- Constants & State ---
 const KEYS = [
   {},
   { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'down', KeyK: 'atk', KeyJ: 'dash', KeyO: 'skill2', KeyI: 'special', KeyU: 'skill', KeyL: 'stance', Semicolon: 'relicStance' },
   { KeyF: 'left', KeyH: 'right', KeyT: 'jump', KeyG: 'down', KeyC: 'atk', KeyV: 'dash', KeyB: 'skill', KeyN: 'skill2', KeyM: 'special', KeyP: 'stance' },
   { Numpad4: 'left', Numpad6: 'right', Numpad8: 'jump', Numpad5: 'down', Numpad1: 'atk', Numpad2: 'dash', Numpad7: 'skill', Numpad9: 'skill2', Numpad3: 'special', Numpad0: 'stance', NumpadDecimal: 'relicStance' },
 ];
+
+// --- Internal Helpers ---
 function applyCustomKeys() {
   KEYS[0] = {};
   for (const [act, code] of Object.entries(custom1PKeys)) {
@@ -74,21 +80,24 @@ function applyCustomKeys() {
       KEYS[0][code] = realAct;
     }
   }
-  // 无小键盘 / MacBook 兼容别名：仅在默认键位且目标键未被其他动作占用时挂载
   if (custom1PKeys.qiSurge === 'NumpadAdd' && !KEYS[0].BracketRight) KEYS[0].BracketRight = 'qiSurge';
   if (custom1PKeys.chainBreak === 'NumpadMultiply' && !KEYS[0].Backslash) KEYS[0].Backslash = 'chainBreak';
   if (custom1PKeys.qiYield === 'Minus' && !KEYS[0].NumpadSubtract) KEYS[0].NumpadSubtract = 'qiYield';
   if (custom1PKeys.riposte === 'Slash' && !KEYS[0].NumpadDivide) KEYS[0].NumpadDivide = 'riposte';
 }
+
+// --- Module Execution ---
 applyCustomKeys();
+
+// --- Constants & State ---
 const human = [new Ctrl(), new Ctrl(), new Ctrl(), new Ctrl()];
 
-// Session-only hidden player automation. Decisions are sent as ordinary local inputs.
-// 要在几秒内连点 12 下才算：开启后 AI 协助战斗，但玩家手动按键、鼠标、触屏与 1/2/3 战术指令始终完全可用
 let secretSettingsClicks = 0, secretLastClick = 0, secretEnabled = false, secretBrain = null;
 let secretHumanUntil = 0;
 const secretHumanHeld = { left: false, right: false, down: false, atk: false, jump: false };
 const SECRET_TACTICAL_ACTS = new Set(['orderFocus', 'orderProtect', 'orderSpread', 'orderAuto', 'cmdSelect', 'cmdRole', 'lock', 'beacon', 'rally']);
+
+// --- Internal Helpers ---
 function secretNoteHumanInput(act, down) {
   if (!secretEnabled) return;
   if (SECRET_TACTICAL_ACTS.has(act)) return;
@@ -120,7 +129,6 @@ function secretThink(f, networkInput = false) {
   if (!secretBrain) secretRound();
   const oldTarget = f.target, foe = foeOf(f);
   if (!foe) return;
-  // The AI writes opponent combo history; that private observation must not alter rollback state.
   const hadCombo = Object.prototype.hasOwnProperty.call(foe, 'lastComboHits'), oldCombo = foe.lastComboHits;
   try { secretBrain.think(f, foe); }
   finally {
@@ -128,11 +136,10 @@ function secretThink(f, networkInput = false) {
   }
 }
 
-
-// ======================= 联机（公共部分） =======================
-// 联机只有一种连法：浏览器之间用 WebRTC 直接连（PeerJS 只负责牵线），不需要自己的服务器，见 net-p2p.js。
-// 房主叫 host（青锋那一边），加入的人叫 client。对战用“回滚联机”（见下面 ROLL 一节）：两边每帧只交换按键。
+// --- Constants & State ---
 const NET = { role: null, open: false, spectating: false, remote: new Ctrl(), out: [], presses: [], presses2: [], forfeit: false, forfeitResult: '' };
+
+// --- Internal Helpers ---
 const localIdx = () => M.mode === 'net' && NET.role === 'client' ? 1 : 0;
 const localTeam = () => {
   if (M.mode === '2v2' || (typeof is2v2 === 'function' && is2v2())) {
@@ -142,7 +149,6 @@ const localTeam = () => {
   }
   return localIdx();
 };
-// NET.solo：对方中途掉线，这台接着把对局打完（见 netSolo），这时自己就是唯一算对局的一方
 const isClient = () => M.mode === 'net' && NET.role === 'client' && !ROLL.on && !NET.solo;
 function netEmit(ev) { if (M.mode === 'net' && NET.role === 'host' && !ROLL.on && !NET.solo) NET.out.push(ev); }
 function netReset() {
@@ -158,7 +164,6 @@ function netReset() {
   if ($id('copyCodeBtn')) $id('copyCodeBtn').classList.add('hidden');
   if ($id('postToComBtn')) $id('postToComBtn').classList.add('hidden');
 }
-// 主动离开：告诉对方不用等我
 function netLeave() {
   NET.leaving = true;
   if (NET.isRanked && !NET.rkDone && rkOwner() && rkState().pending && !(M.mode === 'net' && M.phase === 'end')) {   // 排位打到一半自己走：判负（已经打完、在等两边核对结果时不算）
@@ -169,7 +174,6 @@ function netLeave() {
   p2pBye();
   netOverlay(''); netReset();
 }
-// 建房 / 加入（快速匹配和排位走 mmGo）
 function netConnect(asHost, code) { netConnectP2P(asHost, code); }
 function netOverlay(text) { const o = $id('netOv'); o.textContent = text; o.classList.toggle('on', !!text); }
 function onSys(m) {
@@ -200,10 +204,10 @@ function onSys(m) {
     }
   } else if (m.sys === 'ready') {
     NET.names = m.names || {}; NET.tiers = m.tiers || {}; NET.open = true;
-    NET.peerQuit = false; NET.forfeit = false; NET.forfeitResult = ''; NET.keepRoom = false;   // 好友房里新来的对手：上一个人走掉的记号清掉
+    NET.peerQuit = false; NET.forfeit = false; NET.forfeitResult = ''; NET.keepRoom = false;
     updateNetLobby(true, (m.names && m.names.host) || '房主', (m.names && m.names.client) || '对手', NET.code, true);
     if (NET.role === 'host') send({ sys: 'room_rule', rule: netRoomMode, mut: netTeamMutator(), size: typeof netTeamSize === 'number' ? netTeamSize : 0 });
-    NET_MAPV.host = NET_MAPV.client = null; netMapVoteSend(); renderLobbyMaps();   // 新对手进房：两边重新互报自己的票
+    NET_MAPV.host = NET_MAPV.client = null; netMapVoteSend(); renderLobbyMaps();
     onNetOpen();
   } else if (m.sys === 'map_vote') {
     netMapVoteRecv(m.v);
@@ -213,7 +217,7 @@ function onSys(m) {
     setRoomModeUI(m.rule, m.size);
     toast(`擂主已设定切磋规则：${typeof roomRuleLabel === 'function' ? roomRuleLabel(m.rule, m.size) : (ROOM_RULE_NAMES[m.rule] || ROOM_RULE_NAMES.normal)}`);
   } else if (m.sys === 'rematch') {
-    if (NET.isRanked) return;   // 排位赛没有再战：打完各自回去重新匹配
+    if (NET.isRanked) return;
     if (m.action === 'ask') {
       say('对手请求再战一局！', 1.2, 'go');
       const again = $id('againBtn');
@@ -223,7 +227,6 @@ function onSys(m) {
       if (NET.role === 'host') bpStart('net');
     } else if (m.action === 'start') {
       if (NET.role === 'client') {
-        // 房主直接开启同阵容再战，收到后等 rstart 或 round 同步
         say('再战开启！', 1.0, 'go');
       }
     }
@@ -284,13 +287,11 @@ function onNetOpen() {
   if (NET.role === 'host') bpStart('net');
   else netStatus('已连接，即刻选人…');
 }
-// 2v2、3v3 车轮打到一半对方掉线（房主掉线也一样）：留下的这台接过对局，自己当房主，
-// 对方那边的人交给电脑，这一局接着打完。PvP 对手主动离开则直接判胜。
 function netSolo() {
   if (!ROLL.on || ROLL.ended || M.mode !== 'net' || M.phase === 'end' || NET.isRanked) return false;
   const def = roomDef();
   if (def.raid || !(def.four || M.duo)) return false;
-  if (ROLL.pend < ROLL.F) rollResim();   // 先用已经收到的按键把猜错的帧改对
+  if (ROLL.pend < ROLL.F) rollResim();
   const mine = NET.role === 'client' ? 1 : 0, wasHost = mine === 0;
   ROLL.slots[1 - mine].forEach(i => { fighterByIdx(i).ctrl = new AICtrl(M.level || 'god'); });
   ROLL.slots[mine].forEach((i, k) => { fighterByIdx(i).ctrl = human[k]; });
@@ -301,12 +302,10 @@ function netSolo() {
   const who = NET.peerQuit ? '离开了' : '掉线了';
   const msg = wasHost ? `对手${who}，对面的人改由电脑接手，这局接着打（不计入战绩）` : `房主${who}，这局由你接管，对面的人改由电脑接手（不计入战绩）`;
   toast(msg); netStatus(msg);
-  NET.consensus = { committed: true };   // 没法和对方核对结果，不上报
+  NET.consensus = { committed: true };
   NET.lastResult = '';
   return true;
 }
-// 好友房的房主：对手走了，房间（同一个房间码）接着开着，朋友用原来的码还能再进来，不用重新建房发码。
-// 只管自己建的好友房（P2P.friend）；匹配、排位的房间照旧关掉。
 function netKeepRoom() {
   if (NET.role !== 'host' || NET.isRanked || !NET.code || typeof P2P === 'undefined' || !P2P.friend || !P2P.peer || !P2P.opened) return false;
   const c = P2P.conn; P2P.conn = null; P2P.drop = null; P2P.graceUntil = 0;
@@ -342,8 +341,6 @@ function netLost() {
   if (NET.peerQuit && typeof statEv === 'function' && M.mode === 'net' && !(typeof STATQ !== 'undefined' && STATQ.disconnected)) {
     statEv('disconnect'); if (typeof STATQ !== 'undefined') STATQ.disconnected = true;
   }
-  // 对局已经打完、停在结算页时对方走了：留在结算页看结果（排位分、墨锭照常结算），只是不能再战了。
-  // 以前会被直接拉回联机大厅，还提示“对局已中断（未完成）”，打完的排位还可能被当成对手中途离开
   if (M.mode === 'net' && $id('end').classList.contains('on')) {
     const quit = NET.peerQuit;
     netOverlay('');
@@ -359,7 +356,6 @@ function netLost() {
   if (netForfeitWin()) return;
   if (netSolo()) return;
   const was = M.mode === 'net' || bpMode === 'net';
-  // 排位赛打到一半对方走了：对方主动离开算你赢，网络断开不计分
   let rkMsg = '';
   if (NET.isRanked && !NET.rkDone && rkState().pending) {
     NET.rkDone = true;
@@ -374,28 +370,31 @@ function netLost() {
   if (rkMsg) toast(rkMsg);
   NET.lastResult = '';
 }
-// 状态快照：房主每帧发一次
+
+// --- Constants & State ---
 const FK = ['x', 'y', 'vx', 'vy', 'face', 'hp', 'meter', 'state', 't', 'invul', 'dashCD', 'jumps', 'airDash', 'stun', 'juggle', 'comboHits', 'stance', 'stanceUnlocked', 'stanceT', 'relicStance', 'relicStanceUnlocked', 'relicStanceT', 'relicStanceCd', 'relicCounterT', 'badgeId', 'badgeTier', 'badgeDashT',
   'spiked', 'bounced', 'sp', 'slashN', 'finalDone', 'spFace', 'dashDir', 'lunged', 'hitDone', 'hitConfirmed', 'chargeFull', 'moveName', 'rot', 'breakCD',
   'skillCD', 'skPh', 'armorT', 'armorHits', 'parryT', 'thunderGuardT', 'buffT', 'skill', 'regenLeft', 'sinceHit', 'spN', 'spPose', 'rooted', 'flyT', 'flying', 'skill2CD', 'escInvul', 'escMode', 'escT', 'bbX', 'bbT', 'twinT', 'diveAir', 'diveChained', 'ink', 'notes', 'noteT', 'drunk', 'reflectT', 'hookedT', 'burnT', 'breath', 'slowT', 'defDebuffT', 'swapFreezeT', 'drinkT', 'jailT', 'jailX', 'avaFree', 'avaChain', 'fu', 'fuT', 'skAir', 'clones', 'cloneN', 'swapId', 'shadowMarks', 'shadowMarkT', 'shadowExecTarget', 'shadowExecT',
   'badgeLinkT', 'badgePressureT', 'badgePressureSkill', 'badgeRiposteT', 'badgeBreakT', 'badgeAirSkillT', 'badgeExitT', 'badgeAirUsed', 'badgeAirSkillUsed', 'ballGuardBreakT', 'quickGetup', 'quickGetupPhase', 'knockdownDur',
   'sigCD', 'qiSurgeT', 'qiSurgeUsed', 'qiYieldCD', 'qiYieldLockT', 'chainBreakUsed', 'riposteT', 'riposteCD', 'ripostePunishT', 'guardBreakBonusT', 'resolveUsed', 'sigRecastT', 'sigRecastX', 'sigRecastY', 'fiveArtsPostChain'];
-// 同步数据用数组而不是对象，体积小一半多
+
+// --- Internal Helpers ---
 function snapF(f) { return FK.map(k => f[k] === undefined ? null : r2(f[k])); }
-// 被打的状态：这些一定听房主的
+
+// --- Constants & State ---
 const VICTIM = ['hitstun', 'launched', 'knockdown', 'getup', 'held', 'blockstun'];
+
+// --- Internal Helpers ---
 function applyF(f, arr, exact) {
   const o = {}; FK.forEach((k, i) => { o[k] = arr[i]; });
   const mine = !exact && f.idx === localIdx();
   if (mine && !VICTIM.includes(o.state) && !VICTIM.includes(f.state) && Math.abs(o.x - f.x) < 90 && Math.abs(o.y - f.y) < 90) {
-    // 自己的角色：按键立刻生效，只同步血量、气和少量位置修正，不把自己拉回旧位置
     f.hp = o.hp; f.meter = o.meter; f.comboHits = o.comboHits; f.juggle = o.juggle; f.breakCD = o.breakCD;
     f.x += (o.x - f.x) * 0.08;
     return;
   }
   const ox = f.x, oy = f.y;
   for (const k of FK) f[k] = o[k];
-  // 平滑修正：位置按房主的来，但画面上从旧位置慢慢滑过去（不影响判定）
   if (!exact && Math.abs(o.x - ox) < 90 && Math.abs(o.y - oy) < 90) { f.vox = (f.vox || 0) + ox - o.x; f.voy = (f.voy || 0) + oy - o.y; }
   else { f.vox = 0; f.voy = 0; }
   f.move = f.state === 'attack' && f.moveName ? f.moves[f.moveName] : null;
@@ -421,18 +420,15 @@ function onNetMsg(msg) {
     return;
   }
   if (msg.ru !== undefined) {
-    // 对方最多领先我们几十帧：离谱的帧号（改过的客户端）不认，不然会卡死，还会把之后的按键全丢掉
     if (typeof msg.ru !== 'number' || !isFinite(msg.ru) || msg.ru < 0 || msg.ru > ROLL.F + ROLL.MAXP * 4) return;
     rollRecv(msg); return;
   }
   if (msg.rstart) {
-    // 开局只由房主发起：加入方收到才照办，形状不对的直接扔掉（以前 {} 就能把对面打崩）
     const r = msg.rstart;
     if (NET.role === 'host' || !r || !Array.isArray(r.ch) || r.ch.length < 2 || typeof r.seed !== 'number' || !isFinite(r.seed)) return;
     rollStart(r.ch, r.seed, r.duo, r.mv, r.map, r.mut, r.competitiveScrolls, r.loadouts, r.teamSize || 0); return;
   }
   if (msg.rsync) {
-    // 纠正状态只有房主会发：加入方收到才接受，而且状态要是 capState() 那个样子
     const p = msg.rsync, st = p && p.st;
     if (NET.role !== 'client' || !p || typeof p.f !== 'number' || !isFinite(p.f) || p.f < 0 || p.f > ROLL.F + ROLL.N) return;
     if (!st || typeof st.clock !== 'number' || !Array.isArray(st.f) || !Array.isArray(st.c) || !Array.isArray(st.projs) || !st.M) return;
@@ -481,13 +477,11 @@ function playEvent(ev) {
   }
 }
 function netTick(dt) {
-  // 排队时每 4 秒告诉服务器“我还在”，不然等久了会被当成掉线清出队列
   if (NET.spectating) return;
   if (M.mode !== 'net' && bpMode !== 'net') return;
   if (!NET.open) return;
   NET.pingAcc = (NET.pingAcc || 0) + dt;
-  if (NET.pingAcc >= 1) { NET.pingAcc = 0; const now = performance.now(); send({ pg: now }); }   // 只量和对手之间的延迟：联机是点对点，没有服务器可量
-  // 房主被动向只读观战席广播画面（20Hz，不修改任何战斗或回滚状态）
+  if (NET.pingAcc >= 1) { NET.pingAcc = 0; const now = performance.now(); send({ pg: now }); }
   if (NET.role === 'host' && M.mode === 'net' && typeof specBroadcastTick === 'function') specBroadcastTick(dt);
   if (M.mode !== 'net' || NET.hold || ROLL.on) return;
   const h = human[0].held;
@@ -504,7 +498,6 @@ function netTick(dt) {
 const r2 = v => typeof v === 'number' ? Math.round(v * 100) / 100 : v;
 function setupNetMatch(teamSizeOverride) {
   const def = roomDef();
-  // The host announces a tournament bout before the synchronized match starts.
   const bout = M.tournament?.online ? M.tournament : null;
   resetModeOptions();
   M.tournament = bout;
@@ -540,7 +533,7 @@ function setupNetMatch(teamSizeOverride) {
     M.subMode = netRoomMode;
     M.level = 'god';
     M.watchAi = false;
-    if (netRoomMode === 'raid') { M.raidSquadSize = 3; C.hidden = D.hidden = B.hidden = false; }   // 魔首和开局秘卷要两边一样，在 rollStart 里按种子定（netRaidSetup）
+    if (netRoomMode === 'raid') { M.raidSquadSize = 3; C.hidden = D.hidden = B.hidden = false; }
     if (NET.role === 'host') {
       A.ctrl = human[0];
       C.ctrl = NET.remote;

@@ -1,4 +1,5 @@
-/* Redesigned Training Controls & AI Difficulty Sparring */
+/* src/styles/83-page-training-and-trials.css — 83 Page Training And Trials stylesheet. */
+
 .xiwu-train-controls {
   display: flex;
   flex-direction: column;
@@ -74,7 +75,6 @@
   padding: 4px 10px;
 }
 
-/* Unified 习武 Mode Hall & Preset Strip */
 .xiwu-preset-strip {
   display: flex;
   flex-wrap: wrap;
@@ -115,7 +115,6 @@
   border: 1px solid rgba(239, 232, 216, 0.12);
 }
 
-/* Training Mode Real-Time Status, Loadout & Mechanics Lab (#trainLab) */
 .train-lab {
   position: fixed;
   right: calc(14px + env(safe-area-inset-right));
@@ -341,8 +340,6 @@
   .train-lab { width: min(310px, calc(100vw - 24px)); top: 84px; bottom: 72px; }
 }
 
-
-/* Hero Combo Trials, Mastery Tracks & Seasonal Leaderboard (#57 + Seamless Training Refactor) */
 .trial-hero-select {
   display: flex;
   flex-wrap: wrap;
@@ -504,7 +501,6 @@
 .cx-m-meta { font-size: 12px; color: rgba(239, 232, 216, 0.78); font-variant-numeric: tabular-nums; }
 .lb-head-row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 
-/* 英文按钮比中文长：试炼卡的按钮不被挤窄，信息栏自己换行 */
 .trial-card-info { min-width: 0; overflow-wrap: anywhere; }
 .trial-card > .go, .trial-card > .ghost { flex-shrink: 0; white-space: nowrap; }
 @media (max-width: 480px) {

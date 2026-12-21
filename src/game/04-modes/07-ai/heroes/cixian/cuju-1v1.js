@@ -1,4 +1,5 @@
-// 磁仙 · 墨球蹴鞠 AI 调优：负极吸球控场、正极磁爆轰门
+/** @module src/game/04-modes/07-ai/heroes/cixian/cuju-1v1.js — Cuju 1v1 module. */
+
 registerHeroAI('cixian', 'cuju', '*', {
   useSkills(ctrl, me, b, d, ballFront) {
     const dist = Math.hypot(b.x - me.x, b.y - (me.y - 50));

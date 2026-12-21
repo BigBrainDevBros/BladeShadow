@@ -1,5 +1,5 @@
--- Rename the first 25 persistent AI accounts (ai_01 .. ai_25) to modern, realistic usernames
--- Safe & idempotent: only updates locked AI accounts and never collides with real human players.
+-- cloudflare/migrations/0012_rename_first_25_ai.sql — 0012 Rename First 25 Ai SQL.
+
 UPDATE ai_players SET username = '6767' WHERE uid = 'ai_01' AND NOT EXISTS (SELECT 1 FROM users WHERE LOWER(username) = LOWER('6767') AND id != 'ai_01');
 UPDATE users SET username = '6767' WHERE id = 'ai_01' AND password_algo = 'ai-bot-locked' AND NOT EXISTS (SELECT 1 FROM users WHERE LOWER(username) = LOWER('6767') AND id != 'ai_01');
 

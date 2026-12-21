@@ -1,15 +1,12 @@
 #!/usr/bin/env node
-// Trainer 诊断：一个角色对其他所有角色打一批，统计伤害从哪来（哪一招打出多少）、挨打时自己在干什么。
-// 用来找 AI 的毛病：某一招占了大半伤害、挨打时大多在“走路/发呆”而不是格挡，多半是对面的 AI 不会应对这一招。
-//   node tools/ai/trainer-why.mjs --hero moyu --n 10 --level god,hard
-// 找 bug 提示：输出按"伤害来源"和"挨打时在做什么"两张表排；某一招占比异常高，多半是这招的 AI 判断或判定框有问题。
+/** @module tools/ai/trainer-why.mjs — Trainer Why module. */
+
 import { makeEnv, HEROES, NAMES } from './ai-arena.mjs';
 
 const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const HERO = HEROES.indexOf(arg('hero', 'moyu')), N = +arg('n', 10), LEVELS = arg('level', 'god,hard').split(',');
 if (HERO < 0) { console.error('没有这个角色：' + arg('hero')); process.exit(1); }
 const env = await makeEnv();
-// 记账：每次真的掉血，按“谁打的 / 哪一招 / 挨打的人当时在干什么”记下来
 env.window.__log = [];
 env.run(`(() => { const orig = applyHit; applyHit = function (att, def, m, pt) {
   const hp0 = def.hp, st = def.state, src = m.isProj ? 'proj:' + (m.kind || '?') : m.ult ? 'ult:' + att.ch.ult : att.state === 'skill' ? 'skill:' + att.skill : att.state === 'attack' ? 'atk:' + att.moveName : att.state === 'special' ? 'ult:' + att.ch.ult : att.state;
@@ -51,7 +48,6 @@ console.log('  对各角色：' + Object.entries(perOpp).map(([o, p]) => `${NAME
 show(`${NAMES[HERO]} 打出的伤害来自`, dealt);
 show(`${NAMES[HERO]} 挨的伤害来自`, taken);
 show(`${NAMES[HERO]} 挨打时自己的状态`, takenSt, 8);
-// 主要伤害来源打中对手时，对手在干什么（走路/发呆被打中多，说明对手 AI 不会躲或挡这一招）
 console.log(`\n${NAMES[HERO]} 前 5 个伤害来源打中时，对手的状态`);
 Object.entries(dealt).sort((a, b) => b[1] - a[1]).slice(0, 5).forEach(([s]) => {
   const o = dealtSt[s], t = tot(o);

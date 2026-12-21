@@ -1,5 +1,4 @@
 """一首曲子：若干 MIDI 声部（各自的音色库、均衡、声像、混响量）+ 合成层；循环曲渲染三遍取中间一遍，首尾无缝"""
-# 文件结构：1. 音色号表和五声音阶工具  2. Song（声部、合成层、渲染成循环 mp3）  3. 记谱小工具（N / chord / line / arp / block / swell）
 import os
 import numpy as np
 import midi, mixlib as mx
@@ -13,9 +12,7 @@ GM = dict(piano=0, celesta=8, glock=9, musicbox=10, vibes=11, marimba=12, bells=
           padwarm=89, padnew=88, padchoir=91, padhalo=94, padsweep=95, atmos=99, sitar=104, banjo=105,
           shamisen=106, koto=107, kalimba=108, fiddle=110, taiko=116, tom=117, syndrum=118, revcym=119)
 
-# 五声音阶（以宫为 0）；羽调式 = 小调色彩，徵调式、商调式各有味道
 PENTA = [0, 2, 4, 7, 9]
-
 
 def scale_notes(root, mode=PENTA, lo=36, hi=96):
     out = []
@@ -25,28 +22,26 @@ def scale_notes(root, mode=PENTA, lo=36, hi=96):
             if lo <= n <= hi: out.append(n)
     return sorted(set(out))
 
-
 def snap(n, notes):
     return min(notes, key=lambda x: (abs(x - n), x))
-
 
 class Song:
     def __init__(self, name, bpm, bars, bpb=4, loop=True, tail=5.0, seed=1):
         self.name, self.bpm, self.bars, self.bpb, self.loop, self.tail = name, bpm, bars, bpb, loop, tail
         self.beats = bars * bpb
-        self.parts = []      # (Part, opts)
-        self.layers = []     # (fn(total_sec) -> 2×n, opts)
-        self.hits = []       # (signal, beat, opts)
+        self.parts = []
+        self.layers = []
+        self.hits = []
         self.rng = np.random.default_rng(seed)
         self.ch_free = [c for c in range(16) if c != 9]
 
     sec = lambda self, beat: beat * 60.0 / self.bpm
 
     def part(self, name, prog, sf=None, drum=False, gain=0.0, pan=0.0, width=1.0, eq=None, rev='hall', send=0.2, comp=None, sat=None, vol=100, fgain=0.6, duck=0.0, bank=0, expr=None):
-        ch = 9 if drum else self.ch_free[len(self.parts) % 15]   # 每个声部单独渲染，通道可以重复
+        ch = 9 if drum else self.ch_free[len(self.parts) % 15]
         p = midi.Part(name, GM.get(prog, prog) if isinstance(prog, str) else prog, ch, vol=vol, bank=bank)
         p.bpm = self.bpm
-        if expr is not None: p.cc(0, 2, expr)   # 音色库里带 Expr. 的音色要靠 CC2 出声，也靠它做强弱
+        if expr is not None: p.cc(0, 2, expr)
         self.parts.append((p, dict(sf=sf or mx.SF, gain=gain, pan=pan, width=width, eq=eq or [], rev=rev, send=send, comp=comp, sat=sat, fgain=fgain, duck=duck)))
         return p
 
@@ -57,7 +52,6 @@ class Song:
     def hit(self, sig, beat, gain=0.0, rev='hall', send=0.15, pan=0.0):
         self.hits.append((sig, beat, dict(gain=gain, rev=rev, send=send, pan=pan)))
 
-    # 人性化：时值和力度的小抖动（同一首曲子每一遍完全一样，循环不会露馅）
     def hum(self, beat, amt=0.012):
         return beat + self.rng.normal(0, amt)
 
@@ -74,7 +68,6 @@ class Song:
             mid = os.path.join(work, f'{i:02d}-{p.name}.mid'); wav = mid[:-4] + '.wav'
             midi.write(mid + '.new', [p], self.bpm)
             key = open(mid + '.new', 'rb').read() + f"|{o['sf']}|{o['fgain']}".encode()
-            # 音符和音色库都没变、分轨还在（keep=True 留下的）就不用再跑一遍 fluidsynth，只重新混音
             same = os.path.exists(wav) and os.path.exists(mid + '.key') and open(mid + '.key', 'rb').read() == key
             os.replace(mid + '.new', mid)
             x = mx.fit(mx.load(wav) if same else mx.render(mid, wav, o['sf'], o['fgain']), N)
@@ -124,14 +117,12 @@ class Song:
         else:
             end = int((Ls + self.tail) * SR); y = mixbus[:, :end]
             y = mx.fade(y, 0, fade_out if fade_out else min(1.5, self.tail * 0.6))
-        if post_eq: y = mx.eq(y, post_eq)   # 整首的音色微调（在总线压缩、限幅之前）
+        if post_eq: y = mx.eq(y, post_eq)
         y = mx.master(y, target, ceil)
         mx.encode_mp3(y, out_mp3, kbps, loop=self.loop)
         i, pk = mx.lufs(y)
         return dict(name=self.name, sec=round(y.shape[1] / SR, 2), lufs=i, peak=pk)
 
-
-# ---------------- 记谱 ----------------
 NAMES = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 def N(s):
     """'F#5' → 78；'Bb3' → 58"""
@@ -140,9 +131,7 @@ def N(s):
         k += 1 if s[i] == '#' else -1; i += 1
     return k + 12 * (int(s[i:]) + 1)
 
-
 def chord(names): return [N(x) for x in names.split()]
-
 
 def line(p, beat, text, vel=88, legato=0.97, slide=0.14, vib=0.22, vib_hz=5.6, vib_min=0.9, hum=None, swing=0.0, bend_rng=12):
     """一条旋律：'A5:1.5 /B5:0.5 ~D6:2 r:1 ≈E6:1 ^C6:0.5'
@@ -158,7 +147,7 @@ def line(p, beat, text, vel=88, legato=0.97, slide=0.14, vib=0.22, vib_hz=5.6, v
             fl.add(name[0]); name = name[1:]
         pitch = N(name); v = vel + (14 if '!' in fl else 0)
         t0 = hum(b) if hum else b
-        if '^' in fl:   # 倚音：上方一个五声音阶的邻音，占 0.08 拍
+        if '^' in fl:
             g = 0.09; p.bend(t0 - 0.001, 0, bend_rng); p.note(t0, g, pitch + 2, v - 10); t0 += g; d -= g
         if '≈' in fl and prev is not None and prev != pitch:
             st = prev - pitch; p.bend(t0 - 0.002, st, bend_rng)
@@ -170,7 +159,7 @@ def line(p, beat, text, vel=88, legato=0.97, slide=0.14, vib=0.22, vib_hz=5.6, v
             p.bend(t0 - 0.002, 0, bend_rng)
         p.note(t0, d * legato, pitch, v)
         sec = d * 60 / p.bpm
-        if ('~' in fl or sec >= vib_min) and vib > 0:   # 揉弦：延迟起振，幅度慢慢加大
+        if ('~' in fl or sec >= vib_min) and vib > 0:
             cyc = vib_hz * 60 / p.bpm; st = t0 + d * 0.35; steps = int((d * 0.6) * cyc * 12)
             for k in range(steps):
                 tt = st + k / (cyc * 12); depth = vib * min(1, k / (cyc * 12 * 0.5 + 1))
@@ -182,7 +171,6 @@ def line(p, beat, text, vel=88, legato=0.97, slide=0.14, vib=0.22, vib_hz=5.6, v
         prev = pitch; b += d
     return b
 
-
 def arp(p, beat, notes, pattern, step, dur=None, vel=80, accent=None, hum=None, vel_jit=6, rng=None):
     """按 pattern（下标列表，None 是休止）在 notes 上琶音，每步 step 拍"""
     rng = rng or np.random.default_rng(0)
@@ -193,11 +181,9 @@ def arp(p, beat, notes, pattern, step, dur=None, vel=80, accent=None, hum=None, 
         p.note(t, dur or step * 1.6, notes[k % len(notes)] + 12 * (k // len(notes)), v)
     return beat + len(pattern) * step
 
-
 def block(p, beat, notes, dur, vel=80, roll=0.0, hum=None):
     for i, n in enumerate(notes):
         t = beat + i * roll; p.note(hum(t) if hum else t, dur - i * roll, n, vel)
-
 
 def swell(p, b0, b1, v0, v1, num=2, steps=24):
     for i in range(steps + 1):

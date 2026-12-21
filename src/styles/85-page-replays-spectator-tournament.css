@@ -1,4 +1,5 @@
-/* Match Review 2.0, Keyframe Scrubber & Replay Codes (#55) */
+/* src/styles/85-page-replays-spectator-tournament.css — 85 Page Replays Spectator Tournament stylesheet. */
+
 .rp-code-box {
   display: flex;
   gap: 8px;
@@ -123,7 +124,6 @@
 .rp-mk.k-pressure,
 .er-tl-pill.k-pressure { border-color: rgba(248, 113, 113, 0.5); background: rgba(248, 113, 113, 0.14); }
 
-/* Live Spectator HUD & Tournament Bracket (#56) */
 .spec-hud {
   position: fixed;
   left: 50%;
@@ -297,4 +297,3 @@ body.spec-stage .spec-ticker { font-size: 14px; }
   .tour-tree[data-size="8"],
   .tour-tree[data-size="16"] { grid-template-columns: 1fr; }
 }
-

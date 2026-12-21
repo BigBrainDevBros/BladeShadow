@@ -1,3 +1,6 @@
+/** @module src/game/02-combat/03-skills/liying.js — Liying module. */
+
+// --- Internal Helpers ---
 function shadowExecReady(f) {
   if (!f || !(f.shadowExecT > 0) || !(f.shadowExecTarget >= 0)) return null;
   const tg = fighterByIdx(f.shadowExecTarget);
@@ -5,12 +8,12 @@ function shadowExecReady(f) {
   if (!foesOf(f).includes(tg)) return null;
   return tg;
 }
+
+// --- Module Execution ---
 Object.assign(SKILLS, {
-  // ---- 离影 · Q：留影（mistmark） ----
   mistmark: { name: '留影', cd: 3.5, nofric: true, can: f => f.onGround(), lack: () => '要站在地上才能留影', desc: '在脚下留一个雾身，同时向前踏出一大步斩出一刀（40 伤害）。若场上已有雾身，它们会同步释放影刃并在身后化出较弱子影（场上最多 10 个）。雾身攻击造成极低伤害且不削减对手架势，但每次命中都会为该对手独立叠加「影印」，叠满 25 层后引爆魂噬重创并解锁 R 键「影落破势」瞬移下劈。',
     start(f) { f.vx = 0; plantClone(f, f.x); },
     update(f, foe) {
-      // 踏出约 110 像素再出刀：雾身留在身后，不和本体叠在一起（不然打本体的刀顺手就把雾身打碎了）
       if (f.skPh === 0 && f.t >= 0.12) { f.skPh = 1; f.t = 0; f.hitDone = false; f.vx = 920 * f.face; SFX.swing(); }
       if (f.skPh === 1) {
         strike(f, foe, { box: [0, -112, 118, -8], dmg: 40, kb: [260, -60], stun: 0.32, hs: 0.07 });
@@ -20,8 +23,6 @@ Object.assign(SKILLS, {
     },
     pose: f => f.skPh === 0 ? ['fy_seal', 40] : f.skPh === 1 ? ['l2a', 60] : ['idle', 14],
     ai: (me, foe, d) => d > 160 && d < 460 && (me.clones || []).length < (me.ch.clone ? me.ch.clone.max : 10) },
-  // free：只能从自由状态（站、走、下落、防御）发动，不能接在出招后面，也不能从腾空闪里放
-  // ---- 离影 · R（右键）：渡影 / 影落破势（mistswap） ----
   mistswap: { name: '渡影', cd: 4, free: true, breakout: true, air: true,
     can: f => ['idle', 'walk', 'air', 'block', 'hitstun', 'blockstun', 'launched'].includes(f.state) && !f.escInvul && (!!shadowExecReady(f) || !!pickClone(f, foeOf(f))),
     lack: f => (f.clones || []).length ? '那边没有雾身' : '没有雾身或满印目标可渡',
@@ -30,7 +31,6 @@ Object.assign(SKILLS, {
       const C = f.ch.clone || {};
       const execTg = shadowExecReady(f);
       if (execTg) {
-        // 影落破势：瞬移至满印对手正上方，发动强力坠斩清零架势
         f.skPh = 10;
         f.swapId = execTg.idx;
         f.shadowExecTarget = -1;
@@ -113,12 +113,10 @@ Object.assign(SKILLS, {
       }
       f.vx = 0;
       if (f.skPh === 0) {
-        // 在 0.5s 减速时空期间，玩家可以通过按键方向动态调整目标真身雾身
         const steer = steerClone(f, foeOf(f));
         if (steer) f.swapId = steer.id;
         const c = (f.clones || []).find(k => k.id === f.swapId && !k.sub);
         if (!c) {
-          // 目标已被击散或无效：在剩余真身雾身中重新随机指定或回退
           const fb = pickClone(f, foeOf(f));
           if (fb) f.swapId = fb.id;
           else { toNeutral(f); return; }
@@ -130,7 +128,6 @@ Object.assign(SKILLS, {
           cloneGone(f, targetClone, false);
           f.x = targetClone.x; f.vy = 0; mapPutOn(f, targetClone.p !== undefined ? targetClone.p : -1); f.jumps = 0; f.airDash = 1;
           f.invul = Math.max(f.invul || 0, C.swapInvul || 0.12);
-          // 渡影路过的敌人
           const lo = Math.min(x0, f.x) - (C.swapPathPad || 30), hi = Math.max(x0, f.x) + (C.swapPathPad || 30), top = Math.min(y0, f.y) - 170, bot = Math.max(y0, f.y) + 30;
           echoCloneAttack(f, [lo, top, hi, bot], { dmg: C.swapPathDmg, kb: [220, -380], stun: 0.45, hs: 0.1, launch: true, big: true, skill: true }, 'mistswap');
           for (const e of foesOf(f)) {

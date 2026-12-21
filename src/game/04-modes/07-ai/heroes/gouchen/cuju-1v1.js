@@ -1,4 +1,5 @@
-// 勾陈 · 墨球蹴鞠（1v1）AI 调优：中远距离主动甩飞锤勾球
+/** @module src/game/04-modes/07-ai/heroes/gouchen/cuju-1v1.js — Cuju 1v1 module. */
+
 registerHeroAI('gouchen', 'cuju', '*', {
   useSkills(ctrl, me, b, d, ballFront, hgt) {
     const dist = Math.hypot(b.x - me.x, b.y - (me.y - 50));

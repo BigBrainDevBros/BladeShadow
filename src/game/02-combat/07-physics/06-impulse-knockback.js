@@ -1,13 +1,9 @@
-// ============================================================================
-// RenYing Martial Arts Physics — Module 06: Impulse, Knockback & Crowd Collisions
-// Rollback-deterministic directional impact decomposition, mass-scaled
-// knockback trajectories, wall-splat & wall-rebound with corner-trap relief,
-// ground-bounce elasticity & tumble-friction decay, radial shockwaves for
-// 8v8 brawls, crowd chain collisions, and hit-stop momentum freeze/release.
-// ============================================================================
+/** @module src/game/02-combat/07-physics/06-impulse-knockback.js — 06 Impulse Knockback module. */
 
+// --- Constants & State ---
 var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPhysics || {}) : {});
 
+// --- Module Execution ---
 (function (RY) {
   'use strict';
 
@@ -41,10 +37,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
   function signNonZero(v) {
     return v < 0 ? -1 : 1;
   }
-
-  // ==========================================================================
-  // 1. MATERIAL & BODY WEIGHT-CLASS PRESETS
-  // ==========================================================================
 
   var WALL_MATERIALS = {
     stone: {
@@ -157,10 +149,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return (id && GROUND_MATERIALS[id]) || GROUND_MATERIALS.stone;
   }
 
-  // ==========================================================================
-  // 2. ROLLBACK-DETERMINISTIC KNOCKBACK BODY STATE
-  // ==========================================================================
-
   function createState(options) {
     var opts = options || {};
     var cls = (opts.bodyClass && BODY_CLASSES[opts.bodyClass]) || BODY_CLASSES.medium;
@@ -186,7 +174,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       juggleHits: 0,
       juggleGravityMul: 1.0,
 
-      // Wall-splat & corner-trap relief
       wallSplatTimer: 0,
       wallSplatSide: 0, // -1 left wall, +1 right wall
       wallReboundVx: 0,
@@ -197,12 +184,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       cornerReliefTimer: 0,
       cornerDecayTimer: 0,
 
-      // Ground-bounce & tumble friction
       groundBounces: 0,
       maxGroundBounces: opts.maxGroundBounces !== undefined ? opts.maxGroundBounces : 2,
       tumbleTimer: 0,
 
-      // Hit-stop momentum freeze / release buffer
       hitstopTimer: 0,
       hitstopTotal: 0,
       frozenVx: 0,
@@ -216,7 +201,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       vibrationPhase: 0,
       vibrationAmp: 0,
 
-      // Crowd chain-collision cooldown
       chainCooldown: 0
     };
   }
@@ -271,28 +255,19 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return target;
   }
 
-  // ==========================================================================
-  // 3. DIRECTIONAL IMPACT IMPULSE DECOMPOSITION & MASS SCALING
-  // ==========================================================================
-
-  // Compute nonlinear mass inertia resistance factor (1.0 at REF_MASS = 68kg)
   function computeMassScale(mass) {
     var m = Math.max(20, mass || REF_MASS);
     return q(Math.pow(REF_MASS / m, 0.82));
   }
 
-  // Decompose a martial arts strike into horizontal drive, vertical launch,
-  // rotational spin torque, and launch classification.
   function decomposeImpactImpulse(state, impact) {
     var imp = impact || {};
     var massScale = computeMassScale(state.mass);
 
-    // Resolve impact direction & magnitude
     var dirX = imp.dirX !== undefined ? imp.dirX : (imp.face !== undefined ? signNonZero(imp.face) : 1);
     var baseHoriz = imp.horizontalImpulse !== undefined ? imp.horizontalImpulse : (imp.kbX || 0);
     var baseVert = imp.verticalImpulse !== undefined ? imp.verticalImpulse : (imp.kbY || 0);
 
-    // Optional polar form: magnitude + angleRad (0 = straight forward, -PI/2 = straight up)
     if (imp.magnitude !== undefined && imp.angleRad !== undefined) {
       baseHoriz = Math.cos(imp.angleRad) * imp.magnitude * signNonZero(dirX);
       baseVert = Math.sin(imp.angleRad) * imp.magnitude;
@@ -300,34 +275,28 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       baseHoriz = Math.abs(baseHoriz) * signNonZero(dirX);
     }
 
-    // Attacker momentum carry-through (adds physical weight to running/dashing strikes)
     var carryX = (imp.attackerVx || 0) * (imp.momentumCarry !== undefined ? imp.momentumCarry : 0.22);
     var carryY = (imp.attackerVy || 0) * (imp.momentumCarry !== undefined ? imp.momentumCarry * 0.15 : 0.05);
 
-    // Directional Influence (DI): defender can subtly bend launch trajectory (+/- 12 deg)
     var diX = clamp(imp.diX || 0, -1, 1);
     var diY = clamp(imp.diY || 0, -1, 1);
 
-    // Juggle scaling: repeated air hits decay upward pop so combos cannot loop infinitely
     var juggleDecayH = state.grounded ? 1.0 : Math.pow(0.94, Math.min(state.juggleHits, 10));
     var juggleDecayV = state.grounded ? 1.0 : Math.pow(0.86, Math.min(state.juggleHits, 10));
 
     var driveX = (baseHoriz + carryX) * massScale * juggleDecayH;
     var launchY = (baseVert + carryY) * massScale * (baseVert < 0 ? juggleDecayV : 1.0);
 
-    // Apply subtle DI steering perpendicular/aligned with launch
     var speedMag = Math.sqrt(driveX * driveX + launchY * launchY);
     if (speedMag > 40 && (diX !== 0 || diY !== 0)) {
       driveX += diX * speedMag * 0.11;
       launchY += diY * speedMag * 0.09;
     }
 
-    // Spin torque from vertical lever arm relative to center of mass (CoM ~ 58% of height)
     var comHeight = state.height * 0.58;
     var hitHeight = imp.hitHeight !== undefined ? imp.hitHeight : comHeight;
-    var lever = (hitHeight - comHeight) / Math.max(20, state.height); // roughly [-0.58 .. +0.42]
+    var lever = (hitHeight - comHeight) / Math.max(20, state.height);
     var spinTorque = (driveX * lever * 0.045) + (imp.bonusSpin || 0);
-    // Spikes and uppercuts impart characteristic forward/backward tumble spin
     if (launchY < -360) {
       spinTorque += signNonZero(driveX) * Math.abs(launchY) * 0.0085;
     } else if (launchY > 280) {
@@ -335,7 +304,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     }
     var spinOmega = q(clamp(spinTorque * massScale, -18, 18));
 
-    // Classify knockback mode
     var launchClass = 'grounded_slide';
     var nextMode = MODES.SLIDE;
     if (launchY > 220 && !state.grounded) {
@@ -366,18 +334,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ==========================================================================
-  // 4. HIT-STOP MOMENTUM FREEZE / RELEASE BUFFER
-  // ==========================================================================
-
-  // Apply an impact impulse to a knockback state.
-  // If hitstopSec > 0, freezes momentum immediately and buffers the decomposed
-  // velocity & spin for deterministic release on the exact exit frame.
   function applyImpactImpulse(state, impact, arenaBounds) {
     var imp = impact || {};
     var decomp = decomposeImpactImpulse(state, imp);
 
-    // Corner-trap relief attenuation if fighter is already under corner relief
     var cornerReliefApplied = false;
     if (arenaBounds && state.cornerReliefTimer > 0) {
       var nearLeft = (state.x - arenaBounds.minX) < (arenaBounds.cornerZone || 110);
@@ -389,7 +349,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       }
     }
 
-    // Track juggle escalation when airborne
     if (!state.grounded || decomp.launchY < -140) {
       state.juggleHits = Math.min(16, state.juggleHits + 1);
       state.juggleGravityMul = q(1 + Math.min(state.juggleHits, 10) * 0.085);
@@ -403,7 +362,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
 
     if (hitstopSec > 0) {
       if (state.hitstopTimer <= 0) {
-        // Enter fresh momentum freeze
         state.frozenVx = state.vx;
         state.frozenVy = state.vy;
         state.frozenOmega = state.omega;
@@ -414,7 +372,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
         state.pendingVy = additive ? q(state.frozenVy + decomp.launchY) : decomp.launchY;
         state.pendingOmega = additive ? q(state.frozenOmega + decomp.spinOmega) : decomp.spinOmega;
       } else {
-        // Multi-hit during active hitstop (e.g., 8v8 synchronized strikes): accumulate!
         state.pendingVx = q(state.pendingVx + decomp.driveX * 0.65);
         state.pendingVy = q(Math.min(state.pendingVy, decomp.launchY));
         state.pendingOmega = q(clamp(state.pendingOmega + decomp.spinOmega * 0.5, -18, 18));
@@ -435,7 +392,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // Immediate release (zero hitstop)
     state.vx = additive ? q(state.vx + decomp.driveX) : decomp.driveX;
     state.vy = additive ? q(state.vy + decomp.launchY) : decomp.launchY;
     state.omega = additive ? q(clamp(state.omega + decomp.spinOmega, -18, 18)) : decomp.spinOmega;
@@ -452,7 +408,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // Step hit-stop freeze buffer; returns { frozen, released, vibX, vibY }
   function stepHitstopBuffer(state, dt) {
     var stepDt = dt || DEFAULT_STEP;
     if (state.hitstopTimer <= 0) {
@@ -466,7 +421,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var vibY = q(Math.cos(state.vibrationPhase * 1.37) * state.vibrationAmp * 0.45 * decay);
 
     if (state.hitstopTimer <= 0) {
-      // Release buffered momentum cleanly
       if (state.hasPendingImpulse) {
         state.vx = state.pendingVx;
         state.vy = state.pendingVy;
@@ -492,17 +446,13 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return { frozen: true, released: false, vibX: vibX, vibY: vibY };
   }
 
-  // ==========================================================================
-  // 5. WALL-SPLAT & WALL-REBOUND RESTITUTION SOLVER + CORNER-TRAP RELIEF
-  // ==========================================================================
-
   function solveWallCollision(state, arenaBounds) {
     var bounds = arenaBounds || { minX: 40, maxX: 1160, wallMaterial: 'stone', cornerZone: 110 };
     var minX = (bounds.minX !== undefined ? bounds.minX : 40) + state.radius;
     var maxX = (bounds.maxX !== undefined ? bounds.maxX : 1160) - state.radius;
     var mat = getWallMaterial(bounds.wallMaterial);
 
-    var hitSide = 0; // -1 = left wall, +1 = right wall
+    var hitSide = 0;
     if (state.x <= minX && state.vx < -10) {
       state.x = q(minX);
       hitSide = -1;
@@ -518,11 +468,9 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var normalSpeed = Math.abs(state.vx);
     var awayDir = -hitSide;
 
-    // Increment corner-trap counter & refresh decay window
     state.cornerTrapCount = Math.min(8, state.cornerTrapCount + 1);
     state.cornerDecayTimer = q(1.65);
 
-    // Check Corner-Trap Relief activation (prevents indefinite wall pinning in 1v1 & 8v8)
     var reliefTriggered = false;
     if (state.cornerTrapCount >= 3 || state.wallBouncesThisCombo >= state.maxWallBounces) {
       reliefTriggered = true;
@@ -549,7 +497,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // High-speed impact -> Wall-Splat stick & delayed elastic rebound
     if (normalSpeed >= mat.splatThreshold && state.wallBouncesThisCombo < state.maxWallBounces) {
       state.wallBouncesThisCombo += 1;
       state.mode = MODES.WALL_SPLAT;
@@ -578,12 +525,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // Moderate impact -> immediate elastic wall-rebound with tangential wall friction
     var bounceVx = q(awayDir * normalSpeed * mat.restitution);
     var bounceVy = q(state.vy * (1 - mat.tangentialFriction));
     state.vx = bounceVx;
     state.vy = bounceVy;
-    // Wall friction reverses / imparts spin based on tangential velocity
     state.omega = q(clamp(-state.omega * 0.55 + hitSide * bounceVy * 0.012, -16, 16));
 
     return {
@@ -599,10 +544,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ==========================================================================
-  // 6. GROUND-BOUNCE ELASTICITY & TUMBLE-FRICTION DECAY
-  // ==========================================================================
-
   function solveGroundCollision(state, groundY, groundMaterialId) {
     var gY = groundY !== undefined ? groundY : 0;
     if (state.y < gY || state.vy < 0) {
@@ -613,14 +554,12 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var impactVy = state.vy;
     state.y = q(gY);
 
-    // Check elastic ground-bounce (when falling fast and bounce budget remains)
     var canBounce = state.mode === MODES.LAUNCHED &&
       impactVy >= mat.bounceThresholdVy &&
       state.groundBounces < state.maxGroundBounces;
 
     if (canBounce) {
       state.groundBounces += 1;
-      // Progressive elasticity decay on consecutive bounces
       var bounceDecay = Math.pow(0.72, state.groundBounces - 1);
       var effRestitution = mat.restitution * bounceDecay;
       var nextVy = q(-impactVy * effRestitution);
@@ -640,7 +579,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // Landing without bounce -> enter tumble if sliding fast, else clean touchdown
     state.vy = 0;
     state.grounded = true;
     state.juggleHits = 0;
@@ -686,7 +624,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var mat = getGroundMaterial(groundMaterialId);
 
     if (state.mode === MODES.TUMBLE) {
-      // Combined Coulomb rolling friction + velocity-proportional tumble drag
       var decel = (mat.tumbleFriction + Math.abs(state.vx) * 1.85) * stepDt;
       if (Math.abs(state.vx) <= decel) {
         state.vx = 0;
@@ -708,7 +645,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       return;
     }
 
-    // Standard grounded slide friction
     if (Math.abs(state.vx) > 0.5) {
       var slideDecel = mat.slideFriction * stepDt;
       if (Math.abs(state.vx) <= slideDecel) {
@@ -722,10 +658,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       if (state.mode === MODES.SLIDE) state.mode = MODES.NONE;
     }
   }
-
-  // ==========================================================================
-  // 7. INTEGRATED PER-FRAME KNOCKBACK STEPPER & TRAJECTORY PREDICTOR
-  // ==========================================================================
 
   function stepKnockback(state, dt, arenaBounds) {
     var stepDt = dt || DEFAULT_STEP;
@@ -749,7 +681,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       if (state.cornerDecayTimer <= 0) state.cornerTrapCount = 0;
     }
 
-    // 1. Hit-stop momentum freeze buffer
     var hs = stepHitstopBuffer(state, stepDt);
     if (hs.frozen) {
       return {
@@ -767,7 +698,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       };
     }
 
-    // 2. Wall-splat hold countdown & release
     if (state.mode === MODES.WALL_SPLAT) {
       state.wallSplatTimer = q(Math.max(0, state.wallSplatTimer - stepDt));
       if (state.wallSplatTimer <= 0) {
@@ -793,12 +723,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       }
     }
 
-    // 3. Airborne gravity & aerodynamic drag integration
     if (!state.grounded) {
       var effGravity = BASE_GRAVITY * state.gravityScale * state.juggleGravityMul;
       state.vy = q(state.vy + effGravity * stepDt);
 
-      // Exponential aerodynamic drag
       var dragFactor = Math.exp(-state.airDrag * stepDt);
       state.vx = q(state.vx * dragFactor);
       state.rot = q(state.rot + state.omega * stepDt);
@@ -807,11 +735,9 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       stepGroundFriction(state, stepDt, bounds.groundMaterial);
     }
 
-    // 4. Advance position
     state.x = q(state.x + state.vx * stepDt);
     state.y = q(state.y + state.vy * stepDt);
 
-    // 5. Wall & ground collisions
     var wallEvent = solveWallCollision(state, bounds);
     var groundEvent = solveGroundCollision(state, bounds.groundY !== undefined ? bounds.groundY : 0, bounds.groundMaterial);
 
@@ -830,7 +756,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // Pure side-effect-free trajectory preview for AI spacing & debugging
   function predictTrajectory(state, maxSteps, dt, arenaBounds) {
     var sim = snapshotState(state);
     var steps = clamp(Math.round(maxSteps || 45), 1, 180);
@@ -864,13 +789,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     };
   }
 
-  // ==========================================================================
-  // 8. RADIAL SHOCKWAVE & 8v8 CROWD CHAIN COLLISION SOLVERS
-  // ==========================================================================
-
-  // Distribute deterministic radial shockwave impulses across up to 16 fighters
-  // (8v8 melee brawls), with smooth distance falloff, mass scaling, and optional
-  // vortex pull vs outward blast.
   function solveRadialShockwave(origin, bodies, spec) {
     var cfg = spec || {};
     var ox = origin && origin.x !== undefined ? origin.x : 0;
@@ -885,7 +803,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     var excludeId = cfg.excludeFighterId;
     var hitstopSec = cfg.hitstopSec !== undefined ? cfg.hitstopSec : 0.05;
 
-    // Sort bodies deterministically by fighterId so evaluation order never varies
     var list = (bodies || []).slice().sort(function (a, b) {
       return (a.fighterId || 0) - (b.fighterId || 0);
     });
@@ -904,7 +821,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
       var dist = Math.sqrt(dx * dx + dy * dy);
       if (dist > radius) continue;
 
-      // Smooth inverse-falloff attenuation: 1.0 inside innerRadius -> 0.0 at radius
       var falloff = dist <= innerRadius
         ? 1.0
         : 1 - smoothstep(innerRadius, radius, dist);
@@ -943,9 +859,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return results;
   }
 
-  // Domino / bowling-ball crowd collision solver for 8v8 brawls:
-  // When a fast-moving launched or knocked-back fighter collides with another
-  // fighter, transfers momentum via 2D elastic-inelastic impulse resolution.
   function solveCrowdChainCollisions(bodies, options) {
     var opts = options || {};
     var minTriggerSpeed = opts.minTriggerSpeed || 240;
@@ -967,7 +880,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
         if (!b || b.hitstopTimer > 0 || b.chainCooldown > 0) continue;
         if (!friendlyDomino && a.team === b.team) continue;
 
-        // Only trigger chain knockback if at least one body is actively flying/sliding fast
         var speedA = Math.sqrt(a.vx * a.vx + a.vy * a.vy);
         var speedB = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
         var aKnock = a.mode === MODES.LAUNCHED || a.mode === MODES.SLIDE || a.mode === MODES.TUMBLE;
@@ -976,7 +888,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
           continue;
         }
 
-        // Capsule-center distance test
         var ax = a.x, ay = a.y - a.height * 0.5;
         var bx = b.x, by = b.y - b.height * 0.5;
         var dx = bx - ax;
@@ -989,11 +900,10 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
         var nx = dist > EPS ? dx / dist : signNonZero(a.vx || 1);
         var ny = dist > EPS ? dy / dist : 0;
 
-        // Relative velocity along collision normal
         var rvx = b.vx - a.vx;
         var rvy = b.vy - a.vy;
         var velAlongNormal = rvx * nx + rvy * ny;
-        if (velAlongNormal > 0) continue; // already separating
+        if (velAlongNormal > 0) continue;
 
         var invMassA = 1 / Math.max(20, a.mass);
         var invMassB = 1 / Math.max(20, b.mass);
@@ -1007,7 +917,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
         b.vx = q(b.vx + ix * invMassB);
         b.vy = q(b.vy + iy * invMassB);
 
-        // Ensure struck bystander gets a crisp pop/slide reaction
         if (!bKnock && Math.abs(ix * invMassB) >= 95) {
           b.mode = Math.abs(b.vy) > 120 ? MODES.LAUNCHED : MODES.SLIDE;
           if (b.vy < -80) b.grounded = false;
@@ -1019,7 +928,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
           a.omega = q(clamp(-nx * Math.abs(impulseScalar) * 0.00035, -12, 12));
         }
 
-        // Separate overlap deterministically
         var overlapDepth = Math.max(0, minDist - dist);
         if (overlapDepth > 0) {
           var sepRatioA = invMassA / (invMassA + invMassB);
@@ -1046,7 +954,6 @@ var RYPhysics = (typeof window !== 'undefined' ? (window.RYPhysics = window.RYPh
     return events;
   }
 
-  // Export public API onto RYPhysics.Knockback
   RY.Knockback = {
     VERSION: '1.0.0',
     MODES: MODES,

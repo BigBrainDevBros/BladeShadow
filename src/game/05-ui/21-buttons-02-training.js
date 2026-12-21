@@ -1,6 +1,7 @@
-// ======================= 木人训练与对手行为栏 =======================
-// 本文件：木人桩：练哪位侠客、木人的特性开关、对手行为栏（稻草人做什么，见 src/data/14-dummy.js）、几种练习的开局。
-let trainSubTab = 'trials', trainChar = 0, trainTargetMode = 'dummy', trainOppMode = 'dummy', trainAiLevel = 'normal';   // 训练场当前在哪一页（天道演武页借用顶上的「AI 境界」条）
+/** @module src/game/05-ui/21-buttons-02-training.js — 21 Buttons 02 Training module. */
+
+// --- Constants & State ---
+let trainSubTab = 'trials', trainChar = 0, trainTargetMode = 'dummy', trainOppMode = 'dummy', trainAiLevel = 'normal';
 const TRAIN_PRE = {
   stance: 0,
   trialFullMeter: true,
@@ -16,6 +17,8 @@ const TRAIN_PANE_META = {
   free: { title: '自由与情景', badge: '木人桩/AI对练 · 六大情景 · 帧数检视' },
   watch: { title: '天道演武', badge: '全 AI 观战演武 · 多模式切换' },
 };
+
+// --- Internal Helpers ---
 function xiwuTrainingTab(name, fromSingleSec = false) {
   const normalized = name === 'scenario' ? 'free' : (name === 'match' ? 'trials' : (['trials', 'lesson', 'free', 'watch'].includes(name) ? name : 'trials'));
   trainSubTab = normalized;
@@ -39,6 +42,8 @@ function xiwuTrainingTab(name, fromSingleSec = false) {
   if (typeof renderTrainConfig === 'function') renderTrainConfig();
   if ($id('aiLvHome') && typeof currentSingleTab === 'string' && currentSingleTab.startsWith('train')) $id('aiLvHome').hidden = normalized !== 'watch';
 }
+
+// --- Module Execution ---
 if ($id('xiwuTrainingTabs')) {
   $id('xiwuTrainingTabs').addEventListener('click', e => {
     const tab = e.target.closest('button[data-training-tab]');
@@ -58,6 +63,7 @@ if ($id('xiwuTrainingTabs')) {
   xiwuTrainingTab('trials');
 }
 
+// --- Constants & State ---
 const TRAIN_AI_INFO = {
   easy: '入门 · 延迟反应、极少格挡、2段轻击，零血量/伤害膨胀，适合熟悉出招与连段起点。',
   normal: '寻常 · 标准立回、40%格挡、3段连招与基础追击，零血量/伤害膨胀，适合常规对练。',
@@ -65,6 +71,8 @@ const TRAIN_AI_INFO = {
   impossible: '绝顶 · 极速反应、精准弹反与连招最大化确反，完全依托 AIBrain 策略而非数值堆砌。',
   god: '天道 · 满级神经策略、读招诱骗、无缝空战追击与极致心理博弈（纯机制强度，1.0×标准血攻）。',
 };
+
+// --- Internal Helpers ---
 function trainHeroAltStanceName(ci) {
   const ch = (typeof CHARS !== 'undefined' && CHARS[ci]) || null;
   const spec = ch && typeof HERO_STANCES !== 'undefined' && HERO_STANCES[ch.id];
@@ -158,6 +166,8 @@ function renderTrainConfig() {
   const desc = $id('trainAiDesc');
   if (desc) desc.textContent = trainOppMode === 'ai' ? (TRAIN_AI_INFO[trainAiLevel] || TRAIN_AI_INFO.normal) : '木人桩模式：可精确控制对手站桩、格挡、弹反、连段与受压闪避，并实时查看帧数差与判定框。';
 }
+
+// --- Module Execution ---
 for (const selId of ['lessonHeroSel', 'freeHeroSel']) {
   if ($id(selId)) $id(selId).addEventListener('change', e => {
     const idx = clamp(+e.target.value || 0, 0, Math.max(0, CHARS.length - 1));
@@ -230,13 +240,13 @@ if ($id('trainAiLvSeg')) {
     SFX.slice();
   });
 }
-// 开练前的特性开关（练的时候在对手行为栏里也能改）
+
+// --- Internal Helpers ---
 function renderDummyFeatures() {
   const el = $id('dummyFeatList');
   if (el) el.innerHTML = Object.entries(DUMMY_FEATURES).map(([k, feat]) => `<button type="button" class="dummy-feat-chip${dummyCfg[k] ? ' sel' : ''}" data-feat="${k}" aria-pressed="${!!dummyCfg[k]}"><b>${feat.name}</b><span>${feat.desc}</span></button>`).join('');
   dummyBarRender();
 }
-// 改一项特性：开练前改的是下一局，练着的时候连木人一起改
 function dummyFeatToggle(k) {
   dummyCfg[k] = !dummyCfg[k];
   if (B && B.ctrl instanceof DummyCtrl) {
@@ -249,13 +259,17 @@ function dummyFeatToggle(k) {
   renderDummyFeatures();
   SFX.slice();
 }
+
+// --- Constants & State ---
 const dummyFeatEl = $id('dummyFeatList');
+
+// --- Module Execution ---
 if (dummyFeatEl) dummyFeatEl.addEventListener('click', e => { const b = e.target.closest('button[data-feat]'); if (b) dummyFeatToggle(b.dataset.feat); });
 
-// ---------- 对手行为栏：木人桩里选稻草人做什么 ----------
-// 打开时游戏暂停，关上接着练。鼠标、触屏直接点；键盘 Tab 打开（Tab 被改成了出招键就用 F4），方向键挑、回车选、Esc 关。
-// 选了动作马上生效：「一直重复」每隔「间隔」秒做一次，「只做一次」做完就站着。
+// --- Constants & State ---
 const DB = { open: false, paused: false };
+
+// --- Internal Helpers ---
 const dummyBarKey = () => (Object.values(custom1PKeys).includes('Tab') ? 'F4' : 'Tab');
 const dummyBarAvail = () => M.mode === 'train' && !!B && !FOREST.on && !TUT && !REPLAY.on && !(typeof TRIAL_RUN !== 'undefined' && TRIAL_RUN.active) && M.phase !== 'end';
 function dummyBarOn() { return DB.open; }
@@ -308,7 +322,6 @@ function dummyBarRender() {
   $id('dummyNote').textContent = trainOppMode === 'ai' ? (TRAIN_AI_INFO[trainAiLevel] || TRAIN_AI_INFO.normal) : (a.k === 'hold' ? '这个动作会一直保持，次数和间隔不用选' : a.k === 'react' ? '这个动作看时机反应，「只做一次」就是反应一次' : '');
   $id('dummyBarKey').textContent = TOUCH ? '' : `${dummyBarKey()} 打开 · Esc 关闭`;
 }
-// 把栏里的选择交给木人（换动作、再选一次都从头开始）
 function dummyApply() {
   if (B && B.ctrl instanceof DummyCtrl) B.ctrl.setCfg(dummyCfg);
   dummyBarRender();
@@ -321,7 +334,7 @@ function dummyBarShow(on) {
   el.classList.toggle('hidden', !on);
   if (on) {
     DB.paused = !paused; paused = true;
-    for (const h of human) if (h && h.clear) h.clear();   // 别把开栏前按着的方向键带进去
+    for (const h of human) if (h && h.clear) h.clear();
     dummyBarRender();
     const sel = el.querySelector('.db-acts button.sel');
     if (sel) { try { sel.focus({ preventScroll: true }); } catch (e) { sel.focus(); } }
@@ -332,14 +345,16 @@ function dummyBarShow(on) {
   }
   SFX.slice();
 }
-// 每帧：开练时露出按钮，不在木人桩了就收起来
 function dummyBarUpdate() {
   const ok = dummyBarAvail(), btn = $id('dummyBarBtn');
   if (btn) btn.classList.toggle('hidden', !ok || DB.open || !!document.querySelector('.scr.on'));
   if (DB.open && !ok) dummyBarShow(false);
 }
-// ---------- 训练场实时状态与机制解析面板 (#trainLab) ----------
+
+// --- Constants & State ---
 let _tlabLastDraw = 0;
+
+// --- Internal Helpers ---
 function trainLogEvent(kind, title, detail = '') {
   if (!Array.isArray(TRAIN.events)) TRAIN.events = [];
   TRAIN.events.unshift({ t: clock || 0, kind, title, detail });
@@ -580,6 +595,8 @@ function trainLabUpdate() {
   panel.classList.toggle('hidden', !show);
   if (show) trainLabRender(false);
 }
+
+// --- Module Execution ---
 if ($id('trainLabTabs')) {
   $id('trainLabTabs').addEventListener('click', e => {
     const b = e.target.closest('button[data-tltab]');
@@ -601,7 +618,8 @@ if ($id('trainLabMin')) $id('trainLabMin').addEventListener('click', () => {
   trainLabUpdate();
   refocusGame();
 });
-// 帧检查器只属于木人训练，频率按逻辑帧计；最高 120 Hz 即标准速度。
+
+// --- Internal Helpers ---
 function trainInspectRender() {
   const rate = $id('trainHz'), value = $id('trainHzValue'), hitbox = $id('trainHitboxBtn'), pause = $id('trainPauseBtn'), advance = $id('trainStepBtn'), labBtn = $id('trainLabToggle');
   if (labBtn) { labBtn.setAttribute('aria-pressed', String(!!TRAIN.labOpen)); const lTxt = cvT(TRAIN.labOpen ? '状态面板：开' : '状态面板：关'); if (labBtn.textContent !== lTxt) labBtn.textContent = lTxt; }
@@ -616,7 +634,6 @@ function trainInspectUpdate() {
   const panel = $id('trainInspect');
   if (!panel) return;
   const inTrial = typeof TRIAL_RUN !== 'undefined' && TRIAL_RUN.active;
-  // 和状态面板（trainLabUpdate）同一套条件：新手教学、守关斩妖也借用木人训练，那里不显示帧检查器
   const active = M.mode === 'train' && !TUT && !FOREST.on && !REPLAY.on && !inTrial && M.phase !== 'end' && !currentScreen;
   panel.classList.toggle('hidden', !active || paused || DB.open);
   trainInspectRender();
@@ -631,6 +648,8 @@ function trainInspectStep() {
   trainLabRender(true);
   return true;
 }
+
+// --- Module Execution ---
 if ($id('trainInspect')) {
   if ($id('trainLabToggle')) $id('trainLabToggle').addEventListener('click', () => {
     if (M.mode !== 'train') return;
@@ -677,11 +696,10 @@ if ($id('dummyBar')) {
     else if (b.dataset.gap) { dummyCfg.gap = +b.dataset.gap; dummyApply(); SFX.slice(); }
     else if (b.dataset.feat) dummyFeatToggle(b.dataset.feat);
     const k = b.dataset.act ? `[data-act="${b.dataset.act}"]` : b.dataset.rep ? `[data-rep="${b.dataset.rep}"]` : b.dataset.gap ? `[data-gap="${b.dataset.gap}"]` : b.dataset.feat ? `[data-feat="${b.dataset.feat}"]` : '';
-    const again = k && $id('dummyBar').querySelector(k);   // 栏重画了：焦点放回刚点的那个
+    const again = k && $id('dummyBar').querySelector(k);
     if (again && document.activeElement !== again) { try { again.focus({ preventScroll: true }); } catch (err) {} }
   });
   $id('dummyBarBtn').addEventListener('click', () => dummyBarShow(true));
-  // 比对局按键（25-keyboard-boot.js）先收到：Tab（或 F4）开关栏；栏开着时 Esc 关栏，别的键交给纯键盘导航（26-kbnav.js）
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = e.target && e.target.tagName;
@@ -697,6 +715,8 @@ if ($id('dummyBar')) {
     }
   });
 }
+
+// --- Internal Helpers ---
 function startDummyTraining() {
   if (typeof trainChar !== 'number' || isNaN(trainChar) || trainChar < 0 || trainChar >= CHARS.length) {
     trainChar = 0;
@@ -725,10 +745,9 @@ function startDummyTraining() {
   }
   applyTrainStanceAndConditions(A, { stance: TRAIN_PRE.stance, fullMeter: TRAIN_PRE.freeFullMeter, showHitbox: TRAIN_PRE.freeHitbox });
 }
-// 木人试剑：木人桩直接开练；各模式的最高境界专项训练和正常开局一样先去点将台选人
 function startTrainTarget(targetMode = trainTargetMode, isWatch = false) {
   if (targetMode === 'watch2v2') return isWatch ? startWatch2v2Draft() : bpStart('2v2', { subMode: 'pp_cc', level: 'god' });
-  if (targetMode === 'cpu') return bpStart(isWatch ? 'cpuWatch' : 'cpu', { level: 'god' });   // 专项训练固定天道，不改玩家选好的电脑境界
+  if (targetMode === 'cpu') return bpStart(isWatch ? 'cpuWatch' : 'cpu', { level: 'god' });
   if (targetMode === 'tag3' || targetMode === 'chaos' || targetMode === 'mayhem') return bpStart(targetMode, { level: 'god', isWatch });
   bpStart('train', { targetMode: 'dummy', isWatch });
 }
@@ -776,16 +795,32 @@ function openReviewTraining(heroId, focus) {
   showScreen('single');
   xiwuTrainingTab('free');
 }
+
+// --- Constants & State ---
 const trainBtnEl = $id('trainBtn');
+
+// --- Module Execution ---
 if (trainBtnEl) trainBtnEl.addEventListener('click', () => {
   if (typeof menuHeroPick === 'function') trainChar = menuHeroPick();
   startTraining('dummy');
 });
+
+// --- Constants & State ---
 const trainPickBtnEl = $id('trainPickBtn');
+
+// --- Module Execution ---
 if (trainPickBtnEl) trainPickBtnEl.addEventListener('click', () => bpStart('train', { targetMode: 'dummy' }));
+
+// --- Constants & State ---
 const xiwuFullTutBtn = $id('xiwuFullTutBtn');
+
+// --- Module Execution ---
 if (xiwuFullTutBtn) xiwuFullTutBtn.addEventListener('click', () => { initAudio(); startTutorial(TRAIN_PRE.lessonScope === 'full'); });
+
+// --- Constants & State ---
 const xiwuDrillList = document.querySelector('.xiwu-drill-list');
+
+// --- Module Execution ---
 if (xiwuDrillList) xiwuDrillList.addEventListener('click', e => {
   const b = e.target.closest('button[data-drill]');
   if (!b) return;

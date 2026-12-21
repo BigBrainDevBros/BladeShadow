@@ -1,6 +1,6 @@
-/* ---------------- 第二、三章的新敌人与首领阶段 ---------------- */
-// 本文件：第二、三章的新敌人（灵体 makeSpirit）、首领的阶段（PHASES / bossPhase）和专属招式（FOE_ATK）、场地危险。
-/* 飞剑剑灵：一柄悬空的剑，没有人形 */
+/** @module src/qfx/62-foes.js — 62 Foes module. */
+
+// --- Internal Helpers ---
 function makeSpirit(o) {
   const rig = { kind: 'blade', phase: rand(TAU), bones: [] }; rigBase(rig);
   const root = rig.root = new T.Group(), inner = rig.inner = group(0, 0, 0, root), pivot = rig.pivot = group(0, 0, 0, inner);
@@ -19,6 +19,7 @@ function makeSpirit(o) {
   return rig;
 }
 
+// --- Module Execution ---
 Object.assign(ET, {
   assassin: {
     name: '刺客', hp: 92, spd: 4.6, r: .42, xp: 14, gold: [4, 8], poise: 1.3, mass: .9, reach: 2.4,
@@ -64,12 +65,14 @@ ET.boss1.atks.push({ kind: 'jars', anim: 'cast', min: 4, max: 24, wind: .7, act:
 ET.boss2.atks.push({ kind: 'giants', anim: 'roar', min: 0, max: 40, wind: 1.1, act: .2, rec: 1, dmg: 30, cd: 11, phase3: true });
 ET.boss2.atks[6].cd = 9;
 
-/* 首领分阶段：血线跌破 at 时换阶段，播横幅、喘一口气，可能接一招剧本招式 */
+// --- Constants & State ---
 const PHASES = {
   boss1: [{ at: .66, script: 4 }, { at: .45, up: true, banner: ['屠千山 · 狂怒', '火油罐，连环跳劈'] }, { at: .2, script: 4 }],
   boss2: [{ at: .5, up: true, banner: ['剑魔入魔', '剑雨倾城'], cd: 6 }, { at: .22, up: true, banner: ['万剑同悲', '巨剑自天而落'], cd: 7 }],
   boss3: [{ at: .5, up: true, banner: ['无相 · 分影', '真身只有一个'], script: 5 }, { at: .22, up: true, banner: ['无相 · 竹海', '竹刺破土'], script: 5 }],
 };
+
+// --- Internal Helpers ---
 function bossPhase(e) {
   const P = PHASES[e.type]; if (!P) return; e.pi = e.pi || 0; const ph = P[e.pi];
   if (!ph || e.hp >= e.maxHp * ph.at || e.state === 'stagger' || e.execd || e.state === 'windup' || e.state === 'active') return;
@@ -79,7 +82,8 @@ function bossPhase(e) {
   if (ph.cd !== undefined) for (let i = 0; i < e.cfg.atks.length; i++) if (e.cfg.atks[i].phase2 || e.cfg.atks[i].phase3) e.cds[i] = Math.min(e.cds[i], 1.2);
   if (ph.script !== undefined) startAttack_E(e, ph.script); else { e.state = 'recover'; e.st = 0; e.rec = 1; }
 }
-/* 新招式 */
+
+// --- Constants & State ---
 const FOE_ATK = {
   clones(e, a) {
     FX.smoke(e.pos, 30, 1.6, .08); Snd.cast(); const n = e.phase >= 3 ? 3 : 2; for (const o of G.enemies) if (o.clone && o.state !== 'dead') killEnemy(o);
@@ -101,7 +105,8 @@ const FOE_ATK = {
     UI.toast('万剑落 · 看准空隙', 2); Snd.gong();
   },
 };
-/* 落地特效：竹刺、火油、巨剑各不相同 */
+
+// --- Internal Helpers ---
 function hazardFx(h) {
   const q = { x: h.x, y: .3, z: h.z };
   if (h.kind === 'spike') { FX.sparks(q, 8, 0x9ac27a, 7, 6); FX.dust(q, 6, .7); for (let i = 0; i < 5; i++) { const a = rand(TAU), r = rand(.2, 1); FX.ink.emit({ x: h.x + Math.cos(a) * r, y: .2, z: h.z + Math.sin(a) * r, vy: rand(6, 10), life: .35, s0: .25, s1: .05, r: .35, g: .5, b: .22, a: .9, grav: 18 }); } Cam.shake = Math.max(Cam.shake, .12); return; }
@@ -110,25 +115,25 @@ function hazardFx(h) {
   if (h.kind === 'giant') { FX.ring(q, .6, h.r + 1, 0xff3a22, .45); FX.pillar(q, 0xff3a22, 12); FX.dust(q, 24, 2); FX.decal(q, 4); GFX.flashAt(q, 0xff5a3a, 7); Cam.shake = Math.max(Cam.shake, .5); Snd.boom(); giantDrop(h); return; }
   FX.ring(q, .4, h.r + .4, 0xff3a22, .35); FX.sparks(q, 16, 0xff5a32, 10, 4); FX.pillar(q, 0xff3a22, 7); FX.decal(q, 2.4); Cam.shake = Math.max(Cam.shake, .25); Snd.hit(1);
 }
-/* 巨剑：插进地里停一会再散 */
+
+// --- Constants & State ---
 let giantGeo = null;
+
+// --- Internal Helpers ---
 function giantDrop(h) {
   if (!giantGeo) { giantGeo = new T.BoxGeometry(.5, 7, .12); giantGeo.translate(0, 3.5, 0); }
   const m = new T.Mesh(giantGeo, new T.MeshBasicMaterial({ color: 0xff5a3a, transparent: true, opacity: .9, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
   m.position.set(h.x, -1.2, h.z); m.rotation.set(rand(-.15, .15), rand(TAU), rand(-.15, .15)); GFX.scene.add(m); let t = 0;
   FX.list.push({ update(dt) { t += dt; m.material.opacity = .9 * (1 - sat((t - .6) / .6)); if (t > 1.2) { GFX.scene.remove(m); m.material.dispose(); return false; } return true; } });
 }
-/* 敌方火地：火油罐留下的 */
 function updateEFire(z, dt) {
   if (Math.random() < .7) { const a = rand(TAU), r = Math.sqrt(Math.random()) * z.r; FX.add.emit({ x: z.x + Math.cos(a) * r, y: .15, z: z.z + Math.sin(a) * r, vy: rand(1.4, 3), life: rand(.35, .6), s0: rand(.3, .6), s1: 0, r: 1, g: rand(.3, .5), b: .08, grav: -1.4 }); }
   if (z.tick <= 0) { z.tick = .5; if (Math.hypot(Pl.pos.x - z.x, Pl.pos.z - z.z) < z.r && Pl.iframe <= 0) hurtPlayer(z.dmg, z.x, z.z, { knock: 1, parry: false }); }
 }
-/* 剑奴倒地后会再爬起来，除非被处决或趁倒地再补一剑 */
 function slaveDown(e) {
   e.revived = true; cancelAttack(e); e.state = 'down'; e.st = 0; e.hp = Math.round(e.maxHp * .4); e.stun = 2.4; e.stagger = 2.4; e.poiseD = 0; e.kx *= .3; e.kz *= .3;
   FX.num({ x: e.pos.x, y: e.hitY + 1.2, z: e.pos.z }, '未死', 'word', 1); FX.wisp({ x: e.pos.x, y: e.hitY, z: e.pos.z }, 0x5affc8, 10, 1.5); Snd.clang();
 }
-/* 每帧额外的敌人表现 */
 function foeTick(e, dt) {
   if (e.clone && e.state !== 'dead' && (e.life -= dt) <= 0) killEnemy(e);
   if (e.type === 'spirit' && e.state !== 'dead' && Math.random() < .5) { e.rig.bladePts(_eb, _et); const k = rand(); FX.add.emit({ x: lerp(_eb.x, _et.x, k), y: lerp(_eb.y, _et.y, k), z: lerp(_eb.z, _et.z, k), life: .3, s0: .16, s1: 0, r: .3, g: 1, b: .78, grav: 0 }); }

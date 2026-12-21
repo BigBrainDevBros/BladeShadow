@@ -1,9 +1,11 @@
-/* ---------------- 场景框架：三张地图轮换；第一章 · 山门（试剑坪） ---------------- */
-// 本文件：World（当前地图和碰撞）、三张地图共用的贴图和布景（远山、草叶、落叶、雾环、山门），以及第一章山门的布置。
+/** @module src/qfx/20-world.js — 20 World module. */
+
+// --- Constants & State ---
 const World = { colliders: [], lamps: [], fires: [], R: 46.5, id: '', root: null, grass: null, tick: null };
 const MAPS = {};
+
+// --- Module Execution ---
 World.update = (dt, t, focus) => { WIND_U.uPlayer.value.copy(focus); if (World.tick) World.tick(dt, t, focus); };
-/* 拆掉当前地图：几何、材质、贴图全部释放（共用的几何缓存除外） */
 World.clear = () => {
   const r = World.root; World.colliders.length = 0; World.lamps.length = 0; World.fires.length = 0; World.grass = null; World.tick = null; World.root = null; World.id = '';
   for (const k of ['inWater', 'leaves', 'smokes', 'runes', 'giants']) World[k] = null; World.rage = 1; World.open = false; World.cg = null; World.arena = null; TERR.free();
@@ -23,6 +25,7 @@ World.build = id => {
   else m.build(root);
 };
 
+// --- Internal Helpers ---
 function terrainH(x, z) {
   const r = Math.hypot(x, z); if (r < 49) return 0;
   const k = sstep(49, 130, r), n = fbm(x * .011 + 3.1, z * .011 - 7.7, 4);
@@ -93,8 +96,6 @@ function roofMesh(W, D, H, mat) {
   const m = new T.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m;
 }
 
-/* ---- 三张地图共用的布景件 ---- */
-/* 远山：几层环形剪影，越远越淡，融进天际 */
 function farMountains(scene, layers, horizonHex) {
   const horizon = new T.Color(horizonHex);
   for (const [rad, h0, h1, col, seed] of layers) {
@@ -108,7 +109,6 @@ function farMountains(scene, layers, horizonHex) {
     const m = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, fog: false, side: T.DoubleSide, depthWrite: true })); m.frustumCulled = false; m.renderOrder = -5; scene.add(m);
   }
 }
-/* 草叶：三片交叉的叶面实例化；place(i) 返回 [x, y, z, 高, 宽, r, g, b] 或 null */
 function grassBlades(scene, N, place, tries = 5) {
   const pos = [], col = [], nor = [], idx = [];
   for (let b = 0; b < 3; b++) { const a = b / 3 * PI + .3, ca = Math.cos(a), sa = Math.sin(a), o = pos.length / 3, lean = .22, w = .085; const pts = [[-w, 0, 0], [w, 0, 0], [-w * .62, .5, lean * .35], [w * .62, .5, lean * .35], [0, 1, lean]]; for (const p of pts) { pos.push(p[0] * ca - p[2] * sa, p[1], p[0] * sa + p[2] * ca); const k = .42 + .58 * p[1]; col.push(k, k, k); nor.push(0, 1, 0); } idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4); }
@@ -120,7 +120,6 @@ function grassBlades(scene, N, place, tries = 5) {
   }
   gm.count = n; gm.userData.full = n; gm.receiveShadow = true; gm.frustumCulled = false; scene.add(gm); World.grass = gm; return gm;
 }
-/* 飘落物（花瓣、竹叶、灰烬）：围着玩家 48 米见方循环 */
 function fallingBits(scene, o) {
   const PN = o.n, mesh0 = new T.InstancedMesh(new T.PlaneGeometry(o.w, o.h), new T.MeshBasicMaterial({ color: o.color, side: T.DoubleSide, transparent: !!o.opacity, opacity: o.opacity || 1, depthWrite: !o.opacity }), PN); mesh0.frustumCulled = false; scene.add(mesh0);
   const pd = new Float32Array(PN * 5), fall = o.fall || .7, spin = o.spin || 2.4, dx = o.drift || [.9, .3], top = o.top || [7, 13];
@@ -136,7 +135,6 @@ function fallingBits(scene, o) {
     mesh0.instanceMatrix.needsUpdate = true;
   };
 }
-/* 岚气：远处缓缓绕行的雾团 */
 function mistRing(scene, o) {
   const mistT = canvasTex(texSoft(128, true)), mists = [];
   for (let i = 0; i < o.n; i++) { const sp = new T.Sprite(new T.SpriteMaterial({ map: mistT, color: o.color, opacity: rand(o.op[0], o.op[1]), depthWrite: false, fog: !!o.fog, transparent: true })); const a = rand(TAU), r = rand(o.r[0], o.r[1]); sp.userData = { a, r, y: rand(o.y[0], o.y[1]), w: rand(.004, .012) * (o.speed || 1) }; sp.scale.set(rand(o.sx[0], o.sx[1]), rand(o.sy[0], o.sy[1]), 1); scene.add(sp); mists.push(sp); }
@@ -149,7 +147,6 @@ function buildGate(scene) {
   const addCol = (x, z, r) => World.colliders.push({ x, z, r });
   const shadowAll = g => g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 
-  /* 地面 */
   const tg = new T.PlaneGeometry(900, 900, 180, 180); tg.rotateX(-PI / 2);
   const tp = tg.attributes.position, tc = new Float32Array(tp.count * 3);
   for (let i = 0; i < tp.count; i++) {
@@ -164,9 +161,7 @@ function buildGate(scene) {
   court.position.y = .035; court.receiveShadow = true; scene.add(court);
   const curb = mesh(cylG(20.45, 20.6, .1, 96), stdMat(0x4e4b46, { rough: .9 }), 0, -.02, 0, scene); curb.receiveShadow = true;
 
-  /* 远山（水墨层叠） */
   farMountains(scene, [[330, 70, 150, 0x6f6f86, 11], [470, 110, 210, 0x8e879a, 23], [640, 150, 300, 0xad9ea8, 37]], 0xcfb2a6);
-  /* 石峰 */
   const peakMat = stdMat(0xffffff, { vc: true, flat: true, rough: 1 });
   for (let i = 0; i < 20; i++) {
     const a = R2(0, TAU), rad = R2(115, 300), h = R2(60, 150), rb = R2(9, 20), g = new T.CylinderGeometry(rb * R2(.35, .6), rb, h, 10, 9), p = g.attributes.position, cl = new Float32Array(p.count * 3);
@@ -179,7 +174,6 @@ function buildGate(scene) {
     const x = Math.cos(a) * rad, z = Math.sin(a) * rad; mesh(g, peakMat, x, terrainH(x, z) + h / 2 - 8, z, scene);
   }
 
-  /* 批次 */
   const rockGeo = new T.IcosahedronGeometry(1, 1); { const p = rockGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .78 + .45 * hash2(Math.round(x * 31), Math.round(y * 17 + z * 53)); p.setXYZ(i, x * k, y * k * .8, z * k); } rockGeo.computeVertexNormals(); }
   const B = {
     bark: new Batch(cylG(.72, 1, 1, 7), stdMat(0x4a3628, { flat: true, rough: 1 })),
@@ -216,10 +210,8 @@ function buildGate(scene) {
   [[31, 1.25, 1.5], [37, 2.75, 1.9], [34, 4.05, 1.3], [40, 5.6, 1.7], [30, 5.9, 1.1], [38, .75, 1.2]].forEach(([r, a, sc]) => { const x = Math.cos(a) * r, z = Math.sin(a) * r; rock(x, z, sc); rock(x + sc * .9, z + sc * .5, sc * .5); addCol(x, z, sc * 1.02); });
   for (let i = 0; i < 90; i++) { const a = R2(0, TAU), r = R2(49, 110), x = Math.cos(a) * r, z = Math.sin(a) * r; rock(x, z, R2(.4, 2.6) * (r > 70 ? 2 : 1), terrainH(x, z)); }
 
-  // 残垣
   for (let c = 0; c < 3; c++) { const n = 178; for (let i = 0; i < n; i++) { const a = (i + (c % 2) * .5) / n * TAU, x = Math.cos(a) * 48.6, z = Math.sin(a) * 48.6; if (Math.abs(x) < 6.5) continue; if (rng() < [.06, .3, .68][c] + .25 * sstep(.5, .7, fbm(x * .08, z * .08, 2))) continue; e.set(R2(-.03, .03), -a + PI / 2 + R2(-.05, .05), R2(-.03, .03)); const l = R2(.34, .5); B.wall.add(new V3(x, .36 + c * .72 + terrainH(x, z) * .5, z), new T.Quaternion().setFromEuler(e), new V3(R2(.9, 1.05), 1, R2(.9, 1.1)), new T.Color(l, l * .98, l * .93)); } }
 
-  // 竹林
   for (let cI = 0; cI < 30; cI++) {
     const a = R2(0, TAU), r = R2(52, 72), cx = Math.cos(a) * r, cz = Math.sin(a) * r; if (Math.abs(cx) < 16 && cz < 0) continue; if (Math.abs(cx) < 9 && cz > 0 && r < 60) continue;
     const n = 12 + (rng() * 12 | 0);
@@ -231,13 +223,11 @@ function buildGate(scene) {
   }
   for (const k in B) B[k].build(scene);
 
-  /* 草 */
   grassBlades(scene, 76000, () => {
     const r = Math.sqrt(rng()) * 74, a = rng() * TAU, x = Math.cos(a) * r, z = Math.sin(a) * r; if (r < 20.5) return null; if (r > 50 && rng() < .55) return null; if (dirtAt(x, z) > .3 + rng() * .35) return null;
     const nn = fbm(x * .07, z * .07, 2); return [x, terrainH(x, z) - (r > 49 ? .1 : 0), z, (r > 49.5 ? R2(.45, .95) : R2(.2, .4)) * (.7 + nn * .6), R2(.9, 1.5), lerp(.2, .42, nn) + R2(0, .08), lerp(.36, .5, nn) + R2(0, .08), lerp(.1, .16, nn)];
   });
 
-  /* 山门大殿 */
   const stone = stdMat(0x8f887c, { rough: .92 }), red = stdMat(0x8a2a20, { rough: .7 }), redD = stdMat(0x5e1c17, { rough: .8 }), tile = stdMat(0x27383c, { rough: .55, flat: true, side: T.DoubleSide, metal: .15 }), teal = stdMat(0x2a6660, { rough: .7 }), goldM = stdMat(0xc8962e, { rough: .35, metal: .8 }), dark = stdMat(0x1b1714, { rough: .9 });
   const tmp = group(0, 0, 0, scene);
   mesh(boxG(38, 3.4, 22), stone, 0, 1.5, -67.2, tmp);
@@ -255,11 +245,9 @@ function buildGate(scene) {
   const lanternMat = stdMat(0xff5a2a, { emissive: 0xff4a1e, ei: 1.9, rough: .6 });
   for (let i = 0; i < 4; i++) { const x = -8.1 + i * 5.4; const l = mesh(sphG(.5, 12, 8), lanternMat, x, 9.1, -57.6, tmp); l.scale.set(1, 1.2, 1); mesh(cylG(.02, .02, 1.6, 4), dark, x, 10.3, -57.6, tmp); mesh(cylG(.22, .22, .12, 8), goldM, x, 9.72, -57.6, tmp); World.lamps.push(l); }
   for (const sx of [-1, 1]) { const x = sx * 8.2, z = -57.4; mesh(cylG(.25, .4, 1.3, 8), dark, x, 3.85, z, tmp); mesh(cylG(.75, .4, .5, 10), dark, x, 4.7, z, tmp); mesh(cylG(.62, .62, .1, 10), stdMat(0xff7a2a, { emissive: 0xff6a1a, ei: 2.6 }), x, 4.93, z, tmp); World.fires.push(new V3(x, 5.1, z)); }
-  // 后山宝塔
   { const px = -44, pz = -104, py = terrainH(px, pz) - 1, pg = group(px, py, pz, tmp); let y = 0; for (let i = 0; i < 7; i++) { const w = 10 - i * 1.05; mesh(boxG(w, 4, w), i % 2 ? redD : red, 0, y + 2, 0, pg); const rf = roofMesh(w + 5, w + 5, 2.2, tile); rf.position.y = y + 4; pg.add(rf); y += 5.2; } mesh(coneG(.6, 6, 6), goldM, 0, y + 2.5, 0, pg); }
   shadowAll(tmp); plq.castShadow = false;
 
-  /* 牌坊 */
   const gate = group(0, 0, 51.5, scene);
   for (const [x, h] of [[-8.2, 6], [-3.4, 8], [3.4, 8], [8.2, 6]]) { mesh(cylG(.42, .46, h, 10), red, x, h / 2, 0, gate); mesh(boxG(1.3, .9, 1.3), stone, x, .45, 0, gate); }
   mesh(boxG(8.2, .8, .7), teal, 0, 7.2, 0, gate); mesh(boxG(8.2, .6, .6), red, 0, 5.9, 0, gate);
@@ -268,7 +256,6 @@ function buildGate(scene) {
   const gp = new T.Mesh(new T.PlaneGeometry(3.4, 1.25), new T.MeshStandardMaterial({ map: canvasTex(texPlaque('试剑坪', 400, 150)), roughness: .6, emissive: 0x3a2a10, emissiveIntensity: .5 })); gp.position.set(0, 6.55, -.4); gp.rotation.y = PI; gate.add(gp);
   shadowAll(gate); gp.castShadow = false;
 
-  /* 石灯 */
   const lampGlow = stdMat(0xffb060, { emissive: 0xff9a3a, ei: 2.4 }), capM = stdMat(0x55524c, { rough: .9, flat: true, side: T.DoubleSide });
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * TAU + PI / 6, x = Math.cos(a) * 21.7, z = Math.sin(a) * 21.7, g = group(x, 0, z, scene); g.rotation.y = -a;
@@ -279,9 +266,7 @@ function buildGate(scene) {
     if (i % 2 === 0) { const pl = new T.PointLight(0xff9440, 1.5, 15, 2); pl.position.set(x * .97, 2.0, z * .97); scene.add(pl); World.lamps.push(pl); }
   }
 
-  /* 落英 */
   const petals = fallingBits(scene, { n: 300, w: .1, h: .065, color: 0xf5b6c6 });
-  /* 岚气 */
   const mist = mistRing(scene, { n: 12, color: 0xe8d2c8, op: [.06, .14], r: [80, 170], y: [3, 14], sx: [50, 100], sy: [10, 20] });
 
   let fireT = 0, emberT = 0;
@@ -293,6 +278,7 @@ function buildGate(scene) {
   };
 }
 
+// --- Module Execution ---
 MAPS.gate = {
   R: 46.5, spawn: [0, 9, PI], build: buildGate,
   env: {
@@ -301,6 +287,5 @@ MAPS.gate = {
       uCloudD: [.36, .30, .42], uCloudL: [1.0, .66, .46], uCloudG: [.5, .4, .275], uCov: .46, uGround: [.80, .66, .60], uStars: 0, uMoon: 0 },
     envGrad: [[0, '#22406e'], [.36, '#8f86a8'], [.5, '#f0c8a6'], [.52, '#5a4a3e'], [1, '#2a2622']], envGlow: ['rgba(255,240,210,1)', 'rgba(255,196,130,.9)', 'rgba(255,170,110,0)'],
   },
-  /* 小地图上的地标：北面大殿 */
   mini(g, P) { const p = P(0, -50); g.fillStyle = 'rgba(198,59,46,.8)'; g.fillRect(p[0] - 9, p[1] - 5, 18, 10); },
 };

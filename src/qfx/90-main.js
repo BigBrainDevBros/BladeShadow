@@ -1,7 +1,10 @@
-/* ---------------- 流程与主循环 ---------------- */
-// 本文件：流程和主循环：画质（applyQuality）、开新局 / 清场、Game（菜单 → 路线图 → 战斗 → 结算的流程）、按键、每帧 frame、绑定界面、boot 启动。
+/** @module src/qfx/90-main.js — 90 Main module. */
+
+// --- Constants & State ---
 const canvas = $('c'), root = $('game');
 const QN = ['流畅', '均衡', '精美', '极致'];
+
+// --- Internal Helpers ---
 function showBest() {
   const d = Save.load(), r = d.rec, run = Save.rl(), parts = [];
   if (r.clears) parts.push(`已通关 ${r.clears} 次`); else if (r.bestCh) parts.push(`最远破至${CHAPTERS[Math.min(r.bestCh, CHAPTERS.length) - 1].n}`);
@@ -10,7 +13,6 @@ function showBest() {
   $('btnMeta').textContent = d.soul ? `藏经阁 · 剑魄 ${d.soul}` : '藏经阁';
   const c = $('btnCont'); c.hidden = !run; if (run) c.textContent = `续行 · ${CHAPTERS[run.ch].n}${run.asc ? ' · ' + ASC[run.asc].n : ''}`;
   $('btnStart').textContent = run ? '重开一局' : '开一局'; $('btnStart').classList.toggle('pri', !run);
-  // 劫数：通关一次解锁下一劫
   const m = ascMax(), seg = $('ascSeg'), cur = Math.min(d.ascPick || 0, m); seg.hidden = m <= 0; $('ascD').hidden = m <= 0; seg.innerHTML = '';
   for (let i = 0; i <= m; i++) { const b = document.createElement('button'); b.type = 'button'; b.textContent = ASC[i].n; b.className = i === cur ? 'on' : ''; b.onclick = () => { Save.load().ascPick = i; Save.write(); showBest(); }; seg.appendChild(b); }
   $('ascD').textContent = cur ? ASC.slice(1, cur + 1).map(a => a.d).join(' · ') : '寻常江湖 · 通关一次解锁下一劫';
@@ -21,7 +23,6 @@ function applyQuality() {
   GFX.renderer.shadowMap.enabled = true; const ms = [1024, 1024, 2048, 4096][q]; if (GFX.sun.shadow.mapSize.x !== ms) { GFX.sun.shadow.mapSize.set(ms, ms); if (GFX.sun.shadow.map) { GFX.sun.shadow.map.dispose(); GFX.sun.shadow.map = null; } }
   GFX.final.uniforms.uBloom.value = q ? 1 : .8;
 }
-/* 清场：敌人、飞行物、地面预警、灵气珠（剩下的珠子直接收进囊中） */
 function clearField() {
   for (const e of G.enemies) { GFX.scene.remove(e.rig.root); e.rig.dispose(); if (e.trail) e.trail.dispose(); if (e.tele) e.tele.cancel(); }
   for (const p of G.projs) killProj(p); for (const h of G.hazards) if (h.tele) h.tele.cancel();
@@ -40,19 +41,18 @@ function placePlayer() {
 }
 function unlock() { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); }
 function hideAll() { if (Tut.on) Tut.end(false, true); for (const id of ['title', 'levelup', 'shop', 'pause', 'over', 'interlude', 'meta', 'settings', 'rlmap', 'event', 'coop']) $(id).hidden = true; }
-/* 墨色过场：盖住画面 → 换地图 → 揭开 */
 function travelShow(ch) {
   $('tvIdx').textContent = ch.idx; $('tvName').textContent = ch.n; $('tvSub').textContent = ch.sub; $('tvStory').textContent = ch.story;
   const el = $('travel'); el.hidden = false; void el.offsetWidth; el.classList.add('on');
 }
 function travelHide() { const el = $('travel'); el.classList.remove('on'); setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 700); }
+
+// --- Constants & State ---
 const Game = {
-  /* 开一局：从第一章的路线图起步；asc 劫数 */
   start(asc) {
     coopLeave(); Snd.init(); const d = Save.load(); asc = clamp(asc ?? d.ascPick ?? 0, 0, ascMax()); d.ascPick = asc; d.rl = null; d.rec.runs++; Save.write();
     resetGame(); Run.begin(asc); applyMetaStart(); if (asc >= 5) Pl.pots = Math.max(0, Pl.pots - 1); Game.enterChapter(0);
   },
-  /* 续行：读路线图上的存档 */
   cont() { const r = Save.rl(); if (!r || !r.map) { Game.start(); return; } Snd.init(); resetGame(); Run.load(r); Save.applyRun(r.snap); Pl.hp = clamp(r.hp || Pl.maxHp, 1, Pl.maxHp); Game.enterChapter(r.ch, true); },
   enterChapter(ci, resume) {
     hideAll(); $('hud').hidden = true; $('touch').hidden = true; unlock(); G.state = 'travel'; G.chapter = ci;
@@ -61,7 +61,6 @@ const Game = {
       clearField(); if (World.id !== ch.id) World.build(ch.id); placePlayer(); applyQuality();
       try { GFX.renderer.compile(GFX.scene, GFX.camera); } catch (_) {}
       if (!resume) Pl.reviveUsed = false; Pl.rerolls = up('wu'); Pl.bellT = Pl.wuyingT = 0; Object.assign(G, { stage: 0, clearT: 0, hitstop: 0, enemyTS: 1, slowT: 0, rlDoneT: 0 });
-      // 过场至少停留两秒半，让章名和题记读得完；第一次开局先在山门前试剑
       setTimeout(() => {
         travelHide();
         if (ci === 0 && !resume && !Save.load().tut && !dbg('noTut') && !Net.on) { $('hud').hidden = false; $('touch').hidden = !Input.touch; G.state = 'playing'; canvas.focus(); UI.banner(ch.n, ch.idx + ' · ' + ch.sub, ''); Snd.gong(); Tut.begin(); }
@@ -75,11 +74,9 @@ const Game = {
   levelUp() { G.state = 'levelup'; unlock(); UI.showLevelUp(); },
   reroll() { if (G.state !== 'levelup' || Pl.rerolls <= 0) return; Pl.rerolls--; Snd.ui(); UI.showLevelUp(); },
   pickPerk(p) { if (G.state !== 'levelup' || !p) return; takeCard(p); Pl.pending--; if (Pl.pending > 0) { UI.showLevelUp(); return; } $('levelup').hidden = true; G.state = 'playing'; Pl.iframe = Math.max(Pl.iframe, .8); canvas.focus(); },
-  /* 剑庐：路线图上的「市」，或者一章打完的歇脚处 */
   openShop() { if (G.state !== 'interlude') return; G.shopFrom = 'interlude'; $('interlude').hidden = true; G.state = 'shop'; unlock(); UI.showShop(); },
   closeShop() { if (G.state !== 'shop') return; $('shop').hidden = true; if (G.shopFrom === 'interlude') { G.state = 'interlude'; $('interlude').hidden = false; return; } Run.showMap(); },
   onDeath() { G.deathT = 0; Snd.gong(); },
-  /* 一章打完：结算 + 剑庐 + 启程 */
   chapterClear() {
     G.state = 'interlude'; unlock(); clearField(); const ch = CHAPTERS[G.chapter], nx = CHAPTERS[G.chapter + 1];
     $('ilT').firstChild.textContent = ch.n + ' · 已破'; $('ilS').textContent = ch.idx + ' · ' + ch.sub;
@@ -89,7 +86,6 @@ const Game = {
   },
   nextChapter() { if (G.state !== 'interlude') return; Run.nextChapter(); },
   over(win) {
-    // 联机这一局不动单人存档；房主收摊就告诉大家，同袍自己退出就断开
     const co = Net.on, keep = co && Save.load().rl; if (co) { if (Net.host) Net.bcast({ t: 'over' }); coopLeave(); }
     G.state = 'over'; unlock(); Save.runEnd(win); if (keep) { Save.load().rl = keep; Save.write(); } const ch = CHAPTERS[G.chapter];
     $('btnAgain').textContent = co ? '回大厅' : '再来一局'; G.coopOver = co;
@@ -103,9 +99,11 @@ const Game = {
   victory() { UI.banner('万剑归寂', '', 'gold'); Snd.level(); Game.over(true); },
   home() { coopLeave(); hideAll(); $('hud').hidden = true; $('touch').hidden = true; clearField(); resetGame(); placePlayer(); G.state = 'title'; $('title').hidden = false; showBest(); },
 };
+
+// --- Module Execution ---
 Input.onLock = locked => { if (!locked && G.state === 'playing') Game.pause(); };
 
-/* 关面板那一下的按键不再落到战斗里（数字键会顺手放技能、回车会跳过歇息） */
+// --- Internal Helpers ---
 function eatKeys() { for (const k in Input.hits) delete Input.hits[k]; }
 function handleKeys() {
   const s = G.state;
@@ -124,12 +122,14 @@ function handleKeys() {
   else if (s === 'title') { if (Input.hit('Enter') && !$('title').hidden && !$('btnStart').disabled) { if (Save.rl()) Game.cont(); else Game.start(); } }
 }
 
+// --- Constants & State ---
 let last = 0, slowAcc = 0, fN = 0, fT = 0;
+
+// --- Internal Helpers ---
 function frame(now) {
   if (!dbg('manual')) requestAnimationFrame(frame);
   let rdt = Math.min(.05, (now - last) / 1000); last = now; if (!(rdt > 0)) rdt = .001;
   GFX.time.value += rdt; handleKeys(); let dt = 0; const U = GFX.final.uniforms;
-  // 联机时，自己在挑机缘、暂停、等房主开打，战场照样在走（别人还在打）
   const sim = G.state === 'playing' || (Net.on && Net.started && (G.state === 'levelup' || G.state === 'paused' || G.state === 'coopwait'));
   if (sim) {
     const live = G.state === 'playing';
@@ -154,7 +154,6 @@ function frame(now) {
   U.uHurt.value = Math.max(Pl.hurtV * .75, low); U.uFlash.value = Math.max(0, U.uFlash.value - rdt * 1.6); U.uFocus.value = damp(U.uFocus.value, G.state === 'playing' && G.enemyTS < 1 && Pl.state !== 'dead' ? 1 : 0, 8, rdt);
   FX.updateNums(G.state === 'playing' ? rdt : 0, GFX.camera, root.clientWidth, root.clientHeight);
   if (!dbg('noRender') && G.state !== 'travel') GFX.render(); Input.endFrame();
-  // 自适应画质
   fN++; fT += rdt; if (fT >= 1) { const fps = fN / fT; fN = 0; fT = 0; if (G.state === 'playing' && fps < 38) { if (++slowAcc >= 3 && GFX.quality > 0) { GFX.quality--; applyQuality(); slowAcc = 0; UI.toast('画面已自动调低，可在暂停菜单更改', 3); } } else slowAcc = 0; }
 }
 
@@ -175,7 +174,7 @@ function bindUI() {
   const fs = () => { const el = document.documentElement; try { if (document.fullscreenElement) document.exitFullscreen(); else { const p = (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); if (p && p.catch) p.catch(() => {}); } } catch (_) {} };
   $('btnFull').onclick = fs; $('btnFull2').onclick = fs;
   for (let i = 0; i < 4; i++) $('sk' + i).onclick = () => { Input.hits['Sk' + i] = true; canvas.focus(); }; $('sk4').onclick = () => { Input.hits.KeyC = true; canvas.focus(); };
-  let qT = 0; addEventListener('resize', () => { clearTimeout(qT); qT = setTimeout(applyQuality, 120); });   // 拖窗口时会连发几十次：停下来再重建一次 document.addEventListener('visibilitychange', () => { if (document.hidden) Game.pause(); });
+  let qT = 0; addEventListener('resize', () => { clearTimeout(qT); qT = setTimeout(applyQuality, 120); });
   addEventListener('touchstart', () => { if (!Input.touch) { Input.touch = true; if (G.state === 'playing') $('touch').hidden = false; } }, { passive: true });
   setupPointer(canvas, () => G.state === 'playing' && !Input.touch); setupTouchUI();
 }
@@ -192,4 +191,6 @@ async function boot() {
     if (DBG) DBG.game = { G, Pl, Game, Input, GFX, Cam, spawnEnemy, UI, ET, frame, FX, gainXp, Orbs, setSwordTier, World, Save, CHAPTERS, MAPS, killEnemy, damageEnemy, hurtPlayer, SK, ULT, PERKS, SCHOOLS, reso, learnSkill, offerCards, findExec, startExec, parriedBy, breakPoise, Tut, TERR, gH, Run, NODE, EVENTS, genMap, genWaves, rareCards, ascApply, ASC, Net };
   } catch (err) { console.error(err && err.stack || err); $('loading').textContent = '无法启动 3D 画面：' + (err && err.message ? err.message : err) + '。请换用支持 WebGL 的桌面浏览器。'; }
 }
+
+// --- Module Execution ---
 boot();

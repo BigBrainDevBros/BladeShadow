@@ -1,9 +1,18 @@
-// ======================= 角色图鉴界面 =======================
-// 本文件：角色图鉴的界面：属性条（statRows）、整页渲染（renderCodex）、演示卡片的播放导演（startCodexCardsDirector）、打开图鉴。
+/** @module src/game/05-ui/18-codex.js — 18 Codex module. */
+
+// --- Constants & State ---
 let cxIdx = 0, cxActiveMove = 'full', cxDemoSpeed = 1.0;
+
+// --- Module Execution ---
 demoLoop($id('cxDemo'), () => cxIdx, () => $id('codex').classList.contains('on'), () => (cxPrev !== null ? cxPrev : mySkin(CHARS[cxIdx].id)), () => cxActiveMove === 'full' ? null : cxActiveMove);
+
+// --- Internal Helpers ---
 const codexHeroMaxHp = c => Math.round(c.stat.hp * ((BAL[c.id] || BAL.qingfeng).hp || 1) * HERO_HP_SCALE);
+
+// --- Constants & State ---
 const CODEX_HP_MAX = Math.max(...CHARS.map(codexHeroMaxHp));
+
+// --- Internal Helpers ---
 function statRows(c) {
   const m = CHAR_MOVES[CHAR_IDX[c.id]];
   const st = c.stat, B = BAL[c.id] || BAL.qingfeng, hp = codexHeroMaxHp(c), dmg = +(st.dmg * B.normal).toFixed(2);
@@ -24,7 +33,8 @@ function statRows(c) {
   if (c.fly) rows.push(['飞行时间', c.fly, 3, `${c.fly} 秒`]);
   return rows;
 }
-// 图鉴静态说明、招式数据与演示序列见 18-codex-content.js。
+
+// --- Constants & State ---
 const HERO_ARCH_NAMES = { all: '全部', swordsman: '剑客', assassin: '刺客', tank: '铁卫', fighter: '武师', support: '辅助', controller: '控场' };
 const HERO_ARCH_MAP = {
   qingfeng: 'swordsman', lingshuang: 'swordsman', yuehua: 'swordsman',
@@ -35,6 +45,8 @@ const HERO_ARCH_MAP = {
   moyu: 'controller', cixian: 'controller', qianji: 'controller', xuanji: 'controller',
 };
 let cxArch = 'all', cxBadgeCat = 'all', cxBadgeOpen = false;
+
+// --- Internal Helpers ---
 function heroArchetype(id) { return HERO_ARCH_MAP[id] || 'fighter'; }
 function renderCodex() {
   const c = CHARS[cxIdx], m = CHAR_MOVES[cxIdx], S = SKILLS[c.skill], S2 = SKILLS[c.skill2], U = ULTS[c.ult];
@@ -114,8 +126,8 @@ function renderCodex() {
   }
   $id('cxSkins').innerHTML = `<div class="cx-skin-row"><div class="cx-skin-row-btns">${defaultBtn}${skList.map(renderSkinBtn).join('')}</div>${relicBanner}${badgeBar}</div>`;
   $id('cxStats').innerHTML = statRows(c).map(([n, v, max, t]) => `<div class="st"><span>${n}</span><div class="bar"><i style="width:${Math.round(clamp(v / max, 0.05, 1) * 100)}%;background:${col}"></i></div><span class="v">${t}</span></div>`).join('');
-  const lk = c.id === 'leiming' ? ['l1', 'l2', 'l3', 'l4', 'l5', 'l6'] : c.id === 'cixian' ? ['l1', 'l2', 'l3', 'l4'] : ['l1', 'l2', 'l3', 'l4', 'l5'];   // 磁仙四段循环
-  const bn = (BAL[c.id] || BAL.qingfeng).normal, dv = d => Math.round(d * bn * 10) / 10;   // 普攻、蓄力、空中按强度调整后的数
+  const lk = c.id === 'leiming' ? ['l1', 'l2', 'l3', 'l4', 'l5', 'l6'] : c.id === 'cixian' ? ['l1', 'l2', 'l3', 'l4'] : ['l1', 'l2', 'l3', 'l4', 'l5'];
+  const bn = (BAL[c.id] || BAL.qingfeng).normal, dv = d => Math.round(d * bn * 10) / 10;
   const sum = Math.round(lk.reduce((a, k) => a + m[k].dmg, 0) * bn * 10) / 10;
   const fun = (typeof SKILL_FUN !== 'undefined' && SKILL_FUN[c.id]) || {};
   const sh = n => { const p = (n || '').split('·'); return p.length > 1 ? [p[0].trim(), p[1].trim()] : ['', n || '']; };
@@ -168,7 +180,10 @@ function renderCodex() {
   startCodexCardsDirector();
 }
 
+// --- Constants & State ---
 let cxCardsRAF = null;
+
+// --- Internal Helpers ---
 function codexCardGap(heroId, moveKey) {
   const rng = (HERO_MOVE_TYPES[heroId] && HERO_MOVE_TYPES[heroId][moveKey] && HERO_MOVE_TYPES[heroId][moveKey].rng) || 'melee';
   return ({ self: 118, melee: 118, air: 132, mid: 160, ranged: 205, screen: 220 })[rng] || 118;
@@ -222,6 +237,7 @@ function startCodexCardsDirector() {
   cxCardsRAF = requestAnimationFrame(tick);
 }
 
+// --- Module Execution ---
 $id('cxMoves').addEventListener('click', e => {
   const sagaBtn = e.target.closest('.cx-go-saga');
   if (sagaBtn) { sagaPick = sagaBtn.dataset.h; openScreen('saga'); SFX.slice && SFX.slice(); return; }
@@ -252,7 +268,10 @@ $id('cxMoves').addEventListener('click', e => {
   }
 });
 
+// --- Constants & State ---
 const demoTabsEl = $id('cxDemoTabs');
+
+// --- Module Execution ---
 if (demoTabsEl) {
   demoTabsEl.addEventListener('click', e => {
     const btn = e.target.closest('button[data-m]');
@@ -275,7 +294,10 @@ if (demoTabsEl) {
   });
 }
 
+// --- Constants & State ---
 const demoSpdEl = $id('cxDemoSpd');
+
+// --- Module Execution ---
 if (demoSpdEl) {
   demoSpdEl.addEventListener('click', () => {
     cxDemoSpeed = cxDemoSpeed === 1.0 ? 0.5 : 1.0;
@@ -285,6 +307,7 @@ if (demoSpdEl) {
   });
 }
 
+// --- Internal Helpers ---
 function openCodex() {
   cxPrev = null;
   cxActiveMove = 'full';
@@ -298,6 +321,8 @@ function openCodex() {
     }).catch(() => {});
   }
 }
+
+// --- Module Execution ---
 window.openCodex = openCodex;
 if ($id('cxName')) {
   $id('cxName').addEventListener('click', e => {
@@ -334,7 +359,7 @@ $id('cxSkins').addEventListener('click', async e => {
   }
   cxPrev = null;
   PROF.equip = PROF.equip || {};
-  PROF.equip[id] = sk;   // 点“默认”记成空串：自动选皮肤不再替这个角色换
+  PROF.equip[id] = sk;
   try { localStorage.setItem('renying-equip', JSON.stringify(PROF.equip)); } catch (err) {}
   if (window.CloudSave) CloudSave.saveProfile(PROF);
   if (PORTRAITS.length) { PORTRAITS.length = 0; ensurePortraits(); }

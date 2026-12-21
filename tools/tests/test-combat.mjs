@@ -1,18 +1,5 @@
 #!/usr/bin/env node
-// RenYing Test Suite: Combat, Physics, Netcode, Anticheat & Balance Regression
-// Consolidates:
-//   - combat-test.mjs (Mechanics, combos, skills, 2v2 modes, maps)
-//   - rollback-test.mjs (Deterministic state snapshots, rollbacks, fast-forward)
-//   - netplay-test.mjs (P2P protocol, room state, packet loss / lag)
-//   - anticheat-test.mjs (Damage cap bounds, memory tampering detection)
-//   - data-check.mjs (Static table validation)
-//   - frame-data.mjs (Hero frame timing sanity checks)
-//
-// Usage:
-//   node tools/tests/test-combat.mjs            Run all checks (finishes ~20-30s)
-//   node tools/tests/test-combat.mjs --fast     Skip prolonged netplay stress tests
-//
-// 找 bug 提示：某一步失败时，单独运行它那一行的命令（见下面 main 里的路径和参数），输出更完整。
+/** @module tools/tests/test-combat.mjs — Test Combat module. */
 
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -47,18 +34,14 @@ async function main() {
   console.log('======================================================');
 
   try {
-    // 1. Data and Frame Consistency
     await runStep('Static Data Integrity Check', 'tools/checks/data-check.mjs');
     await runStep('Frame Data Benchmark Verification', 'tools/checks/frame-data.mjs', ['--check']);
 
-    // 2. Combat Engine & Mechanics
     await runStep('Combat Mechanics & AI Capabilities', 'tools/tests/combat-test.mjs', ['--sim']);
 
-    // 3. Rollback & Anticheat
     await runStep('Rollback Determinism & State Snapshots', 'tools/tests/rollback-test.mjs', ['--rollback']);
     await runStep('Anticheat & Rate-Limit Safeguards', 'tools/tests/anticheat-test.mjs');
 
-    // 4. Netplay Network Simulation
     if (!isFast) {
       await runStep('Netplay P2P Protocol & Stress Simulation', 'tools/tests/netplay-test.mjs');
     }

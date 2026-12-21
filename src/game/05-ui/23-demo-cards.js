@@ -1,11 +1,13 @@
-// ======================= 演示动画（不跑对战，只按顺序摆招式） =======================
-// 本文件：图鉴和点将台用的演示动画（Puppet：按脚本摆姿势，不跑真正的对战）、侠客立绘卡面（makeCardArt），
-// 以及点将台的几个公共小工具（bpModeDef / isLocalBp / bpSideName …）。
+/** @module src/game/05-ui/23-demo-cards.js — 23 Demo Cards module. */
+
+// --- Constants & State ---
 const DEMO_SEQ = [['idle', 0.55, 0], ['l1s', 0.09, 0], ['l1a', 0.15, 16], ['l2s', 0.08, 0], ['l2a', 0.15, 16], ['lcs', 0.08, 0], ['lca', 0.15, 16],
   ['lds', 0.1, 0], ['lda', 0.18, 18], ['l3s', 0.1, 0], ['l3a', 0.2, 30], ['idle', 0.4, 0], ['hvs', 0.14, 0], ['hva', 0.24, 0], ['jump', 0.22, 0],
   ['a1s', 0.08, 0], ['a1a', 0.18, 0], ['fall', 0.3, 0], ['charge', 0.7, 0], ['spa', 0.32, 34], ['idle', 0.5, 0], ['sps', 0.4, 0], ['spa', 0.18, 40],
   ['l1a', 0.12, 0], ['l2a', 0.12, 0], ['l1a', 0.12, 0], ['hva', 0.3, 0], ['victory', 0.9, 0]];
 const DEMO_SWING = new Set(['l1a', 'l2a', 'lca', 'lda', 'l3a', 'hva', 'a1a', 'a2a', 'spa', 'qf_thrust', 'fy_xslash', 'ts_slam', 'ts_shoulder', 'ls_thrust', 'ly_fanswipe', 'lm_jab', 'lm_kick', 'my_stroke', 'my_paint', 'yl_dive', 'sp_l1a', 'sp_l2a', 'du_l1a', 'du_l2a', 'gs_l1a', 'fn_l1a', 'yx_push', 'zx_upper', 'gc_throw', 'gc_sweep']);
+
+// --- Internal Helpers ---
 class Puppet {
   constructor(i, skin) { this.set(i, skin); }
   playSeq(seq, lab, loop = false) {
@@ -26,8 +28,6 @@ class Puppet {
     this.hitQ = [];
   }
   setDemoRange(gap) {
-    // The fighter stands at x=-60 in the preview stage; place the target at
-    // the selected move's approximate reach so every card has its own spacing.
     this.demoTargetX = -60 + gap;
   }
   setDemoOpponent(idx, skin) {
@@ -86,7 +86,6 @@ class Puppet {
       else if (st.lab) this.lab = { L: '左键 · 连击', Q: `Q · ${SKILLS[ch.skill].name}`, R: `左键+右键 · ${SKILLS[ch.skill2].name}`, E: `E · ${ULTS[ch.ult].name}`, '按住蓄力': '按住左键 · 蓄力', '空中': '空中斩', '腾空闪': '右键 · 腾空闪' }[st.lab] || st.lab;
       if (st.hit) this.hitQ.push({ t: 0.045, n: st.hit, launch: st.launch, badge: st.badge });
 
-        // 各种招式实体与大招全屏特效
       if (st.fx === 'proj') this.projs.push({ kind: 'proj', x: this.x + 34, y: -62, vx: 880, life: 0.5, col: this.look.slash });
       else if (st.fx === 'swordqi') { this.projs.push({ kind: 'swordqi', x: this.x + 30, y: -62, vx: 920, life: 0.5, col: '120,230,255' }); this.rings.push({ x: this.x + 30, y: -62, r: 14, life: 0.3 }); }
       else if (st.fx === 'gale') { this.rings.push({ x: this.x + 20, y: -62, r: 18, life: 0.4 }, { x: 60, y: -62, r: 24, life: 0.4 }); this.fx.push({ x: this.x + 20, y: -62, vx: 700, vy: 0, life: 0.2, c: '120,230,255' }); }
@@ -137,7 +136,6 @@ class Puppet {
     for (const e of this.trail) e.life -= dt / 0.18;
     while (this.trail.length && this.trail[0].life <= 0) this.trail.shift();
 
-    // 命中稻草人反馈：火花、晃动、浮空、控制徽标
     const hit = (n, launch, badge) => {
       this.dummyShake = Math.min(0.7, this.dummyShake + 0.22 * n);
       if (launch) {
@@ -160,7 +158,6 @@ class Puppet {
     for (const q of this.hitQ) { q.t -= dt; if (q.t <= 0) { hit(q.n, q.launch, q.badge); q.done = true; } }
     this.hitQ = this.hitQ.filter(q => !q.done);
 
-    // 飞行物更新与碰撞
     for (const p of this.projs) {
       const prevX = p.x;
       p.x += (p.vx || 0) * dt;
@@ -175,7 +172,6 @@ class Puppet {
     }
     this.projs = this.projs.filter(p => p.life > 0);
 
-    // 稻草人物理
     this.dummyY += this.dummyVy * dt;
     this.dummyVy += 1300 * dt;
     if (this.dummyY >= 0) { this.dummyY = 0; this.dummyVy = 0; }
@@ -221,13 +217,11 @@ class Puppet {
         ctx.fillRect(0, 0, w, h);
       }
       ctx.save(); ctx.translate(w / 2, h * 0.84); ctx.scale(scale, scale);
-      // 墨水池等地面特效
       for (const pud of this.puddles) {
         ctx.fillStyle = 'rgba(15,15,22,0.85)';
         ctx.beginPath(); ctx.ellipse(pud.x, 0, 34, 9, 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(40,40,65,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
       }
-      // 对手木偶（卡片演示）或木人桩（选招大画面）。
       const tilt = Math.sin(performance.now() / 25) * this.dummyShake;
       const targetX = this.demoTargetX === undefined ? 60 : this.demoTargetX;
       if (this.demoTargetPup) {
@@ -352,7 +346,7 @@ class Puppet {
         const alpha = Math.min(1, b.life * 2.5);
         ctx.save(); ctx.translate(w / 2, h * 0.84); ctx.scale(scale, scale);
         ctx.font = `bold 12px ${BODY_FONT}`;
-        const bt = window.I18N ? I18N.t(b.text) : b.text, bw = ctx.measureText(bt).width;   // 英文界面换成英文再量宽度
+        const bt = window.I18N ? I18N.t(b.text) : b.text, bw = ctx.measureText(bt).width;
         ctx.fillStyle = `rgba(10,12,24,${alpha * 0.85})`;
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(b.x - bw / 2 - 6, b.y - 10, bw + 12, 20, 4) : ctx.rect(b.x - bw / 2 - 6, b.y - 10, bw + 12, 20); ctx.fill();
         ctx.strokeStyle = `rgba(${this.look.slash},${alpha * 0.8})`; ctx.lineWidth = 1; ctx.stroke();
@@ -369,8 +363,11 @@ class Puppet {
     });
   }
 }
+
+// --- Constants & State ---
 const DEMO2 = HERO_FULL_DEMO.qingfeng;
-// 演示画布：在一个 canvas 上循环播放某个角色（支持指定招式与变速）
+
+// --- Internal Helpers ---
 function demoLoop(canvas, getIdx, isOn, getSkin, getMoveKey) {
   const g = canvas.getContext && canvas.getContext('2d'); if (!g) return;
   let pup = null, lastT = performance.now(), curMv = undefined;
@@ -425,38 +422,35 @@ function demoLoop(canvas, getIdx, isOn, getSkin, getMoveKey) {
   };
   requestAnimationFrame(tick);
 }
-// ======================= 立绘卡面 =======================
+
+// --- Constants & State ---
 const CARD_POSE = { yuxiao: 'yx_play', zuixian: 'zx_drink', gouchen: 'gc_throw', lingque: 'du_l1a', cixian: 'yx_push', qianji: 'qf_charge', chixiao: 'qf_thrust', xuanji: 'yx_play', qingluan: 'l2a', xuanwu: 'lda', qingfeng: 'hva', feiying: 'dash', tieshan: 'lda', lingshuang: 'l3a', liuyun: 'l2a', leiming: 'l3a', moyu: 'a2s', yuehua: 'victory', yanling: 'a1a', liying: 'fy_seal' };
+
+// --- Internal Helpers ---
 function makeCardArt(i, CW, CH, skin) {
   const c = document.createElement('canvas'); c.width = CW; c.height = CH;
   const g = c.getContext && c.getContext('2d'); if (!g) return c;
   const ch = CHARS[i], L = skin ? skinLook(i, skin) : ch.look, rgb = L.slash, seed = i * 13.7;
   withCtx(g, () => {
-    const u = CW / 300;   // 卡面按 300 宽设计，再按实际大小缩放
-    // 背景：夜色 + 角色主色晕染
+    const u = CW / 300;
     let bg = ctx.createLinearGradient(0, 0, 0, CH); bg.addColorStop(0, '#0d0e24'); bg.addColorStop(0.6, '#191634'); bg.addColorStop(1, '#0a0918');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, CW, CH);
     const ST = skin ? sceneOf(skin) : null;
     let rg;
-    if (ST) paintSceneCard(CW, CH, ST, 0.8, u);   // 皮肤：画出它自己的场景
+    if (ST) paintSceneCard(CW, CH, ST, 0.8, u);
     else {
       rg = ctx.createRadialGradient(CW * 0.55, CH * 0.38, 10 * u, CW * 0.55, CH * 0.38, CW * 0.8);
       rg.addColorStop(0, `rgba(${rgb},0.35)`); rg.addColorStop(1, `rgba(${rgb},0)`); ctx.fillStyle = rg; ctx.fillRect(0, 0, CW, CH);
-      // 月亮
       ctx.fillStyle = 'rgba(247,236,216,0.9)'; ctx.beginPath(); ctx.arc(CW * 0.64, CH * 0.28, 62 * u, 0, 7); ctx.fill();
       rg = ctx.createRadialGradient(CW * 0.64, CH * 0.28, 55 * u, CW * 0.64, CH * 0.28, 150 * u);
       rg.addColorStop(0, 'rgba(255,236,210,0.35)'); rg.addColorStop(1, 'rgba(255,236,210,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, CW, CH);
-      // 远山
       ctx.fillStyle = 'rgba(30,26,60,0.9)'; ctx.beginPath(); ctx.moveTo(0, CH);
       for (let x = 0; x <= CW; x += 6 * u) ctx.lineTo(x, CH * 0.66 - Math.sin(x / (40 * u) + seed) * 18 * u - Math.sin(x / (17 * u) + seed * 2) * 7 * u);
       ctx.lineTo(CW, CH); ctx.fill();
     }
-    // 竹影
     ctx.strokeStyle = 'rgba(8,8,20,0.8)';
     for (let k = 0; k < 5; k++) { const x = (hash(seed + k) * 0.9 + 0.05) * CW, w = (3 + hash(seed + k + 9) * 4) * u; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, CH); ctx.lineTo(x + 6 * u, 0); ctx.stroke(); }
-    // 墨点飞溅
     for (let k = 0; k < 26; k++) { ctx.fillStyle = k % 3 ? 'rgba(10,10,20,0.55)' : `rgba(${rgb},0.35)`; ctx.beginPath(); ctx.arc(hash(seed + k * 3) * CW, CH * 0.55 + hash(seed + k * 7) * CH * 0.4, (1 + hash(seed + k) * 5) * u, 0, 7); ctx.fill(); }
-    // 角色（大尺寸、招式姿势，围巾先模拟一会儿让它飘起来）
     const pose = POSES[CARD_POSE[ch.id] || 'l1a'];
     const f = { x: CW * 0.42, y: CH * 0.86, face: 1, rot: 0, j: {}, look: { ...L, name: ch.name }, ch, wlen: WEAPON_LEN[L.weapon] || 54, size: ch.size || 1, idx: i, scarf: [], flying: !!ch.fly, state: ch.fly ? 'air' : 'idle' };
     for (const k of JOINTS) f.j[k] = [...pose[k]]; f.j.sw = pose.sw;
@@ -468,11 +462,9 @@ function makeCardArt(i, CW, CH, skin) {
     ctx.fillStyle = gl; ctx.fillRect(f.x - 100, f.y - 160, 200, 200);
     if (ch.fly) drawWings(f.sk, f);
     drawScarf(f); drawBody(f.sk, f, {});
-    // 刀光
     ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(${rgb},0.55)`; ctx.lineWidth = 5; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(f.x + 10, f.y - 70, 62, -1.9, 0.5); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.restore();
-    // 竖排书法名字 + 印章
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.round(54 * u)}px ${TITLE_FONT}`;
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; [...ch.name].forEach((t, k) => ctx.fillText(t, CW - 38 * u + 2 * u, 70 * u + k * 58 * u + 2 * u));
     ctx.fillStyle = '#f4ead5'; [...ch.name].forEach((t, k) => ctx.fillText(t, CW - 38 * u, 70 * u + k * 58 * u));
@@ -481,8 +473,6 @@ function makeCardArt(i, CW, CH, skin) {
     ctx.strokeStyle = 'rgba(255,240,225,0.6)'; ctx.lineWidth = 1.2 * u; ctx.strokeRect(-13 * u, -13 * u, 26 * u, 26 * u);
     ctx.fillStyle = '#fbeee0'; ctx.font = `${Math.round(15 * u)}px ${TITLE_FONT}`; ctx.fillText(ch.role.slice(0, 2), 0, 1 * u);
     ctx.restore();
-    // 金色双线边框和角花
-    // 皮肤卡：稀有度的字和边框照它自己的颜色（武库的五档：精铁、碧玉、灵犀、赤霄、绝世；不在武器箱里的照稀有 / 传说），提亮一点免得在夜色里发闷
     const GR = skin && SKINS[skin] ? skinGrade(skin) : null, gc = GR ? rgbMix(GR.c, '255,255,255', 0.28) : '233,196,106';
     if (ST) {   // 皮肤名：竖排名字下面的小字
       ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -510,7 +500,6 @@ function makeCardArt(i, CW, CH, skin) {
       ctx.strokeStyle = 'rgba(233,196,106,0.9)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(10, 10, 8, Math.PI, Math.PI * 1.5); ctx.moveTo(0, 22); ctx.lineTo(0, 0); ctx.lineTo(22, 0); ctx.stroke();
       ctx.restore();
     }
-    // 底部渐隐和定位文字
     const fade = ctx.createLinearGradient(0, CH * 0.8, 0, CH); fade.addColorStop(0, 'rgba(10,9,24,0)'); fade.addColorStop(1, 'rgba(10,9,24,0.85)');
     ctx.fillStyle = fade; ctx.fillRect(0, CH * 0.8, CW, CH * 0.2);
     ctx.fillStyle = `rgb(${rgb})`; ctx.font = `${Math.round(13 * u)}px ${BODY_FONT}`; ctx.textAlign = 'left';
@@ -521,9 +510,8 @@ function makeCardArt(i, CW, CH, skin) {
 function makePortrait(i) { try { return makeCardArt(i, 240, 320, typeof mySkin === 'function' ? mySkin(CHARS[i].id) : '').toDataURL(); } catch (e) { return ''; } }
 function ensurePortraits() { if (!PORTRAITS.length) for (let i = 0; i < CHARS.length; i++) PORTRAITS.push(makePortrait(i)); }
 const bpMySide = () => bpMode === 'net' ? (NET.role === 'host' ? 0 : 1) : 0;
-// 点将台模式的设定：联机看房间规则，本机看模式表（都在 src/data/10-modes.js）
 const bpModeDef = (mode = bpMode) => mode === 'net' ? roomDef() : (MODES[mode] || MODE_DEFAULT);
-const isLocalBp = mode => !!bpModeDef(mode).local;   // 不联机的点将台：本机自己推进每一步
+const isLocalBp = mode => !!bpModeDef(mode).local;
 const bpAuth = () => isLocalBp(bpMode) || NET.role === 'host';
 const bpSideName = side => {
   const md = bpModeDef();
@@ -536,7 +524,7 @@ const bpSideName = side => {
   const n = NET.names && NET.names[side === 0 ? 'host' : 'client'];
   return n ? String(n) : '对手';
 };
+
+// --- Constants & State ---
 let bpFinishTimer = null;
 let currentPreMatch = null;
-// JSON-only pre-match data can be sent to a peer and saved in a replay.
-// Hero indices are stored by side and slot, even in a one-hero draft.

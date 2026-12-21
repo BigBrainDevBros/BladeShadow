@@ -1,11 +1,14 @@
-// ======================= 江湖百戏：轮换趣味小游戏（传火折 / 断崖推手 / 飞球乱舞） =======================
-// 本文件：五局三胜制江湖百戏小游戏合集，让好友聚会跳出传统拼血套路。
+/** @module src/game/04-modes/22-modes-11-party.js — 22 Modes 11 Party module. */
+
+// --- Constants & State ---
 const PARTY_KINDS = [
   { id: 'potato', name: '传火折', sub: '挨打接火折，倒计时归零即炸！' },
   { id: 'sumo', name: '断崖推手', sub: '无伤 2.6 倍击退，把对手推下悬崖！' },
   { id: 'dodge', name: '飞球乱舞', sub: '格挡弹飞墨球，被砸中直接出局！' },
 ];
 const PARTY_SUMO_MAP = { id: 'party_sumo', name: '断崖擂台', w: 1200, cliff: { dmg: 1, push: 240, back: 30, vy: -520, invul: 0.9, ko: true }, plats: [], bg: 'cliff' };
+
+// --- Internal Helpers ---
 const partyOn = () => M.mode === 'party' || !!(typeof netRoom === 'function' && netRoom() && netRoom().rule === 'party');
 
 function partyRoundInit() {
@@ -161,7 +164,14 @@ function startParty(p1, p2, lv, opts = {}) {
   say(`江湖百戏 · ${k.name}`, 1.5, 'big', k.sub);
 }
 
+// --- Constants & State ---
 const partyStartBtn = document.getElementById('partyStartBtn');
+
+// --- Module Execution ---
 if (partyStartBtn) partyStartBtn.addEventListener('click', () => bpStart('party', { level: pickLevel }));
+
+// --- Constants & State ---
 const partyPvpBtn = document.getElementById('partyPvpBtn');
+
+// --- Module Execution ---
 if (partyPvpBtn) partyPvpBtn.addEventListener('click', () => bpStart('party', { level: pickLevel, pvp: true }));

@@ -1,4 +1,6 @@
-// English copy for the expanded roster, martial controls, and badge gallery.
+/** @module src/data/30-ui-copy-21-overhaul.js — 30 UI Copy 21 Overhaul module. */
+
+// --- Module Execution ---
 Object.assign(UI_COPY_EN, {
   "旧版本录的，可能对不上": "Recorded with an older version. Playback may differ.",
   "全部": "All",

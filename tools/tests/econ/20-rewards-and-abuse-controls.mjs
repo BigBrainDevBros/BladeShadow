@@ -1,6 +1,9 @@
-// 武库经济测试第 20 段：由 tools/tests/econ-test.mjs 按文件名顺序拼起来，和前面几段共用同一个本机 Worker 和数据库。
-// 找 bug 提示：失败时先看上面最近打印的 section 标题，在本文件里搜这个标题就是那一组断言。
+/** @module tools/tests/econ/20-rewards-and-abuse-controls.mjs — 20 Rewards And Abuse Controls module. */
+
+// --- Constants & State ---
 const MCTX = { mode: 'cpu', level: 'hard', char: 'qingfeng', win: true, rounds: 2, flawless: false, combo: 5, ults: 1 };
+
+// --- Module Execution ---
 {
   T = nextNoon();
   const u = await newUser('zhanshu', { ink: 5000 });
@@ -109,7 +112,7 @@ section('只有墨锭：没有充值、玉珏和钥匙；兑换码只有管理�
 section('第 1 版的武库存档：读进来自动换成新版');
 {
   const u = await newUser('legacy');
-  await econ(u.token, 'sync');   // 建账
+  await econ(u.token, 'sync');
   const v1 = { v: 1, jade: 300, keys: 2, tags: 1, nid: 4, gift: 1, lst: [], hist: [], orders: [{ id: 'x', jade: 300 }], age: 'adult',
     inv: [{ i: 1, k: 'qf_p1', st: 7, f: 0.31, p: 512, n: '老刀', t: T - 1e6, src: 'case' }, { i: 2, k: 'gc_wolf', st: -1, f: 0.02, p: 1, n: '', t: T - 1e6, src: 'case' }],
     cases: { c1: 1, c2: 2, c3: 0 }, via: ['qf_p1', 'gc_wolf'], eq: { gouchen: 2 } };
@@ -161,7 +164,7 @@ section('第 3 版的武库存档：卖给系统的挂单全部退回，武器�
 
 section('不能套利：系统不定饰品的价、也不收购；墨锭只有对局、补给、星章和卖给别的玩家能拿到');
 {
-  const income = ['matchEnd', 'supply', 'star', 'sellDupes', 'fullAuto', 'task', 'comp', 'tut', 'stars', 'saga', 'claimAppreciation'];   // 规则里会加墨锭的动作（加上结算挂单、出售重复饰品、全自动清理与一次性感恩大礼）
+  const income = ['matchEnd', 'supply', 'star', 'sellDupes', 'fullAuto', 'task', 'comp', 'tut', 'stars', 'saga', 'claimAppreciation'];
   const R = C.rng(99), env = () => ({ now: T, rnd: R, uid: 'arb', ink: 1000, skins: [], equip: {}, server: true });
   const rich = () => { const s = C.blank(); s.cases = Object.fromEntries(C.CASES.map(c => [c, 3])); s.term = 3; s.tags = 3; s.gift = 0;
     for (let i = 1; i <= 12; i++) s.inv.push({ i, k: C.ofTier('mil')[i % 4], st: -1, n: '', t: T, src: 'case' }); s.nid = 13; return s; };
@@ -183,6 +186,8 @@ section('不能套利：系统不定饰品的价、也不收购；墨锭只有�
 }
 
 section('墨锭账本：本地收入按条记、每天有额度、重复的不记');
+
+// --- Internal Helpers ---
 async function playMatches(tok, want) {   // 按规矩打 want 局服务器认可的对局
   let n = 0;
   for (let i = 0; i < want * 2 && n < want; i++) {
@@ -193,6 +198,8 @@ async function playMatches(tok, want) {   // 按规矩打 want 局服务器认�
   }
   return n;
 }
+
+// --- Module Execution ---
 {
   T = nextNoon();
   const u = await newUser('earner', { ink: 1000 });
@@ -297,18 +304,15 @@ section('账本和武库一起动：本地收入不会把武库的钱冲掉');
   const p = await call('GET', '/api/profile', undefined, u.token);
   const b = await econ(u.token, 'buyCase', { c: 'c2', n: 2 });
   const cost = b.res.price;
-  // 客户端还没收到武库回包就同步了一次存档（存档里的墨锭是旧的，但账本只报本地的那 +40）
   const r = await call('POST', '/api/profile', { profile: { ...p.profile, ink: 2040 }, ledger: { deltas: [{ id: 'ffffffff01', d: 40 }], ev: p.ledger.ver } }, u.token);
   ok(inkOf(u.uid) === 2000 - cost + 40, '旧存档里的墨锭数不会覆盖武库的花销', [inkOf(u.uid), 2000 - cost + 40]);
   ok(r.ledger.ink === inkOf(u.uid), '回执的墨锭对');
 }
 
-
 section('一键出售重复饰品：保留最高斩数，多余重复折算墨锭');
 {
   const u = await newUser('duper', { ink: 500 });
   await econ(u.token, 'sync');
-  // 注入测试库存：3 件相同饰品 qf_frost，斩数分别为 5, 20, -1；以及 2 件相同的 fy_jade（普通版）
   const st0 = stateOf(u.uid);
   st0.inv.push(
     { i: 101, k: 'qf_frost', st: 5, n: '', t: T, src: 'case' },
@@ -336,7 +340,6 @@ section('一键出售重复饰品：保留最高斩数，多余重复折算墨�
   const rEmpty = await econ(u.token, 'sellDupes');
   ok(rEmpty.res.err && rEmpty.res.err.includes('没有重复'), '无重复时再次出售被拒绝');
 
-  // 测试自动挂牌到市场 listDupes
   const stFresh = stateOf(u.uid);
   stFresh.inv.push(
     { i: 201, k: 'qf_frost', st: 10, n: '', t: T, src: 'case' },
@@ -358,7 +361,6 @@ section('伪造皮肤：存档里塞武库皮肤没用；卖掉的皮肤旧存�
   ok(!pr.skins.includes('gc_wolf') && !pr.skins.includes('zx_moon') && !pr.skins.includes('lm_jiuxiao') && pr.skins.includes('qf_frost'), '武库专属皮肤被拿掉、以前得到的原有皮肤保留', pr.skins);
   ok(!pr.equip.gouchen && !pr.equip.leiming && pr.equip.qingfeng === 'qf_frost', '穿着的假皮肤被脱掉', pr.equip);
   ok(r.fix && r.fix.skinsDel.includes('gc_wolf'), '回执告诉客户端拿掉了哪些', r.fix);
-  // 从玩家市场买一件原有的皮肤（qf_gold），再挂出去卖；旧存档（没看到挂出）想把它加回来
   const sv = await newUser('skinseller');
   await econ(sv.token, 'sync');
   const [gi] = grant(sv.uid, [{ k: 'qf_gold' }]);
@@ -472,4 +474,3 @@ section('感恩盛典一键领取全部豪礼（claimAppreciation）：发放全
   ok(r3.res && r3.res.ok && r3.res.badgeId === 'flowing' && stateOf(u2.uid).badgeOwned.flowing === 'purpgold', '无效徽记 ID 自动回退到默认流云徽', r3.res);
 }
 
-/* ---------- 管理后台 ---------- */

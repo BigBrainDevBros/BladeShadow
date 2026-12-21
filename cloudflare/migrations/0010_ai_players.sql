@@ -1,4 +1,5 @@
--- 持久化 AI 玩家账号表（0010）：管理 25 位常驻 AI 玩家的状态、活跃度、行为流派、AI 专属匹配开关与受保护的市场参与配额。
+-- cloudflare/migrations/0010_ai_players.sql — 0010 Ai Players SQL.
+
 CREATE TABLE IF NOT EXISTS ai_players (
   uid TEXT PRIMARY KEY,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -16,6 +17,3 @@ CREATE TABLE IF NOT EXISTS ai_players (
 );
 CREATE INDEX IF NOT EXISTS idx_ai_players_active ON ai_players (active, status);
 
--- 回滚：
--- DROP TABLE ai_players;
--- DELETE FROM schema_migrations WHERE id = 10;

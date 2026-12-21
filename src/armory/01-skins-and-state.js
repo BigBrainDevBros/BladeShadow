@@ -1,29 +1,22 @@
-/* =====================================================================
-   刃影武库：皮肤系统
-   ---------------------------------------------------------------------
-   库存（斩数计数、改名标签）、武器箱开箱、货郎、玩家市场（只有玩家之间买卖饰品，标价玩家自己定）、
-   熔铸契、对局掉落、每周补给、江湖行动。规则都在 armory-core.js，这里只管页面和接到游戏里。
-   两种模式：
-     云端账号 + 新版服务器：开箱、买卖、熔铸都交给服务器算，随机数也在服务器上取，本机只显示结果。
-     其他情况（本机账号、服务器还没升级）：在本机按同一套规则算，存档带校验，被改过就作废（没有玩家市场）。
-   只卖外观和便利：皮肤只换样子和特效，侠客强度不变。没有充值：武器箱和货郎在商店按固定价格用墨锭买，
-   不能转卖；普通武器箱每天能开 2 个，神兵武器箱每周能开 1 个。
-   文件结构：新皮肤 → 状态 → 名字、价格、卡面 → 弹窗 → 页面（各个标签页怎么画） → 事件（点击）
-     → 打开武库 → 接到游戏里（对局掉落、斩数） → 一次性、按天按周的奖励。
-   找 bug 提示：数值和规则的问题去 armory-core.js；这里只有显示和点击。云端模式下操作失败，
-     看浏览器网络面板里 /api/econ 的返回（CloudSave.econ）。
-   ===================================================================== */
+/** @module src/armory/01-skins-and-state.js — 01 Skins And State module. */
+
+// --- Constants & State ---
   const C = window.ArmoryCore;
+
+// --- Module Execution ---
   if (!C || typeof PROF === 'undefined' || typeof SKINS === 'undefined') return;
-  // 开局就记下原生的取时间、取随机数、云端接口，后面有人在控制台换掉也不影响这里
+
+// --- Constants & State ---
   const NOW = Date.now.bind(Date);
   const GRV = crypto.getRandomValues.bind(crypto);
   const CS = window.CloudSave || null;
   const ECON = CS && CS.econ, LSYNC = CS && CS.ledgerSync, FLUSH = CS && CS.flushNow, MKT = CS && CS.market;
-  const GRANT = CS && CS.inkGrantKey ? CS.inkGrantKey() || (() => {}) : () => {};   // 反作弊认的入账：只有这里能记
+  const GRANT = CS && CS.inkGrantKey ? CS.inkGrantKey() || (() => {}) : () => {};
+
+// --- Internal Helpers ---
   const rnd = () => { const a = new Uint32Array(2); GRV(a); return (a[0] * 2097152 + (a[1] >>> 11)) / 9007199254740992; };
 
-  /* ---------- 新皮肤：24 款涂装、5 款 ★、神兵武器箱的 7 款、星座武器箱的 36 款 ---------- */
+// --- Module Execution ---
   for (const [k, char, name, look] of C.PAINTS) SKINS[k] = { char, rarity: 'rare', name, cs: 'paint', look: { ...look } };
   for (const [k, d] of Object.entries(C.FULL)) {
     SKINS[k] = { char: d.char, rarity: 'legend', name: d.name, cs: d.heirloom ? 'heirloom' : 'star', heirloom: !!d.heirloom, stOnly: !!d.stOnly, relic: d.relic ? { ...d.relic } : undefined, look: { ...d.look }, deco: JSON.parse(JSON.stringify(d.deco)), fx: { ...d.fx } };
@@ -82,7 +75,6 @@
     for (let k = 0; k < 3; k++) { const b = a - 1.6 + k * 1.6, tw = 0.5 + 0.5 * Math.sin(W.T * 3 + k * 2); glint(c[0] + Math.cos(b) * 12.5, c[1] + Math.sin(b) * 12.5, 1.6 + tw * 1.8, '220,235,255', 0.35 + tw * 0.5); }
     ctx.globalCompositeOperation = 'source-over';
   };
-  // ---------- 神兵武器箱的 7 件兵器 ----------
   SKIN_WEAP.tianhe_spear = W => {   // 天河：夜蓝枪杆里流着一道星河，枪头是一片淡蓝到粉白的星晶，下面一颗四角星，两条星云带
     const { At, t, bar, live, T } = W, back = At(W.g, -36), head0 = At(t, -26);
     bar(back, head0, 3.4, '#1a1f4a');
@@ -93,7 +85,7 @@
     ctx.strokeStyle = 'rgba(120,130,220,0.7)'; ctx.lineWidth = 0.8; line(At(t, -24), At(t, -3));
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = W.lg(back, head0, [[0, 'rgba(120,140,255,0.12)'], [0.5, 'rgba(170,150,255,0.5)'], [1, 'rgba(255,160,230,0.6)']]); ctx.lineWidth = 1.6; line(back, head0);
-    for (let k = 0; k < 6; k++) { const u = (T * 0.35 + k / 6) % 1; ctx.fillStyle = `rgba(255,255,255,${0.9 * Math.sin(u * Math.PI)})`; circle([back[0] + (head0[0] - back[0]) * u, back[1] + (head0[1] - back[1]) * u], 0.9); }   // 星点顺着杆往枪头流
+    for (let k = 0; k < 6; k++) { const u = (T * 0.35 + k / 6) % 1; ctx.fillStyle = `rgba(255,255,255,${0.9 * Math.sin(u * Math.PI)})`; circle([back[0] + (head0[0] - back[0]) * u, back[1] + (head0[1] - back[1]) * u], 0.9); }
     const r0 = At(t, -29);
     for (const [k, col] of [[0, '165,185,255'], [1, '255,150,225']]) {
       const c1 = At(r0, -12, 7 * Math.sin(T * 3 + k * 2) + (k ? 4 : -4)), e1 = At(r0, -28, 11 * Math.sin(T * 3 + 1.2 + k * 2) + (k ? 7 : -7));
@@ -204,40 +196,56 @@
     ctx.strokeStyle = '#d8483a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(g[0], g[1], 30.5, a - 0.72, a + 0.72); ctx.stroke();
   };
 
-  /* ---------- 状态 ---------- */
+// --- Constants & State ---
   let ST = null, MODE = 'none', UID = '', BUSY = false, TAB = 'inv', SIG = '', TK = 0, LOADING = null, OLDV = 0;
-  // 玩家市场的行情（每一款在卖几件、最低多少、最近成交）：只有连上新版服务器才有；打开市场、货郎页时读，一分钟内不重读
   const MKD = { at: 0, items: null, err: '', busy: null };
-  // 管理员在服务器上改过的经济数值（价格、每天能开几个、爆率、手续费……），服务器每次回话都带着；只在连着服务器时用，本机存档用默认值
   let CFG = null;
+
+// --- Internal Helpers ---
   const CF = () => (MODE === 'server' ? CFG : null);
   function loadMarket(force) {   // 读到新的行情时回 true
     if (MODE !== 'server' || !MKT) return Promise.resolve(false);
     if (MKD.busy) return MKD.busy.then(() => false);
-    if (!force && (MKD.items || MKD.err) && NOW() - MKD.at < 60000) return Promise.resolve(false);   // 读失败了也等一分钟再试：不然每画一次就重读一次，读失败又重画，页面会卡死
+    if (!force && (MKD.items || MKD.err) && NOW() - MKD.at < 60000) return Promise.resolve(false);
     MKD.busy = MKT().then(d => { MKD.items = d && d.items && typeof d.items === 'object' ? d.items : {}; MKD.at = NOW(); MKD.err = ''; return true; })
       .catch(e => { MKD.err = e && e.status === 404 ? '服务器还没开玩家市场，等服务器更新以后就能用' : (e && e.message) || '读不到玩家市场'; MKD.at = NOW(); return true; })
       .finally(() => { MKD.busy = null; });
     return MKD.busy;
   }
+
+// --- Constants & State ---
   const SALT = 'ry-armory|v1|';
+
+// --- Internal Helpers ---
   const sigOf = s => C.hash32(SALT + UID + '|' + JSON.stringify(s)).toString(36) + C.hash32(JSON.stringify(s) + '|' + UID + SALT).toString(36);
   const user = () => OFFLINE_BUILD ? { uid: 'renying-offline', isCloud: false } : (window.CloudSave && CloudSave.getUser && CloudSave.getUser()) || null;
   const cloudOn = () => { const u = user(); return !!(u && u.isCloud && ECON); };
-  const live = () => !!ST && (MODE === 'server' || MODE === 'local');   // 现在能不能开箱、买卖
+  const live = () => !!ST && (MODE === 'server' || MODE === 'local');
+
+// --- Constants & State ---
   const OLD_MSG = '服务器还是旧版武库，等更新到新版以后才能用';
+
+// --- Internal Helpers ---
   const envBase = () => ({ now: NOW(), rnd, uid: UID, ink: Math.max(0, Math.floor(PROF.ink || 0)), skins: (PROF.skins || []).slice(), equip: { ...(PROF.equip || {}) }, server: false });
   function strike(reason) { try { if (typeof acStrike === 'function') acStrike(reason); } catch (e) {} }
-  // 存档里的武库数据只能通过这里读写：读出去的是一份副本（改了也没用），写进来要过校验。
-  // 刷新时存档可能在这个文件运行之前就载入了（那时 armory 还是普通字段）：先接住，下面装好读写口再读进来，否则本机账号的武库一刷新就空了
+
+// --- Constants & State ---
   const PRE_ARMORY = Object.prototype.hasOwnProperty.call(PROF, 'armory') ? PROF.armory : undefined;
+
+// --- Module Execution ---
   Object.defineProperty(PROF, 'armory', {
     configurable: false, enumerable: true,
     get() { return ST && MODE === 'local' ? Object.assign(JSON.parse(JSON.stringify(ST)), { sig: SIG }) : undefined; },
     set(v) { loadLocal(v); },
   });
-  let LOCAL_V;   // 云端账号存档里带的武库数据：只在服务器还没升级（不认武库）时才用
+
+// --- Constants & State ---
+  let LOCAL_V;
+
+// --- Module Execution ---
   if (PRE_ARMORY && typeof PRE_ARMORY === 'object') setTimeout(() => { if (!ST && MODE !== 'server') { loadLocal(PRE_ARMORY); migrateLocal(); } }, 0);
+
+// --- Internal Helpers ---
   function unlockOfflineArmory(s) {
     s.badgeGift = 1;
     s.badgeOwned = Object.fromEntries(Object.keys(C.BADGES).map(id => [id, 'purpgold']));
@@ -278,16 +286,18 @@
     let s = null;
     if (v && typeof v === 'object') {
       const { sig, ...rest } = v;
-      if (sig && sig === sigOf(rest)) s = rest;   // 校验按存进去时的原样算，所以第 1 版的存档也认
+      if (sig && sig === sigOf(rest)) s = rest;
       else if (Object.keys(rest).length) { console.warn('武库存档校验不过，已作废'); strike('武库存档被改过'); }
     }
     ST = C.normalize(s || C.blank(), envBase());
     SIG = sigOf(ST);
     MODE = 'local';
   }
+
+// --- Module Execution ---
   if (OFFLINE_BUILD) loadLocal(PRE_ARMORY);
-  // 以前不进库存的“绑定”皮肤：本机账号直接换成库存里的饰品（普通版），记进 via，之后和开箱得到的一样能卖能熔铸。
-  // 要等这个账号的存档整个放好以后再做（applyProfile 之后），不然 PROF.skins 还是上一个账号的
+
+// --- Internal Helpers ---
   function migrateLocal() {
     if (MODE !== 'local' || !ST || PROF.guest || cloudOn()) return;
     voidLocal();
@@ -300,8 +310,6 @@
     SIG = sigOf(ST);
     if (window.CloudSave) CloudSave.saveProfile(PROF, true);
   }
-  // 退场侠客的旧款（C.RETIRED）：库存、挂单读进来时已经换成接替的那一款；上一版读存档时丢掉了的，本机账号没有流水可查，
-  // 按可穿的皮肤里还记着的旧款各补一件普通版（同款已经有了就不补），可穿的皮肤换成新编号。做完旧编号就不在了，所以只做一次
   function retireLocal() {
     const rk = (PROF.skins || []).filter(k => C.isRetired(k));
     if (!rk.length) return;
@@ -317,7 +325,6 @@
     SIG = sigOf(ST);
     if (window.CloudSave) CloudSave.saveProfile(PROF, true);
   }
-  // 写在源码里的星座码已作废：本机账号以前领到的（src 'code' 的星座饰品）收回，云端账号由服务器收回
   function voidLocal() {
     if (!(PROF.redeemedCodes || []).includes('ZODIAC2026STAR')) return;
     const ids = ST.inv.filter(x => x.src === 'code' && C.ITEM[x.k] && C.ITEM[x.k].col === 'c8').map(x => x.i);
@@ -338,23 +345,25 @@
     LOADING = (async () => {
       try {
         const out = await ECON('sync', {});
-        if (out && out.state && out.state.v < C.VER) { MODE = 'old'; OLDV = out.state.v; ST = C.normalize(JSON.parse(JSON.stringify(out.state)), envBase()); return; }   // 服务器还是旧版的武库：先只给看，等服务器更新
+        if (out && out.state && out.state.v < C.VER) { MODE = 'old'; OLDV = out.state.v; ST = C.normalize(JSON.parse(JSON.stringify(out.state)), envBase()); return; }
         if (!out || !out.state || out.state.v !== C.VER) { if (MODE !== 'local') loadLocal(LOCAL_V, true); return; }
         MODE = 'server'; apply(out, true);
-        setTimeout(() => rewardFlush().catch(() => {}), 0);   // 上次没报上去的关卡星、列传
-        setTimeout(() => compatFlush().catch(() => {}), 0);   // 服务器升级后补交之前本机代领的盛典大礼
+        setTimeout(() => rewardFlush().catch(() => {}), 0);
+        setTimeout(() => compatFlush().catch(() => {}), 0);
       } catch (e) {
-        if (e && e.status === 404) { if (MODE !== 'local') loadLocal(LOCAL_V, true); }   // 服务器还没有武库：先用本机规则
+        if (e && e.status === 404) { if (MODE !== 'local') loadLocal(LOCAL_V, true); }
         else if (e && e.status === 409) { /* 账号刚切换，等新账号的存档 */ }
         else { if (MODE !== 'server') { ST = null; MODE = 'offline'; } msg('连不上服务器，武库暂时只能看'); }
       } finally { LOADING = null; }
     })();
     return LOADING;
   }
-  // 云端服务器还是旧版 v5（尚未部署新动作如 claimAppreciation / 灵宠 / 招式流派）时，
-  // 本机先按同一套 ArmoryCore 规则结算并暂存差异，等服务器升级后自动同步，避免弹出“不认识的操作”
+
+// --- Constants & State ---
   const BADGE_RANK = { silver: 1, gold: 2, purpgold: 3 };
   const PET_RANK = { base: 1, spirit: 2, immortal: 3 };
+
+// --- Internal Helpers ---
   const compatKey = () => 'renying-arm-compat-' + UID;
   function compatLoad() {
     if (!UID) return null;
@@ -480,9 +489,8 @@
         apply(out, true);
         if ($id('armory') && $id('armory').classList.contains('on')) render();
       }
-    } catch (e) {}   // 服务器还没更新时静默保留本机记录
+    } catch (e) {}
   }
-  // 动作结果落地：存档、墨锭、可穿的皮肤、穿着
   function redrawLooks() {   // 首页角色、头像、场上侠客按现在穿的重画一遍
     try {
       if (PORTRAITS.length) { PORTRAITS.length = 0; ensurePortraits(); }
@@ -490,7 +498,6 @@
       applySkins();
     } catch (e) {}
   }
-  // 一份补偿里有什么：「500 墨锭、初刃武器箱 ×2、货郎 ×1」
   const giftText = g => {
     if (g && g.heirloomPromo) {
       return g.n ? `《天工传世 · 器灵纪》全套典藏斩数版 ×${g.n}（解锁专属攻守双境）` : '已拥有全部 20 款《天工传世 · 器灵纪》典藏斩数版';
@@ -518,7 +525,7 @@
     const ink0 = Math.floor(PROF.ink || 0);
     let ink1 = ink0;
     if (out.compat && typeof out.ink === 'number') ink1 = out.ink;
-    else if (MODE === 'server' && out.ledger && LSYNC) ink1 = LSYNC(out.ledger, ink0);   // 服务器的账 + 本机还没报上去的
+    else if (MODE === 'server' && out.ledger && LSYNC) ink1 = LSYNC(out.ledger, ink0);
     else if (MODE !== 'server' && typeof out.ink === 'number') ink1 = out.ink;
     if (ink1 > ink0) GRANT(ink1 - ink0);
     PROF.ink = ink1;
@@ -538,7 +545,7 @@
       own = true;
     }
     if (out.equip && typeof out.equip === 'object') { PROF.equip = PROF.equip || {}; for (const [c, k] of Object.entries(out.equip)) { own = true; if (k === null) delete PROF.equip[c]; else PROF.equip[c] = k; } }
-    if (out.sold && out.sold.length) { MKD.at = 0; for (const x of out.sold) toast(`挂单卖给了别的玩家：${itemName({ k: x.k, st: x.st })}，到账 ${x.gain} 墨锭`); }   // 后台同步结到的也提示
+    if (out.sold && out.sold.length) { MKD.at = 0; for (const x of out.sold) toast(`挂单卖给了别的玩家：${itemName({ k: x.k, st: x.st })}，到账 ${x.gain} 墨锭`); }
     if (out.back && out.back.length) { MKD.at = 0; toast(out.back.length > 1 ? `${out.back.length} 件挂单到期没卖出，退回库存了` : `挂单到期没卖出，退回库存了：${itemName({ k: out.back[0].k, st: out.back[0].st })}`); }
     if (out.cfg !== undefined) { const c = C.cleanCfg(out.cfg); CFG = c.cfg; }
     if (Array.isArray(out.gifts)) for (const g of out.gifts) toast(`${g.skin ? '全服肉鸽奖励' : '开发组补偿'}：${String(g.note || '')}（${giftText(g)}）`);
@@ -568,7 +575,7 @@
       let out;
       if (MODE === 'server') {
         try {
-          if (FLUSH && !opt.bg) await Promise.race([FLUSH().catch(() => {}), new Promise(r => setTimeout(r, 3000))]);   // 先把本机的存档变化报上去，免得两边对不上
+          if (FLUSH && !opt.bg) await Promise.race([FLUSH().catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
           out = await ECON(name, args || {});
         } catch (e) {
           if (e && e.status === 400 && e.message === '不认识的操作' && C.ACTIONS.includes(name)) {
@@ -594,7 +601,6 @@
     } finally { if (!opt.bg) { BUSY = false; busyUi(false); } }
   }
 
-  /* ---------- 名字、价格、卡面 ---------- */
   const tierOf = k => C.ITEM[k] ? C.ITEM[k].tier : 'mil';
   const charName = k => { const c = CHARS[CHAR_IDX[C.charOf(k)]]; return c ? c.name : ''; };
   const skinName = k => (SKINS[k] && SKINS[k].name) || k;

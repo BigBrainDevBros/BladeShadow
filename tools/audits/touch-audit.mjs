@@ -1,32 +1,36 @@
-// Mobile / touch audit for RenYing.
-// Emulates real touch devices, verifies the game actually switches to its touch path,
-// measures the virtual stick + thumb pad (on-screen, hit-target size, overlaps), and
-// drives them with synthetic touches to confirm they move and attack.
-// Usage: node tools/audits/touch-audit.mjs [outdir]
-//
-// 找 bug 提示：模拟的是触屏设备（不是缩小窗口）；摇杆、按钮的位置和大小问题看截图，判定在 src/game/05-ui/20-touch.js。
+/** @module tools/audits/touch-audit.mjs — Touch Audit module. */
+
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, openSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+// --- Constants & State ---
 const CHROME = process.env.RENYING_CHROME || [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
   '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
   '/usr/bin/chromium', '/usr/bin/chromium-browser',
 ].find(p => existsSync(p));
+
+// --- Module Execution ---
 if (!CHROME) { console.error('Chrome/Chromium not found - set RENYING_CHROME=/path/to/chrome'); process.exit(1); }
 
+// --- Constants & State ---
 const OUT = process.argv[2] || join(tmpdir(), 'renying-touch-audit');
 const PORT = +(process.env.RENYING_CDP_PORT || 9375);
 const GAME = process.env.RENYING_URL || 'http://127.0.0.1:8791/';
-const MIN_TARGET = 40;          // px; below this a touch target is hard to hit
+const MIN_TARGET = 40;
+
+// --- Module Execution ---
 mkdirSync(OUT, { recursive: true });
+
+// --- Constants & State ---
 const LOG = `${OUT}/chrome.log`;
+
+// --- Internal Helpers ---
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// ---------- CDP 小客户端：send 发命令等回包，once 等某个事件一次 ----------
 class CDP {
   constructor(ws) { this.ws = ws; this.id = 0; this.pend = new Map(); this.subs = new Map();
     ws.onmessage = e => { const m = JSON.parse(e.data);
@@ -40,7 +44,7 @@ class CDP {
   once(k) { return new Promise(r => { const f = p => { r(p); this.subs.set(k, this.subs.get(k).filter(x => x !== f)); }; this.on(k, f); }); }
 }
 
-// ---------- 启动无头 Chrome 并连上 ----------
+// --- Constants & State ---
 const logFd = openSync(LOG, 'w');
 const chrome = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',
@@ -49,20 +53,34 @@ const chrome = spawn(CHROME, [
   `--remote-debugging-port=${PORT}`, '--remote-allow-origins=*', '--remote-debugging-address=127.0.0.1',
   `--user-data-dir=${OUT}/chrome`, '--window-size=844,390', 'about:blank',
 ], { stdio: ['ignore', logFd, logFd] });
+
+// --- Module Execution ---
 process.on('exit', () => { try { chrome.kill(); } catch (e) {} });
 
+// --- Constants & State ---
 let wsUrl = null;
+
+// --- Module Execution ---
 for (let i = 0; i < 80 && !wsUrl; i++) { await sleep(250);
   try { const m = readFileSync(LOG, 'utf8').match(/DevTools listening on (ws:\/\/\S+)/); if (m) wsUrl = m[1]; } catch {} }
 if (!wsUrl) { console.error('no DevTools endpoint'); chrome.kill(); process.exit(1); }
+
+// --- Constants & State ---
 const ws = new WebSocket(wsUrl);
+
+// --- Module Execution ---
 await new Promise((res, rej) => { ws.onopen = res; setTimeout(() => rej(new Error('ws timeout')), 10000); });
+
+// --- Constants & State ---
 const cdp = new CDP(ws);
 const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
 const { sessionId: S } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+
+// --- Module Execution ---
 await cdp.send('Page.enable', {}, S);
 await cdp.send('Runtime.enable', {}, S);
 
+// --- Internal Helpers ---
 const ev = async (expr, awaitPromise = false) => {
   const r = await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise }, S);
   if (r.exceptionDetails) throw new Error('eval: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
@@ -71,11 +89,14 @@ const ev = async (expr, awaitPromise = false) => {
 const shot = async name => { const s = await cdp.send('Page.captureScreenshot', { format: 'png' }, S);
   writeFileSync(`${OUT}/${name}.png`, Buffer.from(s.data, 'base64')); };
 
+// --- Constants & State ---
 const results = [];
 const problems = [];
+
+// --- Internal Helpers ---
 const note = m => problems.push(m);
 
-// horizontal overflow / clipping probe for a screen
+// --- Constants & State ---
 const PROBE = `(() => {
   const scr = document.querySelector('.scr.on');
   const W = innerWidth, H = innerHeight, out = { vw: W, vh: H, screen: scr ? scr.id : null, offscreen: [], clipped: [], scrollX: [], needsScroll: false };
@@ -96,6 +117,7 @@ const PROBE = `(() => {
   return out;
 })()`;
 
+// --- Internal Helpers ---
 async function setDevice(w, h, dpr) {
   await cdp.send('Emulation.setDeviceMetricsOverride',
     { width: w, height: h, deviceScaleFactor: dpr, mobile: true, screenOrientation: { angle: h > w ? 0 : 90, type: h > w ? 'portraitPrimary' : 'landscapePrimary' } }, S);
@@ -109,7 +131,6 @@ async function load() {
   await sleep(1700);
 }
 
-// ---------------------------------------------------------------- portrait phones
 async function portraitCheck(name, w, h, dpr) {
   await setDevice(w, h, dpr);
   await load();
@@ -130,7 +151,6 @@ async function portraitCheck(name, w, h, dpr) {
   return r;
 }
 
-// ---------------------------------------------------------------- landscape phone
 async function landscapeCheck(name, w, h, dpr) {
   await setDevice(w, h, dpr);
   await load();
@@ -148,7 +168,6 @@ async function landscapeCheck(name, w, h, dpr) {
   if (env.keyonly !== 'none') note(`${name}: keyboard-only help not hidden on touch device`);
   if (env.touchonly !== 'block') note(`${name}: touch-specific help not shown`);
 
-  // panels at phone size
   const panels = ['menu', 'single', 'help', 'codex', 'settings'];
   for (const p of panels) {
     await ev(`(() => { ${p === 'menu' ? 'backToMenu()' : `openScreen('${p}')`} })()`);
@@ -162,7 +181,6 @@ async function landscapeCheck(name, w, h, dpr) {
     results.push({ name, mode: 'panel', panel: p, bad, scrolls: a.needsScroll });
   }
 
-  // in-match touch controls
   await ev(`(async () => { startMatch('cpu','normal',[0,2]); showScreen(null); paused=false;
     await new Promise(r=>setTimeout(r,900));
     window.__atk = 0; const o = window.startAttack; window.startAttack = function(...a){ window.__atk++; return o.apply(this, a); };
@@ -193,8 +211,6 @@ async function landscapeCheck(name, w, h, dpr) {
   for (const s of small) note(`${name}: touch target ${s.id} is ${s.w}x${s.h} (< ${MIN_TARGET}px)`);
   await shot(`${name}-inmatch`);
 
-  // Interaction is measured in training mode: a standing dummy never knocks the player
-  // back, so measured movement reflects stick input rather than incoming damage.
   await ev(`(async () => { startMatch('train','stand',[0,2]); showScreen(null); paused=false;
     await new Promise(r=>setTimeout(r,900));
     window.__atk = 0; const o = window.startAttack; window.startAttack = function(...a){ window.__atk++; return o.apply(this, a); };
@@ -207,7 +223,6 @@ async function landscapeCheck(name, w, h, dpr) {
       return { id: e.id || e.className, a: e.dataset.a || '', w: Math.round(r.width), h: Math.round(r.height),
                l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; })`);
 
-  // drive the stick: drag right, the fighter should move right
   const stick = items2.find(i => i.id === 'tStick');
   if (stick) {
     const cx = (stick.l + stick.r) / 2, cy = (stick.t + stick.b) / 2;
@@ -224,7 +239,6 @@ async function landscapeCheck(name, w, h, dpr) {
     results.push({ name, mode: 'stick', ok, ...drag });
     await shot(`${name}-stick-drag`);
   }
-  // tap the attack button
   const atk = items2.find(i => i.a === 'atk');
   if (atk) {
     const cx = (atk.l + atk.r) / 2, cy = (atk.t + atk.b) / 2;
@@ -243,6 +257,7 @@ async function landscapeCheck(name, w, h, dpr) {
   }
 }
 
+// --- Module Execution ---
 console.log(`\n===== touch / mobile audit (min touch target ${MIN_TARGET}px) =====`);
 await portraitCheck('phone', 390, 844, 3);
 await portraitCheck('tablet', 768, 1024, 2);
