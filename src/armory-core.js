@@ -1,31 +1,46 @@
-/** @module src/armory-core.js — Armory Core module. */
-
-// --- Module Execution ---
+/* =====================================================================
+   刃影武库 · 规则核心
+   ---------------------------------------------------------------------
+   浏览器（src/armory.js）和云端（cloudflare/worker.js）共用这一份规则：
+   收藏品和武器箱、品质与概率、开箱次数、斩数、货郎、商店（武器箱和货郎按固定价格卖）、
+   玩家市场（只有玩家之间买卖饰品，价格由玩家自己定）、熔铸契、对局掉落、每周补给、江湖行动。
+   这里不碰页面，只改传进来的存档对象 s，所以同一份代码在服务器上跑出来的结果和本机一模一样。
+   连上新版云端时，开箱、买卖、熔铸都由服务器算（随机数也在服务器上取），本机只负责显示。
+   玩家市场的挂单放在服务器的 mkt 表里：挂单、购买、撤单时服务器把那一单交给这里（env.mkt），
+   这里定下来要怎么改（env.mkt.out），服务器再和存档一起原子地写进去。
+   所有数据表都冻结了，控制台改不动概率和价格。
+   文件结构：数据表（品质、武器箱、货郎、星座） → 在线可调的经济数值 → 小工具 → 价格
+     → 存档（读、校验、升级） → 物品进出库存 → 动作（开箱、买卖、熔铸、掉落、补给、江湖行动）。
+   找 bug 提示：这份代码会被 tools/build.py 原样嵌进 cloudflare/worker.js，改了要重新构建，
+     本机和服务器的结果才一致；动作出错先跑 node tools/tests/test-cloud.mjs（里面有经济测试）。
+   ===================================================================== */
 (function (G) {
   'use strict';
   const C = {};
-  C.VER = 5;
-  C.UNIVERSAL_PROMO_CODE = 'RENYINGALL';
-  C.HEIRLOOM_PROMO_CODE = 'TGCS9K4V7Q2M8X';
+  C.VER = 5;                                   // 5：加入武学徽记和架势进度（4：市场只剩玩家之间买卖，武器箱和货郎改成商店固定价格）
+  C.UNIVERSAL_PROMO_CODE = 'RENYINGALL';       // 全服通用全内容解锁兑换码（动态同步所有侠客、皮肤、徽记、灵宠、招式流派与资源，兼容未来更新）
+  C.HEIRLOOM_PROMO_CODE = 'TGCS9K4V7Q2M8X';    // 天工传世典藏专属密钥
   C.UNIVERSAL_PROMO_INK = 100000;
   C.UNIVERSAL_PROMO_CASES = 10;
-  C.DAY0 = 20748;
+  C.DAY0 = 20748;                              // 北京时间 2026-10-22，第一个行动季第一天
   C.SEASON_DAYS = 32;
   C.INV_MAX = 1000000000, C.HIST_MAX = 40;
-  C.LIST_BATCH = 500;
-  C.LIST_CHECK = 90;
-  C.MKT_DAYS = 14;
-  C.FEE = 0.15;
-  C.PRICE_MAX = 999999;
-  C.OPEN_DAY = 5;
-  C.PREM_DAY = 3;
-  C.PREM_WEEK = 3;
-  C.ZOD_WEEK = 1;
-  C.HEIR_WEEK = 1;
+  // 玩家市场同时挂几单不设上限（和库存一样，挂出去的饰品只是从库存挪到挂单，存档不会因此变大多少）。
+  // 单次批量挂牌不再受 50 件硬性上限约束：
+  C.LIST_BATCH = 500;   // 一键挂牌单次可处理大批量重复饰品
+  C.LIST_CHECK = 90;   // 每次操作最多核对几单挂单还在不在卖（从最早挂的开始，快到期的先核对；D1 一条查询最多 100 个参数）
+  C.MKT_DAYS = 14;   // 挂单默认挂几天：过期没卖出去的自动撤回，饰品回到卖家库存（管理员可以在线改 mktDays）
+  C.FEE = 0.15;                                // 玩家市场成交扣的手续费（墨锭从这里流出去，免得越攒越多）
+  C.PRICE_MAX = 999999;                        // 挂单标价 1 ~ 999999 墨锭，多少由玩家自己定，系统不定价、也不收购
+  C.OPEN_DAY = 5;                              // 普通武器箱每天最多开 5 个（北京时间零点刷新）
+  C.PREM_DAY = 3;                              // 神兵武器箱每天最多开 3 个（北京时间零点刷新），不占普通武器箱每天那 5 个
+  C.PREM_WEEK = 3;                             // 兼容别名
+  C.ZOD_WEEK = 1;                              // 星座武器箱也是每周 1 个，和神兵的分开算；每个号送 1 个
+  C.HEIR_WEEK = 1;                             // 天工传世匣每周限启 1 匣（全 20 款仅存斩数版）
   C.DROP_P = 0.15, C.DROP_CAP = 4, C.SUPPLY_GAMES = 5;
   C.MATCH_MIN_MS = 20000, C.MATCH_MAX_MS = 45 * 60000, C.MATCH_GAP_MS = 15000, C.MATCH_DAY_CAP = 60;
-  C.KO_MAX = 12;
-  C.HERO_IDS = ['qingfeng', 'feiying', 'tieshan', 'lingshuang', 'liuyun', 'leiming', 'moyu', 'yuehua', 'yanling', 'yuxiao', 'zuixian', 'gouchen', 'lingque', 'liying', 'cixian', 'qianji', 'chixiao', 'xuanji', 'qingluan', 'xuanwu'];
+  C.KO_MAX = 12;                               // 一局最多记 12 斩（三人车轮战也够了）
+  C.HERO_IDS = ['qingfeng', 'feiying', 'tieshan', 'lingshuang', 'liuyun', 'leiming', 'moyu', 'yuehua', 'yanling', 'yuxiao', 'zuixian', 'gouchen', 'lingque', 'liying', 'cixian', 'qianji', 'chixiao', 'xuanji', 'qingluan', 'xuanwu', 'yalie'];
   C.MODES = ['cpu', 'net', '2v2', 'tower', 'chaos', 'tag3', 'mayhem', 'melee', 'ctf', 'gauntlet'];
   C.LEVELS = ['easy', 'normal', 'hard', 'impossible', 'god'];
   C.BADGE_CATS = { all: '全部', offense: '进攻', defense: '防御', mobility: '身法', mastery: '绝技', team: '团队' };
@@ -81,6 +96,7 @@
   C.BADGE_UNLOCK_INK = 1200;
   C.BADGE_UNLOCK_SIGILS = 2;
 
+  // 灵宠系统：16 只水墨灵宠，分四大流派与三档品阶，每只具备被动增益 + V 键主动秘技 + 三阶养成（初阶/灵阶/仙阶）
   C.PET_CATS = { all: '全部', attack: '攻伐', defense: '护御', support: '辅助', control: '控场' };
   C.PET_RARITIES = { all: '全部品阶', legend: '神兽', epic: '灵兽', rare: '珍兽' };
   C.PETS = {
@@ -105,6 +121,7 @@
   C.PET_BUY_COST = 800;
   C.PET_UPGRADE = { basic: { to: 'spirit', ink: 1500, kos: 30 }, spirit: { to: 'immortal', ink: 4000, kos: 100 } };
 
+  // 招式自选流派：每位侠客的 Q / R / E 均可切换本宗、迅影、破军三种变式
   C.SKILL_SLOTS = ['q', 'r', 'e'];
   C.SKILL_VARIANTS = {
     std: { name: '本宗', en: 'Classic', cost: 0, kos: 0, desc: '默认均衡招式配置。' },
@@ -112,11 +129,15 @@
     heavy: { name: '破军', en: 'Ruin', cost: 600, kos: 25, desc: '威力提升 18% 且破防增强 25%，冷却延长 16%。' },
   };
 
+  // 一次性、按天按周的奖励：领没领过记在武库存档的 rw 里（云端账号就是服务器上那份，玩家改不了），墨锭由这里发。
+  // 本机的领取记录（localStorage）不算数：换设备、清缓存、退出再登录都领不到第二次。离线版和本机账号没有服务器，照旧本机算
+  // 任务：[按天 d / 按周 w / 活动 e, 看哪个数, 要多少, 给多少墨锭]；数只认服务器记过的对局（matchEnd 带开局票的那些）
   C.TASKS = { d1: ['d', 'games', 1, 30], d2: ['d', 'combo', 5, 40], d3: ['d', 'wins', 1, 50], w1: ['w', 'games', 5, 120], w2: ['w', 'wins', 3, 180], w3: ['w', 'ults', 5, 200], e1000: ['e', 'cpu', 3, 1000] };
-  C.EVENT = { start: Date.UTC(2026, 9, 21, 16), end: Date.UTC(2026, 10, 4, 16) };
+  C.EVENT = { start: Date.UTC(2026, 9, 21, 16), end: Date.UTC(2026, 10, 4, 16) };   // 全皮肤限免活动（和 src/game/01-core.js 的 FREE_SKIN_EVENT 一样）：活动任务、系统补偿只在这段时间能领
   C.inEvent = now => now >= C.EVENT.start && now < C.EVENT.end;
-  C.RW = { comp: 500, tut: 300, star: 30, sagaNode: 40, sagaEnd: 150, sagaNodes: 5, sagaEnds: 2, stages: 5 };
+  C.RW = { comp: 500, tut: 300, star: 30, sagaNode: 40, sagaEnd: 150, sagaNodes: 5, sagaEnds: 2, stages: 5 };   // 补偿、教程、每颗关卡星、列传每节、每个结局；每部列传 5 节 2 个结局，每章 5 关
 
+  // 品质：从低到高五档，每档有自己的颜色和名字
   C.TIERS = ['mil', 'res', 'cla', 'cov', 'gold'];
   C.TIER = {
     mil: { n: '精铁', c: '75,105,255' },
@@ -125,12 +146,16 @@
     cov: { n: '赤霄', c: '235,75,75' },
     gold: { n: '★ 绝世', c: '228,174,57' },
   };
-  C.ODDS = { mil: 0.53, res: 0.27, cla: 0.13, cov: 0.052, gold: 0.018 };
-  C.ST_P = 0.2;
-  C.BASE = { mil: 30, res: 90, cla: 300, cov: 900, gold: 3200 };
-  C.ST_UPGRADE_COST = { mil: 100, res: 250, cla: 600, cov: 1500, gold: 4000 };
+  C.ODDS = { mil: 0.53, res: 0.27, cla: 0.13, cov: 0.052, gold: 0.018 };   // 普通武器箱；神兵武器箱的写在它自己那一项里
+  C.ST_P = 0.2;                                // 开出斩数版（记击倒数）的概率
+  C.BASE = { mil: 30, res: 90, cla: 300, cov: 900, gold: 3200 };   // 每档的基准价（墨锭）：只用来定货郎的报价
+  C.ST_UPGRADE_COST = { mil: 100, res: 250, cla: 600, cov: 1500, gold: 4000 };   // 把普通饰品升级成斩数版的固定花费（墨锭）
+  // 货郎：开封后一次给你看一件、报一个价，买下就用掉；不要就换下一件，最多看 5 件，
+  // 5 件都不要货郎也没了；开封 3 天不处理就作废。货郎在商店按固定价格 price 卖（不能转卖），
+  // 报价是这一件基准价的 1.2~1.5 倍（按品质、热门程度、斩数定，不跟玩家市场走）
   C.TERM = { offers: 5, days: 3, odds: { mil: 0.45, res: 0.3, cla: 0.15, cov: 0.08, gold: 0.02 }, markup: [1.2, 1.5], price: 500 };
 
+  // 新涂装：只换配色的精铁饰品 [皮肤 key, 侠客, 名字, 配色]
   C.PAINTS = [
     ['qf_p1', 'qingfeng', '竹影', { body: '#e4efe2', shade: '#87a58a', scarf: '#3d8f5a', slash: '120,210,150', blade: '#effff2' }],
     ['ts_p1', 'tieshan', '锈蚀', { body: '#7a5544', shade: '#4a3024', scarf: '#c46a2a', slash: '230,140,80', blade: '#e8d6c6' }],
@@ -157,6 +182,7 @@
     ['yx_p2', 'yuxiao', '靛青', { body: '#dfe6f4', shade: '#8c9ac0', scarf: '#3a4fb0', slash: '120,140,240', blade: '#e8ecff' }],
     ['zx_p2', 'zuixian', '青瓷', { body: '#cfe0d4', shade: '#8aa894', scarf: '#4a8a78', slash: '140,220,190', blade: '#eef8f2' }],
   ];
+  // 武库专属的整套皮肤：五款 ★ 绝世（青锋行那款是游戏里原有的，放在江湖武器箱），后面七款只在神兵武器箱里出
   C.FULL = {
     gc_wolf: { char: 'gouchen', name: '霜狼',
       look: { body: '#dfe9f2', shade: '#7d93ab', scarf: '#7fd4ff', slash: '140,210,255', blade: '#f0f8ff', outline: '#0a1422', outlineA: 1 },
@@ -183,6 +209,7 @@
       deco: { head: 'jadepin', gem: '#cfe0ff', robe: 'starry', breastplate: '#1a2650', back: 'crescent', trail: 'snow', aura: 'cloud', weapStyle: 'guanghan_moon' },
       fx: { th: 'star', c: '205,222,255', c2: '255,255,255' },
       scene: { sky: ['#03061a', '#0a163a', '#1c3468', '#0a1632'], orb: 'moon', orbC: '240,246,255', mist: '190,210,255', mtn: ['#122444', '#0a162c'], bam: ['#060c1c', '#040812'], wx: 'snow', wxC: '230,240,255', hit: 'crescent', hitC: '205,222,255', stars: 0.9, rays: true } },
+    // ---------- 神兵武器箱 ----------
     ls_tianhe: { char: 'lingshuang', name: '天河',
       look: { body: '#1c2146', shade: '#0c0f26', scarf: '#a9c2ff', slash: '170,190,255', blade: '#f6f8ff', outline: '#d6e0ff', outlineA: 0.85 },
       deco: { head: 'valkyrie', gem: '#ffd6f4', robe: 'starry', breastplate: '#262c64', shoulder: '#323a80', back: 'galaxy', trail: 'spark', aura: 'aurora', weapStyle: 'tianhe_spear' },
@@ -219,6 +246,8 @@
       fx: { th: 'water', c: '255,125,95', c2: '255,232,205', part: 'koi' },
       scene: { sky: ['#0a1018', '#14283a', '#2a5470', '#12283a'], orb: 'moon', orbC: '255,236,220', mist: '170,210,235', mtn: ['#16304a', '#0e2032'], bam: ['#0a1624', '#060e18'], wx: 'petal', wxC: '255,170,150', hit: 'ripple', hitC: '255,150,120', stars: 0.3 } },
   };
+  // 星座武器箱：十二星座，每个侠客三款，灵犀「星辉」、赤霄「星焰」、绝世「星冕」各一款，一共 36 款（皮肤本身在后面按这张表生成）
+  // [代号, 名字, 主色, 浅色, 深色, 夜色, 点缀色]
   C.ZODIAC = [
     ['ari', '白羊', '#ff5a3c', '#ffe8e0', '#5c1810', '#1c0604', '#ffc24a'],
     ['tau', '金牛', '#3cc98a', '#e4f7ec', '#14503a', '#05180f', '#f4b8a0'],
@@ -234,9 +263,13 @@
     ['pis', '双鱼', '#5ae0d0', '#e8fbf8', '#144a50', '#051618', '#c8a0ff'],
   ];
   C.ZOD_TIERS = [['cla', '星辉'], ['cov', '星焰'], ['gold', '星冕']];
+  // 每个侠客分到的三个星座 [灵犀, 赤霄, 绝世]：每一档里十二星座正好各一款
   C.ZOD_OF = { qf: ['pis', 'sag', 'leo'], fy: ['tau', 'aqu', 'sco'], ts: ['cap', 'leo', 'tau'], ls: ['gem', 'sco', 'sag'], ly: ['vir', 'pis', 'lib'], lm: ['leo', 'cap', 'ari'],
     my: ['aqu', 'lib', 'vir'], yh: ['lib', 'vir', 'can'], yl: ['sag', 'ari', 'gem'], yx: ['can', 'gem', 'pis'], zx: ['sco', 'can', 'aqu'], gc: ['ari', 'tau', 'cap'] };
   const zodKeys = i => Object.entries(C.ZOD_OF).map(([p, z]) => `${p}_z${z[i]}`);
+  // 八个武器箱，各是一套收藏品：游戏里原有的 35 款皮肤和武库的 72 款全在里面，每款只在一个箱子里。
+  // 前六个是普通武器箱（爆率 C.ODDS），神兵、星座武器箱只出灵犀、赤霄、绝世三档，价钱也高，各自每周限开几个。price 是商店的固定价格。
+  // 这两种的 ok 是爆率在在线数值里的键前缀，lim 是每周能开几个的键，cnt 是存档里记这周开了几个的地方
   C.COLS = {
     c1: { name: '初刃', price: 280, emblem: '刃', col: '200,70,60',
       mil: ['qf_p1', 'ts_p1', 'lm_p1', 'fy_p1'], res: ['qf_frost', 'ts_bronze', 'ly_dusk'], cla: ['ts_obsidian', 'ly_sky'], cov: ['qf_gold', 'fy_blood'], gold: ['gc_wolf'] },
@@ -254,6 +287,7 @@
       mil: [], res: [], cla: ['my_qinglv', 'yl_kongque', 'ly_jinli'], cov: ['ts_liuli', 'yx_tianlai'], gold: ['ls_tianhe', 'fy_huandie', 'lq_star', 'li_star', 'cx_star'] },
     c8: { name: '星座', price: 1500, emblem: '星', col: '170,150,255', prem: true, ok: 'zod.', lim: 'zodWeek', cnt: 'zw', odds: { mil: 0, res: 0, cla: 0.65, cov: 0.28, gold: 0.07 },
       mil: [], res: [], cla: zodKeys(0), cov: zodKeys(1), gold: zodKeys(2) },
+    // 五套主题系列套装武器箱（精铁至赤霄四档，不含独立绝世单皮）
     c9: { name: '山海星陨', price: 320, emblem: '陨', col: '130,155,255', themed: true, odds: { mil: 0.48, res: 0.30, cla: 0.15, cov: 0.07, gold: 0 },
       mil: ['ch_sf1', 'ql_sf1', 'xj_sf1', 'xw_sf1'], res: ['qf_sf2', 'fy_sf2', 'qj_sf2'], cla: ['ch_sf3', 'xj_sf3', 'ls_sf3'], cov: ['xj_sf4', 'ch_sf4'], gold: [] },
     c10: { name: '墨韵丹青', price: 320, emblem: '丹', col: '235,95,80', themed: true, odds: { mil: 0.48, res: 0.30, cla: 0.15, cov: 0.07, gold: 0 },
@@ -264,13 +298,15 @@
       mil: ['qf_jx1', 'ls_jx1', 'yl_jx1', 'yx_jx1'], res: ['ch_jx2', 'xj_jx2', 'lq_jx2'], cla: ['qf_jx3', 'ls_jx3', 'zx_jx3'], cov: ['qf_jx4', 'xj_jx4'], gold: [] },
     c13: { name: '幽冥玄煞', price: 360, emblem: '冥', col: '185,95,255', themed: true, odds: { mil: 0.46, res: 0.31, cla: 0.16, cov: 0.07, gold: 0 },
       mil: ['fy_ym1', 'xw_ym1', 'li_ym1', 'gc_ym1'], res: ['xw_ym2', 'fy_ym2', 'qj_ym2'], cla: ['ql_ym3', 'li_ym3', 'ts_ym3'], cov: ['li_ym4', 'fy_ym4'], gold: [] },
+    // 典藏至臻：天工传世 · 器灵纪（全 21 位侠客各 1 款，仅存斩数版，解锁专属攻守双境）
     c14: { name: '天工传世', price: 12000, emblem: '器', col: '218,175,92', prem: true, heirloom: true, stOnly: true, ok: 'heir.', lim: 'heirWeek', cnt: 'hw', odds: { mil: 0, res: 0, cla: 0, cov: 0, gold: 1 },
       mil: [], res: [], cla: [], cov: [],
-      gold: ['qf_porcelain', 'fy_puppet', 'ts_taotie', 'ls_celadon', 'ly_embroidery', 'lm_cloisonne', 'my_woodblock', 'yh_liuli', 'yl_kingfisher', 'yx_guqin', 'zx_sancai', 'gc_kintsugi', 'lq_papercut', 'li_screen', 'cx_compass', 'qj_marionette', 'ch_ironfire', 'xj_armillary', 'ql_dunhuang', 'xw_cinnabar'] },
+      gold: ['qf_porcelain', 'fy_puppet', 'ts_taotie', 'ls_celadon', 'ly_embroidery', 'lm_cloisonne', 'my_woodblock', 'yh_liuli', 'yl_kingfisher', 'yx_guqin', 'zx_sancai', 'gc_kintsugi', 'lq_papercut', 'li_screen', 'cx_compass', 'qj_marionette', 'ch_ironfire', 'xj_armillary', 'ql_dunhuang', 'xw_cinnabar', 'ya_bonecarve'] },
   };
   C.CASES = Object.keys(C.COLS);
-  C.REG = C.CASES.filter(c => !C.COLS[c].prem);
+  C.REG = C.CASES.filter(c => !C.COLS[c].prem);   // 普通武器箱与主题套装箱
   C.HEIRLOOM_KEYS = C.COLS.c14.gold.slice();
+  // 爆率：cfg 是服务器上管理员改过的经济数值（见下面的 C.CFG_INFO），不传就是上面写死的
   C.oddsOf = (cid, cfg) => {
     if (C.COLS[cid] && (C.COLS[cid].themed || C.COLS[cid].heirloom)) return C.COLS[cid].odds;
     if (!cfg) return C.COLS[cid].odds || C.ODDS;
@@ -281,7 +317,10 @@
   C.UP = { mil: 'res', res: 'cla', cla: 'cov', cov: 'gold' };
   C.NEED = { mil: 10, res: 10, cla: 10, cov: 10 };
 
+  // 商店：改名标签（墨锭，每周限量）；武器箱和货郎按固定价格不限量（见 A.buyCase / A.buyTerm）
   C.STORE = [{ id: 'tag', name: '改名标签', give: ['tags', 1], cost: 400, lim: 2 }];
+  // 江湖行动：每周四个任务（四组里各抽一个），完成得星章。
+  // 市场的两个（sell / buy）不再抽到：玩家市场人少的时候不一定做得完；已经抽到的这周照样能做（g: 9 不在 0~3 里）
   C.MISSIONS = {
     games: { g: 0, n: 5, star: 1, t: '进行 {n} 局对战' },
     wins: { g: 0, n: 3, star: 1, t: '赢下 {n} 局' },
@@ -310,6 +349,10 @@
     { id: 'cov', cost: 15, name: '自选赤霄饰品' },
   ];
 
+  /* ---------- 在线可调的经济数值 ---------- */
+  // 管理员在服务器上改（cloudflare/worker.js 的 /api/admin/cfg），没改的项用上面写死的默认值。
+  // 服务器每次算的时候把改过的那几项放进 env.cfg，网页显示用服务器发来的同一份。
+  // 每一行：[键, 默认值, 最小, 最大, 是不是整数, 分组, 说明]
   C.CFG_INFO = [
     ...Object.keys(C.COLS).map(c => ['price.' + c, C.COLS[c].price, 1, 100000, 1, '商店价格', C.COLS[c].name + '武器箱']),
     ['price.term', C.TERM.price, 1, 100000, 1, '商店价格', '货郎'],
@@ -333,6 +376,8 @@
   ];
   C.CFG_DEF = Object.fromEntries(C.CFG_INFO.map(r => [r[0], r[1]]));
   C.cv = (cfg, k) => { const v = cfg && typeof cfg === 'object' ? own(cfg, k) : undefined; if (v !== undefined) return v; if (k === 'premDay' && cfg && typeof cfg === 'object' && own(cfg, 'premWeek') !== undefined) return own(cfg, 'premWeek'); return C.CFG_DEF[k]; };
+  // 检查一份配置：只认表里有的键，数要在范围里（整数项要是整数），同一组爆率加起来要正好是 1，货郎报价的最低倍数不能高过最高倍数。
+  // 和默认值一样的项、填 null 或空的项都不存（就是回到默认值）。不对时 cfg 是 null，err 写明是哪一项
   C.cleanCfg = raw => {
     const cfg = {}, info = Object.fromEntries(C.CFG_INFO.map(r => [r[0], r]));
     if (!isObj(raw)) return { cfg, err: '' };
@@ -355,6 +400,7 @@
     return { cfg, err: '' };
   };
 
+  /* ---------- 小工具 ---------- */
   function hash32(str) {
     let h = 0x811c9dc5;
     str = String(str);
@@ -366,6 +412,7 @@
     let a = seed >>> 0;
     return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
+  // 查表一律只认表里自己的键（'__proto__'、'constructor' 这种名字查不到东西）
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
   C.own = own;
   C.hash32 = hash32; C.rng = rng;
@@ -373,21 +420,26 @@
   C.week = d => Math.floor((d + 3) / 7);
   C.season = d => { const k = Math.max(0, Math.floor((d - C.DAY0) / C.SEASON_DAYS)), s = C.DAY0 + k * C.SEASON_DAYS; return { k, id: 's' + (k + 1), start: s, end: s + C.SEASON_DAYS }; };
 
+  // 每件饰品：属于哪个武器箱（收藏品）、什么品质、热门程度
   C.ITEM = Object.create(null);
   for (const [cid, col] of Object.entries(C.COLS)) for (const t of C.TIERS) for (const k of col[t] || [])
-    C.ITEM[k] = { col: cid, tier: t, mul: 0.85 + (hash32('pop|' + k) % 450) / 1000 };
+    C.ITEM[k] = { col: cid, tier: t, mul: 0.85 + (hash32('pop|' + k) % 450) / 1000 };   // 热门程度 0.85~1.3
   C.isItem = k => Object.prototype.hasOwnProperty.call(C.ITEM, k);
   C.ofTier = t => Object.keys(C.ITEM).filter(k => C.ITEM[k].tier === t);
   C.isPrem = k => C.isItem(k) && !!C.COLS[C.ITEM[k].col].prem;
   C.isHeirloom = k => C.isItem(k) && !!C.COLS[C.ITEM[k].col].heirloom;
   C.isStOnly = k => C.isItem(k) && !!C.COLS[C.ITEM[k].col].stOnly;
-  C.ofTierReg = t => C.ofTier(t).filter(k => !C.isPrem(k));
-  const PREFIX = { qf: 'qingfeng', fy: 'feiying', ts: 'tieshan', ls: 'lingshuang', ly: 'liuyun', lm: 'leiming', my: 'moyu', yh: 'yuehua', yl: 'yanling', yx: 'yuxiao', zx: 'zuixian', gc: 'gouchen', lq: 'lingque', li: 'liying', cx: 'cixian', qj: 'qianji', ch: 'chixiao', xj: 'xuanji', ql: 'qingluan', xw: 'xuanwu' };
+  C.ofTierReg = t => C.ofTier(t).filter(k => !C.isPrem(k));   // 普通武器箱里的：星章兑换只从这些里出，神兵、星座与传世武器箱不在此列
+  const PREFIX = { qf: 'qingfeng', fy: 'feiying', ts: 'tieshan', ls: 'lingshuang', ly: 'liuyun', lm: 'leiming', my: 'moyu', yh: 'yuehua', yl: 'yanling', yx: 'yuxiao', zx: 'zuixian', gc: 'gouchen', lq: 'lingque', li: 'liying', cx: 'cixian', qj: 'qianji', ch: 'chixiao', xj: 'xuanji', ql: 'qingluan', xw: 'xuanwu', ya: 'yalie' };
   C.charOf = k => own(PREFIX, String(k).split('_')[0]) || '';
+  // 退场侠客的饰品：精简到 20 位侠客时退场的 16 位里，只有幽篁（yu_）和破浪（pl_）在武库里有饰品，一共 14 款。
+  // 每款换成同一个武器箱、同一档品质、同一个位置上接替它的那一款。存档、挂单、记录里读到旧编号一律换成新编号，斩数照旧。
+  // 上一版读存档时直接丢掉了这些旧款：服务器按流水找回（cloudflare/worker/30-admin-helpers.js 的 retiredRestore），本机账号按可穿的皮肤补（src/armory.js）
   C.RETIRED = { yu_sf1: 'ql_sf1', pl_sf1: 'xw_sf1', yu_ic1: 'ql_ic1', pl_ic1: 'xw_ic1', yu_ic3: 'ql_ic3', yu_ic4: 'ql_ic4',
     pl_st1: 'xw_st1', pl_st2: 'xw_st2', pl_st3: 'xw_st3', pl_st4: 'xw_st4', yu_ym1: 'xw_ym1', yu_ym2: 'xw_ym2', yu_ym3: 'ql_ym3', yu_ym4: 'li_ym4' };
   C.isRetired = k => typeof k === 'string' && own(C.RETIRED, k) !== undefined;
   C.liveKey = k => C.isRetired(k) ? C.RETIRED[k] : k;
+  // 可穿的皮肤、正穿着的：旧编号换成新编号；穿在退场侠客身上的那一条拿掉
   C.retireSkins = env => {
     if (!env || !Array.isArray(env.skins)) return false;
     let changed = false;
@@ -398,6 +450,8 @@
     return changed;
   };
 
+  // 星座武器箱的 36 款：按 C.ZODIAC 的配色和 C.ZOD_OF 的分配生成。
+  // 背后一枚星座星图（deco.sign 是哪个星座，zt 是第几档：灵犀只有星图，赤霄加一圈星环，绝世是转动的星盘），头上星冠，绝世的兵器上还有星光（zw）
   const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const rgbS = h => hexRGB(h).join(',');
   const mixH = (a, b, t) => '#' + hexRGB(a).map((v, i) => Math.round(v + (hexRGB(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
@@ -406,7 +460,7 @@
     const [code, name, m, lt, dk, nt, ac] = z, char = PREFIX[pre], tier = C.ZOD_TIERS[ti][0];
     const sky = (a, b) => [nt, mixH(nt, dk, a), mixH(dk, m, b), mixH(nt, dk, a * 0.8)];
     const sign = { sign: code, zt: ti + 1, zc: rgbS(m), zc2: rgbS(ti === 2 ? GOLD : ac) };
-    const base = { char, name: `${name}·${C.ZOD_TIERS[ti][1]}` }, ws = pre === 'gc' ? { weapStyle: 'zod_' + code } : {};
+    const base = { char, name: `${name}·${C.ZOD_TIERS[ti][1]}` }, ws = pre === 'gc' ? { weapStyle: 'zod_' + code } : {};   // 勾陈的流星锤按星座换颜色（HAMMER_LOOK）
     if (tier === 'cla') return { ...base,
       look: { body: lt, shade: mixH(lt, m, 0.45), scarf: m, slash: rgbS(mixH(m, '#ffffff', 0.25)), blade: mixH(lt, '#ffffff', 0.5), metal: mixH(m, '#ffffff', 0.35), haft: dk, outline: nt, outlineA: 1 },
       deco: { head: 'circlet', gem: m, robe: 'starry', robeC: mixH(m, dk, 0.55), back: 'zodiac', ...sign, trail: 'star', ...ws },
@@ -424,6 +478,7 @@
       scene: { sky: sky(0.85, 0.55), orb: 'galaxy', orbC: rgbS(mixH(m, '#ffffff', 0.4)), mist: rgbS(m), mtn: [mixH(nt, dk, 0.8), mixH(nt, dk, 0.5)], bam: [mixH(nt, dk, 0.35), nt], wx: 'gold', wxC: rgbS(GOLD), hit: 'sunburst', hitC: rgbS(GOLD), stars: 1, rays: true } };
   };
   for (const [pre, zs] of Object.entries(C.ZOD_OF)) zs.forEach((code, ti) => { C.FULL[`${pre}_z${code}`] = zodSkin(pre, C.ZODIAC.find(z => z[0] === code), ti); });
+  // 五套主题系列套装皮肤生成（山海星陨 sf、墨韵丹青 ic、沧澜雷霆 st、九霄剑阁 jx、幽冥玄煞 ym；全套专属外观、兵器、配饰、特效与全景天象）
   const HERO_WEAP_STYLE = {
     qf: 'renying_blade', fy: 'butterfly_daggers', ts: 'crystal_greatsword', ls: 'tianhe_spear',
     ly: 'koi_fan', lm: 'jiuxiao_gauntlet', my: 'jade_brush', yh: 'guanghan_moon',
@@ -520,6 +575,7 @@
     }
   }
 
+  // ---------- 典藏至臻：天工传世 · 器灵纪（全 20 位侠客专属，各承一脉非遗国宝器艺，解锁攻守双境） ----------
   const HEIRLOOM_DEFS = {
     qf_porcelain: { char: 'qingfeng', name: '青花龙泉', relic: { craft: '元青花瓷', material: 'porcelain', title: '窑火胎骨 · 龙泉剑魄', sfx: 'porcelain', glyph: '瓷', stanceAtk: '青花裂锋', stanceDef: '釉玉守心' },
       look: { body: '#f2f6fb', shade: '#9db6d6', scarf: '#1e4fa3', slash: '58,124,230', blade: '#f7fbff', metal: '#d8b464', haft: '#1a3668', outline: '#122852', outlineA: 1 },
@@ -621,24 +677,35 @@
       deco: { head: 'taotiehelm', hideBaseHead: true, helmC: '#8e1c1a', crest: '#f0c458', gem: '#ff5242', robe: 'heavy', robeC: '#641210', breastplate: '#9e221e', shoulder: '#f0c458', cape: '#4a0c0a', back: 'crystals', trail: 'gold', aura: 'gold', weapStyle: 'relic_cinnabar', relicMat: 'cinnabar', relicGlyph: '漆', transform: 'heirloom' },
       fx: { th: 'ink', c: '232,68,58', c2: '242,196,88', relicMat: 'cinnabar' },
       scene: { sky: ['#160606', '#3e0e0c', '#821c18', '#2a0808'], orb: 'bloodmoon', orbC: '255,140,104', mist: '228,108,92', mtn: ['#42100e', '#240808'], bam: ['#160606', '#0c0303'], wx: 'gold', wxC: '245,200,96', hit: 'hexagon', hitC: '232,68,58', stars: 0.35, rays: true } },
+    ya_bonecarve: { char: 'yalie', name: '镂骨噬月', relic: { craft: '牙骨雕刻', material: 'bonecarve', title: '千齿镂骨 · 噬月', sfx: 'bonecarve', glyph: '骨', stanceAtk: '千齿裂空', stanceDef: '骨甲噬月' },
+      look: { body: '#efe4cc', shade: '#a89474', scarf: '#b01e34', slash: '255,96,116', blade: '#fffaf0', metal: '#efe2c6', haft: '#3a2418', outline: '#3a1018', outlineA: 1 },
+      deco: { robe: 'dark', robeC: '#2a1418', breastplate: '#6a1a24', shoulder: '#efe2c6', cape: '#1e0c10', back: 'crystals', trail: 'spark', aura: 'smoke', weapStyle: 'relic_bonecarve', relicMat: 'bonecarve', relicGlyph: '骨', transform: 'heirloom' },
+      fx: { th: 'ink', c: '255,96,116', c2: '240,228,200', relicMat: 'bonecarve' },
+      scene: { sky: ['#120608', '#2e0e14', '#6a1a26', '#22080c'], orb: 'bloodmoon', orbC: '255,120,130', mist: '220,100,110', mtn: ['#3a1016', '#20080c'], bam: ['#14060a', '#0a0305'], wx: 'spark', wxC: '255,150,150', hit: 'sunburst', hitC: '255,96,116', stars: 0.4, rays: true } },
   };
   for (const [k, def] of Object.entries(HEIRLOOM_DEFS)) {
     C.FULL[k] = { ...def, heirloom: true, stOnly: true };
   }
 
-  C.ST_MUL = t => t === 'gold' ? 1.4 : 1.75;
+  /* ---------- 价格 ---------- */
+  // 系统只给自己卖的东西定价：武器箱、货郎（商店固定价格）和货郎报的那一件。
+  // 饰品在玩家市场上卖多少钱全由玩家定，系统不定价、不收购，所以也没有“市场价”。
+  C.ST_MUL = t => t === 'gold' ? 1.4 : 1.75;   // 货郎报斩数版时贵多少
   C.refVal = it => {   // 一件饰品的基准价：只用来定货郎的报价
     const d = C.ITEM[it.k]; if (!d) return 0;
     const base = C.isHeirloom(it.k) ? 12000 : C.BASE[d.tier];
     return Math.max(2, Math.round(base * d.mul * (it.st >= 0 ? C.ST_MUL(d.tier) : 1)));
   };
-  C.GOODS = [...C.CASES, 'term'];
+  C.GOODS = [...C.CASES, 'term'];              // 武器箱和货郎：只在商店卖，不能挂到市场
   C.isGood = k => C.GOODS.includes(k);
   C.shopPrice = (k, cfg) => k === 'term' ? C.cv(cfg, 'price.term') : own(C.COLS, k) ? C.cv(cfg, 'price.' + k) : 0;
-  C.net = (p, cfg) => Math.floor(p * (1 - C.cv(cfg, 'fee')));
+  C.net = (p, cfg) => Math.floor(p * (1 - C.cv(cfg, 'fee')));    // 挂单卖掉，卖家到手多少
   const LID_RE = /^[0-9a-f]{16}$/;
-  C.isLid = l => typeof l === 'string' && LID_RE.test(l);
+  C.isLid = l => typeof l === 'string' && LID_RE.test(l);   // 挂单编号：服务器随机给的 16 位
 
+/** @module src/armory-core/03-state-and-inventory.js — 03 State And Inventory module. */
+
+// --- Module Execution ---
   C.rwBlank = () => ({ d: 0, w: 0, dp: { games: 0, wins: 0, combo: 0, ults: 0 }, wp: { games: 0, wins: 0, combo: 0, ults: 0 }, dc: [], wc: [], ev: 0, ec: 0, comp: 0, tut: 0, ss: {}, sg: {}, seeded: 0 });
   C.blank = () => ({
     v: C.VER, tags: 0, term: 0, tm: null, nid: 1, inv: [], cases: Object.fromEntries(C.CASES.map(c => [c, 0])), via: [], eq: {},
@@ -649,6 +716,8 @@
     stat: { open: 0, trade: 0, sold: 0, bought: 0, term: 0 }, tk: null, last: 0, dm: { d: 0, n: 0 }, gift: 0,
     rw: C.rwBlank(),
   });
+
+// --- Internal Helpers ---
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const int = (x, lo = 0, hi = 1e15) => { const v = Math.floor(+x); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo; };
   const num = (x, lo = 0, hi = 1e15) => { const v = +x; return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo; };
@@ -656,6 +725,8 @@
   const stOf = x => Math.floor(+x) >= 0 ? int(x, 0, 1e7) : -1;
   const cleanItem = x => isObj(x) && C.isItem(C.liveKey(x.k)) && Number.isFinite(+x.i) ? {
     i: int(x.i, 1), k: C.liveKey(x.k), st: C.isStOnly(C.liveKey(x.k)) ? Math.max(0, stOf(x.st)) : stOf(x.st), n: str(x.n, 12).replace(/[\u0000-\u001f\u007f<>&"'`\\]/g, ''), t: num(x.t), src: str(x.src, 8) } : null;
+
+// --- Module Execution ---
   C.normalize = (s, env) => {
     if (!isObj(s)) s = C.blank();
     const oldKeys = s.v === 1 ? int(s.keys, 0, 50) : 0, oldLst = !(+s.v >= 4);
@@ -766,10 +837,20 @@
     C.retireSkins(env);
     return s;
   };
+
+// --- Constants & State ---
   const STAGE_RE = /^([1-9]\d?)\.([1-9])$/;
+
+// --- Module Execution ---
   C.stageOk = id => { const m = STAGE_RE.exec(String(id)); return !!m && +m[1] <= C.HERO_IDS.length && +m[2] <= C.RW.stages; };
+
+// --- Constants & State ---
   const END_RE = /^[a-z0-9_]{1,16}$/;
+
+// --- Internal Helpers ---
   const cnt = o => ({ games: int(o && o.games, 0, 1e6), wins: int(o && o.wins, 0, 1e6), combo: int(o && o.combo, 0, 1e6), ults: int(o && o.ults, 0, 1e6) });
+
+// --- Module Execution ---
   C.rwClean = (r, env, day, wk) => {
     if (!isObj(r)) r = C.rwBlank();
     const o = { d: int(r.d), w: int(r.w), dp: cnt(r.dp), wp: cnt(r.wp), dc: [], wc: [], ev: int(r.ev, 0, 1e6), ec: r.ec ? 1 : 0, comp: r.comp ? 1 : 0, tut: r.tut ? 1 : 0, ss: {}, sg: {}, seeded: r.seeded ? 1 : 0 };
@@ -793,11 +874,15 @@
     if (wk !== undefined && o.w !== wk) Object.assign(o, { w: wk, wp: cnt(null), wc: [] });
     return o;
   };
+
+// --- Internal Helpers ---
   const rwMatch = (s, c, env) => {
     const r = s.rw, win = !!c.win, combo = int(c.combo, 0, 200), ults = int(c.ults, 0, 30);
     for (const p of [r.dp, r.wp]) { p.games++; if (win) p.wins++; p.combo = Math.max(p.combo, combo); p.ults += ults; }
     if (c.mode === 'cpu' && C.inEvent(env.now)) r.ev++;
   };
+
+// --- Module Execution ---
   C.taskView = (s, now) => {
     const r0 = s && s.rw ? s.rw : C.rwBlank(), day = C.day(now), wk = C.week(day);
     const r = { ...r0, dp: r0.d === day ? r0.dp : cnt(null), dc: r0.d === day ? r0.dc : [], wp: r0.w === wk ? r0.wp : cnt(null), wc: r0.w === wk ? r0.wc : [] }, out = [];
@@ -851,6 +936,8 @@
     }
     return it;
   };
+
+// --- Internal Helpers ---
   const histPush = (s, row) => { s.hist.unshift(row); if (s.hist.length > C.HIST_MAX) s.hist.length = C.HIST_MAX; };
   const giveInk = (env, n) => {
     if (!Number.isFinite(n) || !Number.isFinite(env.ink)) throw new Error('bad ink');
@@ -870,6 +957,8 @@
     return last;
   };
   const pickOf = (rnd, a) => a[Math.floor(rnd() * a.length)];
+
+// --- Module Execution ---
   C.invFull = (s, n = 1) => false;
   C.termOffer = (rnd, cfg) => {
     const pool = C.ofTier(rollTier(rnd, C.TERM.odds)).filter(x => !C.isHeirloom(x));
@@ -930,6 +1019,9 @@
     return { items: toSell, totalGain, byKey };
   };
 
+  /* ---------- 动作 ---------- */
+  // env：now 现在时间、rnd 随机数、uid、ink 墨锭（会被改）、skins 可穿的皮肤（会被改）、equip 穿着（会被改）、server 是不是服务器在算、
+  //      cfg 管理员在线改过的经济数值（没有就用默认值）
   const A = {};
   A.open = (s, a, env) => {   // 开箱：不用钥匙，开一个少一个。普通武器箱每天最多开 5 个，神兵武器箱每天 3 个，星座武器箱每周 1 个
     const cid = a.c;
@@ -950,6 +1042,7 @@
     bump(s, 'open', 1);
     return { ok: true, item: it };
   };
+  // One authoritative transaction per batch; keep the audit's item list complete.
   A.openAll = (s, a, env) => {
     const items = [], cases = {};
     for (const cid of C.CASES) {
@@ -975,6 +1068,7 @@
     s.buys[g.id].n += n;
     return { ok: true };
   };
+  // 商店：武器箱、货郎按固定价格买，不限量（限的是每天开几个）；买来的不能转卖
   const shopBuy = (s, k, a, env) => {
     const n = a.n === undefined ? 1 : +a.n;
     if (!(Number.isInteger(n) && n >= 1 && n <= 10)) return { err: '数量不对' };
@@ -988,6 +1082,8 @@
   };
   A.buyCase = (s, a, env) => C.CASES.includes(a.c) ? shopBuy(s, a.c, a, env) : { err: '没有这个武器箱' };
   A.buyTerm = (s, a, env) => shopBuy(s, 'term', a, env);
+  // 玩家市场：只有饰品，只有玩家之间买卖，标价自己定。挂单、购买、撤单都要服务器（env.mkt）：
+  // 服务器把这次要用的挂单编号（id）或者那一单现在的样子（row）交进来，这里决定要怎么改（out），服务器原子地写
   const NO_MKT = '玩家市场要登录云端账号、连上服务器才能用';
   A.list = (s, a, env) => {
     const m = env.mkt;
@@ -997,7 +1093,7 @@
     const price = +a.price;
     if (!(Number.isInteger(price) && price >= 1 && price <= C.PRICE_MAX)) return { err: `标价要是 1 到 ${C.PRICE_MAX} 之间的整数` };
     C.dropItem(s, it.i, env);
-    const L = { l: m.id, it: { ...it, n: '' }, price, t: env.now };
+    const L = { l: m.id, it: { ...it, n: '' }, price, t: env.now };   // 名字标签不跟着卖出去
     s.lst.push(L);
     m.out = { list: L };
     return { ok: true, l: L.l, price };
@@ -1015,7 +1111,7 @@
     if (C.invFull(s)) return { err: '库存满了' };
     if (env.ink < r.price) return { err: `墨锭不够，要 ${r.price}` };
     giveInk(env, -r.price);
-    const it = C.addItem(s, { i: s.nid++, k: it0.k, st: it0.st, n: '', t: env.now, src: 'market' }, env);
+    const it = C.addItem(s, { i: s.nid++, k: it0.k, st: it0.st, n: '', t: env.now, src: 'market' }, env);   // 斩数跟着走
     histPush(s, { t: env.now, kind: 'buy', k: it.k, st: it.st, price: r.price });
     s.stat.bought++;
     bump(s, 'buy', 1);
@@ -1031,9 +1127,11 @@
     if (C.invFull(s)) return { err: '库存满了，放不回去' };
     const L = s.lst.splice(ix, 1)[0];
     C.addItem(s, L.it, env);
-    if (r && r.state === 0) m.out = { cancel: L.l };
+    if (r && r.state === 0) m.out = { cancel: L.l };   // 市场上找不到这一单（没人能买到它）就只把东西放回来
     return { ok: true };
   };
+  // 卖掉的挂单结账：服务器把“别的玩家已经买走、还没给钱”的单放在 env.paid 里，这里给钱（扣手续费）。
+  // 每次动作之前都先结一遍；结过的编号记在 env.settled，服务器在同一批写入里把它们标成已付
   C.settle = (s, env) => {
     const sold = [];
     env.settled = [];
@@ -1049,6 +1147,8 @@
     }
     return sold;
   };
+  // 撤回的挂单退回库存：服务器把“存档里还挂着、市场上已经不在卖”（到期撤回、被撤下，或者那一单已经清理掉了）的编号放在 env.back。
+  // 已经卖掉的单不会在这里（卖掉的走上面的结账）。退回的记在 env.returned，服务器在流水里记下
   C.unlist = (s, env) => {
     const out = [];
     for (const id of Array.isArray(env.back) ? env.back.slice(0, C.LIST_CHECK) : []) {
@@ -1232,7 +1332,7 @@
     qingfeng: 'swordsman', lingshuang: 'swordsman', yuehua: 'swordsman',
     feiying: 'assassin', lingque: 'assassin', liying: 'assassin',
     tieshan: 'tank', gouchen: 'tank', xuanwu: 'tank',
-    leiming: 'fighter', zuixian: 'fighter', chixiao: 'fighter', yanling: 'fighter',
+    leiming: 'fighter', zuixian: 'fighter', chixiao: 'fighter', yanling: 'fighter', yalie: 'fighter',
     liuyun: 'support', yuxiao: 'support', qingluan: 'support',
     moyu: 'controller', cixian: 'controller', qianji: 'controller', xuanji: 'controller',
   };
@@ -1250,7 +1350,7 @@
       mastery: ['controller', 'swordsman', 'support', 'assassin', 'fighter', 'tank'],
       team: ['support', 'controller', 'tank', 'fighter', 'swordsman', 'assassin'],
     };
-    s.badgeEquip = {};
+    s.badgeEquip = {};   // 覆盖所有现有徽记限制与旧装配，全阵容重新智能分配
     const usedHeroes = new Set();
     let assigned = 0;
     for (const [bid] of owned) {
@@ -1270,6 +1370,8 @@
     }
     return { ok: true, assigned, badgeEquip: s.badgeEquip };
   };
+  // FULL AUTO：全自动一键管理 —— 覆盖重配全阵容徽记、穿戴最优皮肤、匹配最佳灵宠、启用已解锁二式架势与招式流派，
+  // 并无上限直接变现全部可售饰品（含库存重复饰品与玩家市场上尚未成交的在售挂单），立即结算为墨锭
   A.fullAuto = (s, a, env) => {
     let badges = 0, skins = 0, pets = 0, stances = 0, skills = 0, soldCount = 0, soldDupesCount = 0, soldMarketCount = 0, inkGain = 0;
     if (Object.keys(s.badgeOwned || {}).length) {
@@ -1334,6 +1436,7 @@
         }
       }
     }
+    // 直接变现玩家市场上所有仍在售（未成交）的挂单，无需等待买家；已成交的挂单保留给 settle 结账，避免重复发奖
     const openIds = env.server && env.mkt && env.mkt.openIds instanceof Set ? env.mkt.openIds : null;
     const cancelledIds = [], keepLst = [];
     for (const L of s.lst) {
@@ -1351,6 +1454,7 @@
     }
     s.lst = keepLst;
     if (cancelledIds.length && env.mkt) env.mkt.out = { cancelMany: cancelledIds };
+    // 无数量上限直接出售库存中的全部重复饰品
     const plan = C.dupePlan(s);
     if (plan.items.length) {
       for (const d of plan.items) {
@@ -1431,6 +1535,7 @@
     delete s.eq[char]; env.equip[char] = '';
     return { ok: true };
   };
+  // 货郎：开封给第一件；不要就换下一件（第 5 件也不要，货郎就没了）；买下就用掉
   A.unseal = (s, a, env) => {
     if (s.tm) return { err: '已经有一台开着的货郎，先处理完它' };
     if (s.term < 1) return { err: '没有货郎' };
@@ -1440,14 +1545,14 @@
   };
   A.termNext = (s, a, env) => {
     if (!s.tm) return { err: '没有开着的货郎' };
-    if (a.n !== undefined && +a.n !== s.tm.n) return { err: '这一件已经换掉了，刷新看看' };
+    if (a.n !== undefined && +a.n !== s.tm.n) return { err: '这一件已经换掉了，刷新看看' };   // 点得太快、请求重发：不会一下跳过两件
     if (s.tm.n >= C.TERM.offers) { s.tm = null; return { ok: true, gone: true }; }
     s.tm.n++; s.tm.o = C.termOffer(env.rnd, env.cfg);
     return { ok: true, tm: s.tm };
   };
   A.termBuy = (s, a, env) => {
     const tm = s.tm; if (!tm) return { err: '没有开着的货郎' };
-    if (a.n !== undefined && +a.n !== tm.n) return { err: '这一件已经换掉了，刷新看看' };
+    if (a.n !== undefined && +a.n !== tm.n) return { err: '这一件已经换掉了，刷新看看' };   // 点“买下”时看到的是第几件
     if (C.invFull(s)) return { err: '库存满了' };
     if (env.ink < tm.o.price) return { err: `墨锭不够，要 ${tm.o.price}` };
     giveInk(env, -tm.o.price);
@@ -1456,6 +1561,7 @@
     s.tm = null; s.stat.term++;
     return { ok: true, item: it, price: tm.o.price };
   };
+  // 批量开启全部可用货郎（含已开封尚未处理的货郎与所有未开封货郎，单次事务最多 500 台，前端自动接续循环）
   A.termOpenAll = (s, a, env) => {
     const items = [];
     if (s.tm && s.tm.o && C.isItem(s.tm.o.k)) {
@@ -1521,6 +1627,7 @@
     s.op.spent += g.cost;
     return res;
   };
+  // 集齐一套收藏品的 4 款精铁：送这个武器箱一个和一张改名标签
   A.collect = (s, a, env) => {
     const col = own(C.COLS, a.c); if (!col || !col.mil.length) return { err: '没有这套收藏品' };
     if (s.cc.includes(a.c)) return { err: '已经领过了' };
@@ -1528,6 +1635,7 @@
     s.cc.push(a.c); s.cases[a.c]++; s.tags++;
     return { ok: true };
   };
+  // 一局打完：记补给进度、行动任务、斩数（穿着斩数版的侠客每击倒一个对手 +1），再按概率掉一件
   A.matchEnd = (s, a, env) => {
     const c = a.ctx;
     if (!C.ctxOk(c)) return { err: '这局不算' };
@@ -1557,7 +1665,7 @@
     const res = { ok: true, st: [] };
     let left = C.KO_MAX;
     for (const [h, v] of Object.entries(isObj(c.ko) ? c.ko : {}).slice(0, 3)) {   // 车轮战一局最多三位侠客
-      const n = typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0;
+      const n = typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0;   // 只认正常的数字（1e400 这种会变成无穷大，不算）
       const add = Math.min(left, Math.max(0, n)), id = C.HERO_IDS.includes(h) && s.eq[h], eq = id && C.findItem(s, id);
       if (!add || !eq || eq.st < 0) continue;
       left -= add; eq.st += add;
@@ -1590,6 +1698,7 @@
     return { ok: true };
   };
   A.sync = () => ({ ok: true });
+  // 全服全内容解锁（动态读取当前目录，不重复发放已有饰品；记录已发过的 promoKeys 以便未来新内容自动补齐而不刷旧饰品）
   C.applyPromoAll = (s, env, opts = {}) => {
     const first = !!opts.firstClaim || !s.promoAll;
     s.promoAll = 1;
@@ -1638,6 +1747,7 @@
     const changed = first || addedSkins > 0 || addedBadges > 0 || addedPets > 0 || addedHeroes > 0 || addedSkills > 0;
     return { first, addedSkins, addedBadges, addedPets, addedHeroes, addedSkills, changed };
   };
+  // 天工传世典藏密钥：一次性解锁全 20 款天工传世斩数版皮肤（不重复发放已有款式）
   C.applyHeirloomPromo = (s, env) => {
     const first = !s.heirloomPromo;
     s.heirloomPromo = 1;
@@ -1654,6 +1764,7 @@
     const changed = first || addedSkins > 0;
     return { first, addedSkins, total: C.HEIRLOOM_KEYS.length, changed };
   };
+  // 兑换码：码在服务器上核对，里面的东西在跑这一步之前就放进存档了；内置专属码也支持本机/离线存档
   A.claimCode = (s, a, env) => {
     const k = String((a && a.code) || '').trim().toUpperCase();
     if (k === C.UNIVERSAL_PROMO_CODE && !env.server) {
@@ -1673,6 +1784,7 @@
     s.gift = 1; s.cases.c1++; s.term++;
     return { ok: true };
   };
+  // 每日、每周、活动任务：按服务器认的对局算进度，这天 / 这周 / 这次活动只领一次
   A.task = (s, a, env) => {
     const t = own(C.TASKS, a.id) ? C.TASKS[a.id] : null;
     if (!t) return { err: '没有这个任务' };
@@ -1685,6 +1797,7 @@
     giveInk(env, ink);
     return { ok: true, gain: ink };
   };
+  // 系统补偿（活动期间）、新手教程：每个号一次
   A.comp = (s, a, env) => {
     if (!C.inEvent(env.now)) return { err: '补偿已经结束了' };
     if (s.rw.comp) return { err: '已经领过了' };
@@ -1696,6 +1809,7 @@
     s.rw.tut = 1; giveInk(env, C.RW.tut);
     return { ok: true, gain: C.RW.tut };
   };
+  // 关卡星：每关每颗星只给一次（拿到更多星时补差）。重复报、报少了都不给，也不算错
   A.stars = (s, a, env) => {
     if (!C.stageOk(a.id)) return { err: '没有这一关' };
     const n = int(a.n, 0, 3), had = s.rw.ss[a.id] || 0;
@@ -1705,6 +1819,7 @@
     giveInk(env, gain);
     return { ok: true, gain };
   };
+  // 列传：每节第一次走完给一次（重走、刷新回来再走都不再给）；每部最多两个结局，每个结局给一次
   A.saga = (s, a, env) => {
     if (!C.HERO_IDS.includes(a.h)) return { err: '没有这位侠客' };
     const g = s.rw.sg[a.h] || (s.rw.sg[a.h] = { n: 0, e: [] });
@@ -1714,12 +1829,13 @@
     if (a.end !== undefined) {
       if (typeof a.end !== 'string' || !END_RE.test(a.end)) return { err: '没有这个结局' };
       if (!g.e.includes(a.end) && g.e.length < C.RW.sagaEnds) { g.e.push(a.end); gain += C.RW.sagaEnd; }
-      g.n = (1 << C.RW.sagaNodes) - 1;
+      g.n = (1 << C.RW.sagaNodes) - 1;   // 拿到结局以后再走的节都不给了（和以前一样）
     }
     if (gain) giveInk(env, gain);
     return { ok: true, gain };
   };
   C.ACTIONS = Object.keys(A);
+  // 跑一个动作：先整理存档、结掉卖出去的挂单、把撤回的挂单退回库存，再做动作。出错时存档原样不动（先在副本上做）
   C.run = (state, name, args, env) => {
     if (!own(A, name)) return { res: { err: '不认识的操作' }, state };
     const s = C.normalize(JSON.parse(JSON.stringify(state || C.blank())), env);
@@ -1739,6 +1855,7 @@
     return { res, state: s, sold, back };
   };
 
+  // 冻结所有数据表：控制台里改概率、价格、收藏品都没用
   const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
   deepFreeze(C);
   if (!G.ArmoryCore) Object.defineProperty(G, 'ArmoryCore', { value: C, writable: false, configurable: false, enumerable: false });

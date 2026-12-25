@@ -857,7 +857,7 @@ function drawFiveArtsHUD() {
   ];
 
   const compact = W < 820;
-  const pw = compact ? 74 : 96, ph = compact ? 24 : 26, gap = 6;
+  const pw = compact ? 74 : 108, ph = compact ? 24 : 28, gap = 6;
   const totalW = pills.length * pw + (pills.length - 1) * gap;
   const startX = Math.round((W - totalW) / 2);
   const bottomOffset = chaosOn() ? 76 : (is2v2() ? 58 : (isLargeTeam() ? 46 : 32));
@@ -899,12 +899,12 @@ function drawFiveArtsHUD() {
     ctx.lineWidth = p.active ? 1.8 : 1;
     ctx.strokeRect(x, y, pw, ph);
     ctx.textBaseline = 'middle';
-    ctx.font = `700 ${compact ? 10 : 11}px ${BODY_FONT}`;
+    ctx.font = `700 ${compact ? 10 : 12}px ${BODY_FONT}`;
     ctx.fillStyle = p.active ? '#ffffff' : `rgb(${p.rgb})`;
     ctx.textAlign = 'left';
     ctx.fillText(p.key, x + 5, y + ph / 2);
     const keyW = ctx.measureText(p.key).width + 9;
-    ctx.font = `600 ${compact ? 10 : 10.5}px ${BODY_FONT}`;
+    ctx.font = `600 ${compact ? 10 : 12}px ${BODY_FONT}`;
     ctx.fillStyle = p.active ? '#ffffff' : (p.ready ? '#efe8d8' : 'rgba(220,220,230,0.68)');
     const rightTxt = p.cd > 0.05 ? `${p.cd.toFixed(1)}s` : p.label;
     let clipped = rightTxt;

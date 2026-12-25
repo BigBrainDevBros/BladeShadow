@@ -1,19 +1,22 @@
-/** @module src/data/heroes/15-qianji.js — 15 Qianji module. */
-
+// 千机：这一位侠客的全部数据。改强度、属性、招式、故事都只改这个文件（字段说明在 src/data/00-heroes.js）。
+// 千机以金丝操控傀丸往返回环，普攻和蓄力可击打改向、加速；R 穿丝急袭可在受击硬直中解控；E 机轮三穿让傀丸 1 秒内三倍疾驰（不收回）。
 defHero({
   id: 'qianji', skin: 'qj', en: 'Qian Ji',
+  // ---- 强度倍率（伤害 / 冷却 / 气血），调平衡只改这一行 ----
   bal: { normal: 0.753, skill: 0.753, ult: 0.753, cd: 1.0, hp: 0.753 },
+  // ---- 基础设定：名字、技能编号、被动、属性 stat、外观 look、电脑偏好 ai、普攻改动 moveMods ----
   char: {
     name: '千机', role: '机关傀客', diff: 3, escCD: 8.0,
     skill: 'throwball', skill2: 'ballspike', ult: 'recallball', passive: 'momentum',
     passiveName: '机栝动能',
-    passiveDesc: '战场唯一天工傀丸由金丝约束在有限距离内持续往返。普攻与蓄力可以击打傀丸、改变方向并短暂加速。R 穿丝急袭令傀丸沿朝向高速穿击，且可在受击硬直或浮空时强制解控；E 机轮三穿让傀丸横穿战场三次，每名敌人最多承受 120 点伤害，随后收回并刷新 Q。',
+    passiveDesc: '战场唯一天工傀丸由金丝约束在有限距离内持续往返。普攻与蓄力可以击打傀丸、改变方向并短暂加速。R 穿丝急袭令傀丸沿朝向高速穿击，且可在受击硬直或浮空时强制解控；E 机轮三穿让傀丸的飞行速度在 1 秒内提升到三倍，期间每名敌人最多承受 120 点伤害，傀丸不收回。',
     stat: { hp: 830, walk: 0.98, speed: 0.95, dmg: 1.0, reach: 1.0, swing: 0.85, jump: 1, weight: 1.05, defRating: 1.0, guardMax: 100, guardStab: 1.0, guardChip: 0.1, guardRegen: 28, poise: 1.0, size: 1.0 },
     hitFeel: 0.88,
     look: { body: '#332924', shade: '#1c1512', outline: '#e5a558', outlineA: .85, scarf: '#d4883b', slash: '235,165,70', blade: '#f5e2c4', hair: '#201a18', head: 'gear-crop', weapon: 'puppet' },
     ai: { range: [80, 220] },
     beats: ['moyu', 'feiying'], weakTo: ['tieshan', 'leiming']
   },
+  // ---- 斩妖列传：五关的名字、四波台词、首领出场白 ----
   forest: {
     title: '千机传 · 机破千重', place: '千机阁',
     synopsis: '千机阁机括轰鸣，群妖借铜甲铁傀之躯盘踞阵中。千机执金丝傀丸，誓以机道正宗荡涤魔障！',
@@ -26,6 +29,7 @@ defHero({
     ],
     bossIntro: '千机：「融魂魔首，窃我天工图谱，纳天地生灵为偶。今日看我千机破阵！」'
   },
+  // ---- 侠客列传：五节剧情，第 2 或第 3 节有一次抉择，第 5 节按抉择分两个结局 ----
   saga: {
     title: '千机传 · 金丝引', motive: '千机阁世代镇守天工机关秘要，某日主轴齿轮骤停，牵引金丝直指城西废矿。',
     nodes: [

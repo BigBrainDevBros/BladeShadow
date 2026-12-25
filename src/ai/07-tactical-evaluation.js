@@ -18,6 +18,7 @@ const AI_HERO_EFFECTIVE_RANGE = {
   liying:     { idealMin: 85,  idealMax: 210, sweetspot: 145, kiteFloor: 70,  engageMax: 300 },
   cixian:     { idealMin: 115, idealMax: 265, sweetspot: 185, kiteFloor: 92,  engageMax: 330 },
   qianji:     { idealMin: 180, idealMax: 360, sweetspot: 265, kiteFloor: 135, engageMax: 430 },
+  yalie:      { idealMin: 66,  idealMax: 160, sweetspot: 110, kiteFloor: 54,  engageMax: 270 },
   chixiao:    { idealMin: 84,  idealMax: 190, sweetspot: 132, kiteFloor: 66,  engageMax: 290 },
   xuanji:     { idealMin: 210, idealMax: 380, sweetspot: 290, kiteFloor: 160, engageMax: 440 },
   qingluan:   { idealMin: 200, idealMax: 345, sweetspot: 270, kiteFloor: 155, engageMax: 400 },

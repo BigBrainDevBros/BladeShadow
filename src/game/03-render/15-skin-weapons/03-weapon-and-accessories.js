@@ -204,6 +204,24 @@ function weapon(sk, L, outline, flash, f) {
       ctx.beginPath(); ctx.arc(hd[0], hd[1], 5.5, 0, 7); ctx.stroke();
       return;
     }
+    case 'fangsaw': {  // 牙猎：雷齿锯刃，一侧刃口是一排锯齿，齿尖跟着时间闪雷光
+      if (outline) { ctx.strokeStyle = L.outline; ctx.lineWidth = 12; line(hl, t); return; }
+      ctx.strokeStyle = '#2a1a1c'; ctx.lineWidth = 5; line(hl, g);
+      const w = 5;
+      ctx.fillStyle = blade; ctx.beginPath();
+      ctx.moveTo(g[0] + px * w, g[1] + py * w); ctx.lineTo(t[0] + px * 2, t[1] + py * 2); ctx.lineTo(t[0] - px * 3, t[1] - py * 3); ctx.lineTo(g[0] - px * w, g[1] - py * w); ctx.closePath(); ctx.fill();
+      const n = 7;
+      ctx.fillStyle = flash ? '#fff' : (L.metal || '#c9ccd4');
+      for (let i = 0; i < n; i++) {
+        const a = (i + 0.2) / n, b = (i + 0.7) / n, c0 = (i + 1) / n;
+        const P = k => [g[0] + dx * k, g[1] + dy * k];
+        const p0 = P(a), p1 = P(b), p2 = P(c0);
+        ctx.beginPath(); ctx.moveTo(p0[0] + px * w, p0[1] + py * w); ctx.lineTo(p1[0] + px * (w + 6), p1[1] + py * (w + 6)); ctx.lineTo(p2[0] + px * w, p2[1] + py * w); ctx.closePath(); ctx.fill();
+      }
+      if (!flash) { ctx.strokeStyle = `rgba(${L.slash},${0.55 + 0.35 * Math.sin(clock * 30)})`; ctx.lineWidth = 1.4; line([g[0] + px * (w + 3), g[1] + py * (w + 3)], [t[0] + px * 4, t[1] + py * 4]); }
+      guardBar(8);
+      return;
+    }
     case 'bastionshell': {  // 玄武：玄甲重盾兜底绘制（主绘制走 SKIN_WEAP.bastionshell）
       const cx = g[0] + ux * 18, cy = g[1] + uy * 18;
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(uy, ux));

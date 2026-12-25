@@ -6,8 +6,13 @@ All notable changes, features, and architectural capabilities of this project ar
 
 ## [Unreleased]
 
+---
+
+## [1.6.0] - 2026-12-15
+
 ### Added
 
+- Added the 21st hero, 牙猎 Ya Lie (`src/data/heroes/20-yalie.js`, `src/game/02-combat/03-skills/yalie.js`, `src/game/02-combat/04-ults/yalie.js`): 750 base health, lifesteal on basic attacks, 飞齿 Flying Fangs (three fangs that heal for their damage), 电锯横扫 Thunder Saw Sweep (unblockable, then 25 health drained over 3 seconds) and 深渊巨口 Abyssal Maw (heavy unblockable bite that heals). He has AI, a forest chapter, story, heirloom skin 镂骨噬月, stance, Five Arts moves, team roles, a cross-hero synergy and English copy. Suggested by a player. 新增第 21 位侠客牙猎（同学投稿）。Needs a Worker redeploy (the armory hero list changed).
 - Expanded Endless Gauntlet (`src/game/04-modes/22-modes-15-gauntlet.js`) with every-3rd-wave Grandmaster boss encounters, deterministic wave-clear martial blessings (`回春内息`, `凝气聚锋`, `金刚护体`, `破军战意`), and no-hit wave perfection bonuses; added customizable Ink Brush Trail Palettes (`墨迹色彩`: Pine Soot, Cinnabar Vermilion, Jade Mist, Imperial Gold) in Settings (`src/game/01-engine/01-core.js`, `src/game/05-ui/17-home-04-settings.js`, `src/game/03-render/15-skin-weapons/04-fx-and-projectiles.js`, `src/data/30-ui-copy-24-heirloom-and-modes.js`). 无尽试炼新增每三波宗师强敌、破波武道赐福与无伤破波加成，设置新增墨迹色彩切换。No Worker change.
 - Grouped the top bar into five entries: Home, Play, Hero, Armory and Me. Each group opens its main page and shows its other pages in a dropdown on hover, keyboard focus or tap; every old `data-nav` target still works. 顶栏收成首页、开打、侠客、武库、我的五组，组里的页面在下拉里，旧入口都还能用。No Worker change.
 - The Hero dropdown in the top bar now also lists Training Dummy and Tutorial when online, so it is no longer a single item. 联网时侠客下拉也显示木人桩和新手教学。
@@ -26,6 +31,8 @@ All notable changes, features, and architectural capabilities of this project ar
 
 ### Changed
 
+- 离影 Li Ying's mist doubles no longer fire sword waves. Up to three doubles walk to the nearest enemy and cut on their own, and each breaks after 3 hits; 渡影 Mist Crossing heals a little; 万影归一 Myriad Mists now sends the doubles rushing into the enemy instead of firing waves. 离影的雾身改为自己走过去攻击、最多挡 3 下，渡影回少量血，大招改成影子冲阵。
+- 千机 Qian Ji's 机轮三穿 Gearwheel Triple Pass now triples the ball's flight speed for 1 second (at most 120 ultimate damage per enemy) instead of three passes and a recall. 千机大招改为傀丸 1 秒内三倍速。
 - Gave the data pages under the top bar one page frame (`src/styles/89-page-frame.css`): Rankings, Tasks, Replays, Armory, World Boss and Community now start right under the top bar with the same width, fill the screen height, put the title on the left and the back button in the title row, and use larger, brighter helper text. The logged-out login page is a narrow card with full-width fields and buttons, and the result screen centres its buttons with the main actions first. 资料页统一成贴顶、同宽、铺满高度的页框，登录页改成窄卡片，结算页按钮居中分主次。No Worker change.
 - Removed 246 `!important` declarations (368 to 122). Each removal was checked by comparing computed styles element by element on every audited page at 1440×900, 390×844 and 844×390, including hover and focus states; 37 of them sat in rules no element uses. 删掉 246 处 `!important`，逐元素比对过计算样式不变。
 
@@ -48,6 +55,13 @@ All notable changes, features, and architectural capabilities of this project ar
 
 - Economy retries return the original receipt after overlapping writes. New receipts reject request IDs reused for different actions or arguments. 经济请求并发重试时返回原回执，新回执拒绝重复编号对应不同操作或参数。Needs a Worker redeploy.
 
+- The Five Arts skill strip under the health bars now uses 12px text in wider pills, and every Signature Art description in the codex has English text. 五诀技能条字号提到 12px，图鉴里秘传绝式说明补齐英文。
+- Fixed online desyncs in rooms with computer fighters (2v2, melee, capture the flag, raid). A move that was changed when it started (Signature Arts, Chain Break, badge bonuses) was saved for rollback by name only, so after a rollback it came back unchanged and the two players computed different damage. The changed copy is now part of the rollback snapshot (`src/game/01-engine/20-rollback.js`). 联机里有电脑时两边算得不一样：被五诀改过的招式回滚后变回原样，已修。
+- 凌雀 Ling Que on Grandmaster and Heaven difficulty uses its ultimate again to re-mark a target launched by a detonation. The Five Arts AI was spending its meter first, and no computer fighter now starts a Signature Art on a launched opponent, leaving the follow-up to each hero's own combo route (`src/ai/06-five-arts-ai.js`). 高难度凌雀引爆后会再用大招续印记。
+- With 21 heroes the draft grid used three rows (10, 10, 1) and squeezed the hero details panel until its text was cut off at 1920×1080. The grid now uses 11 columns on desktop and 7 at 1080 px and below (`src/styles/81-page-bp-and-hud-customizer.css`, `src/styles/82-studio-display-responsive.css`). 选人界面 21 位侠客两行排完，下面的介绍不再被裁。
+- Updated the layout baseline for the story page, which grew by one chapter with 噬牙岭, and gave the drunk-meter anti-cheat case enough health to stay in one round now that the computer opponent uses the Five Arts.
+- A chain break whose link only fires a projectile (玉箫's sound wave) no longer leaves the hero in an attack with no move, which crashed the next frame. 修复破势连携后角色卡在空招式里报错。
+- Quick 16v16 no longer puts the same hero twice on one team when the roster size shares a factor with the pick stride. 16v16 快速开局同队不再重复侠客。
 - The Worker now counts match starts for Ink Ball, Altar, Party, Bastion, Grand Melee, Capture The Flag, Quad Clash, Gauntlet and the tournament in the anonymous play statistics; before, those events were dropped. The admin home's "top modes in 7 days" query used the wrong column and date format and was always empty. 新模式的匿名开局统计不再被服务器丢掉，后台首页「近 7 天热门模式」不再一直为空。Needs a Worker redeploy.
 - Synchronized Qianji ironball thunder cooldown timestamps (`lastThunderAt`) during rollback resimulation while keeping audiovisual effects skipped on replay (`src/game/02-combat/09-actions-01-projectiles.js`, `index.html`, `renying-offline.html`).
 - **Qianji Ultimate Benchmark & Wall-Rebound Regression (`docs/ai/frame-data.json`, `docs/ai/frame-data.md`, `tools/tests/combat/99-team-ai-coordination.mjs`)**: Refreshed Qianji `recallball` ultimate frame-data total (`79` to `148`) and added a 3-wall alternating-rebound regression test for fresh and charged ironballs.

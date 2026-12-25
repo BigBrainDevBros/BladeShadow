@@ -1,4 +1,4 @@
-/** @module cloudflare/worker.js — Worker: exports PW_ITER, FLAGS, PresenceHub (+1 more). */
+/** @module cloudflare/worker/00-runtime-and-http.js — 00 Runtime And Http module. */
 
 import '../src/armory-core.js';
 import { MIGRATIONS } from './migrations.gen.js';
@@ -194,6 +194,7 @@ const CODE_BUILTIN = {
 const CODE_VOID = { ZODIAC2026STAR: it => it && it.src === 'code' && !!C.ITEM[it.k] && C.ITEM[it.k].col === 'c8' };
 
 let schemaReady = null;
+/** @module cloudflare/worker/10-auth-and-sessions.js — 10 Auth And Sessions: exports PW_ITER. */
 
 // --- Internal Helpers ---
 async function hasColumn(env, table, col) {
@@ -523,6 +524,9 @@ function parseProfile(txt, name) {
 function cleanSkins(a) {
   return Array.isArray(a) ? Array.from(new Set(a.filter(k => typeof k === 'string' && SKIN_RE.test(k)))).slice(0, 300) : [];
 }
+/** @module cloudflare/worker/20-economy-and-profiles.js — 20 Economy And Profiles: exports FLAGS. */
+
+// --- Internal Helpers ---
 function cleanEquip(e) {
   const o = {};
   if (e && typeof e === 'object' && !Array.isArray(e)) for (const [c, k] of Object.entries(e)) if (SKIN_RE.test(c) && typeof k === 'string' && (k === '' || SKIN_RE.test(k))) o[c] = k;
@@ -1174,6 +1178,8 @@ async function handleMarket(env, uid, k, now) {
   return json({ ok: true, now, items });
 }
 
+/** @module cloudflare/worker/30-admin-helpers.js — 30 Admin Helpers module. */
+
 // --- Constants & State ---
 const ADMIN_MIN = 16;
 
@@ -1541,7 +1547,9 @@ async function cfgSave(env, cfg, who, why, now) {   // 存成新的一版，这�
   return id;
 }
 const sameCfg = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+/** @module cloudflare/worker/40-admin-routes.js — 40 Admin Routes module. */
 
+// --- Internal Helpers ---
 async function handleAdmin(env, request, path, now, ip) {
   if (path === '/api/admin/login' && request.method === 'POST') return adminLogin(env, request, now, ip);
   if ((await peek(env, 'admf:' + ip, now)) >= 20) return error('管理口令试错太多次了，一小时后再试', 429);
@@ -2467,6 +2475,7 @@ function adminPage() {
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy': `default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });
 }
+/** @module cloudflare/worker/50-maintenance-and-presence.js — 50 Maintenance And Presence: exports PresenceHub. */
 
 // --- Constants & State ---
 const CLEANUP_INTERVAL_MS = 30 * 60e3;
@@ -2819,6 +2828,8 @@ async function aiTrainingExport(env, after, limit) {
   }
   return { ok: true, count: rows.length, next: rows.length ? rows[rows.length - 1].seq : after, samples: data };
 }
+
+/** @module cloudflare/worker/60-world-services.js — 60 World Services module. */
 
 // --- Constants & State ---
 const GB_TRY_MAX = 9000, GB_DPS = 110, GB_LIFE = 3 * DAY_MS, GB_TICKET = 3600e3, GB_HP0 = 30000;
@@ -3250,6 +3261,9 @@ const wlNum = (v, lo, hi, d = 0) => { v = +v; return Number.isFinite(v) ? Math.m
 const wlStr = v => (typeof v === 'string' && /^[a-z0-9_]{0,16}$/i.test(v) ? v : '');
 const wlName = (v, id) => (String(v || '').match(/[\w\u4e00-\u9fff]/g) || []).join('').slice(0, 12) || `游侠${id}`;
 const r1 = v => Math.round(v * 10) / 10;
+/** @module cloudflare/worker/70-world-simulation.js — 70 World Simulation: exports WorldLine. */
+
+// --- Internal Helpers ---
 class WorldSim {
   constructor(rnd = Math.random) {
     this.rnd = rnd; this.t = 0; this.players = new Map(); this.mons = []; this.nid = 1; this.mid = 1;
@@ -3723,6 +3737,7 @@ globalThis.RenyingWorldSim = { WorldSim, WL, RG, rgStory };
 export default {
   fetch: withCors,
 };
+/** @module cloudflare/worker/80-request-router.js — 80 Request Router module. */
 
 // --- Internal Helpers ---
 async function route(request, env, ctx, rid = reqId()) {

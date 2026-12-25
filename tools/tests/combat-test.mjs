@@ -1,4 +1,21 @@
-/** @module tools/tests/combat-test.mjs — Combat Test module. */
+// Combat regression & capabilities test suite for RenYing.
+// Tests every character's core combat moves, state transitions, inputs, combos,
+// custom game mode AI, 2v2 co-op skills, and watch modes.
+//
+// Dual-mode execution:
+//   1. Attempts CDP / Headless Chrome if available.
+//   2. Seamlessly falls back to fast, self-contained in-process VM simulation
+//      if Chrome is absent or process spawning is restricted.
+// Usage: node tools/tests/combat-test.mjs
+//
+// 文件结构：
+//   1. 准备运行环境：有 Chrome 就用 CDP 跑真浏览器，没有就在 node:vm 沙盒里跑（initRunner）
+//   2. 初始化对局（训练场、站桩木人）
+//   3. 依次执行 tools/tests/combat/ 下各组测试，打印 PASS / FAIL
+//   4. 汇总，有失败就退出码 1
+//
+// 找 bug 提示：FAIL 后面是测试名，去 tools/tests/combat/*.mjs 开头的目录里找；
+// 测试代码跑在游戏的全局作用域里，可以直接用 A、B、M、startMatch 这些全局变量复现。
 
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -21,13 +38,11 @@ import v140ModeAiPerf from './combat/97-v140-mode-ai-perf.mjs';
 import v150ReplaySpecRank from './combat/98-v150-replay-spec-rank.mjs';
 import teamAiCoordination from './combat/99-team-ai-coordination.mjs';
 
-// --- Module Execution ---
 console.log('===== RenYing Combat Mechanics & AI Capabilities Suite =====\n');
 
-// --- Constants & State ---
+// ---------- 1. 准备运行环境 ----------
+// Try launching CDP Chrome, or initialize in-process sandbox
 let ev = null;
-
-// --- Internal Helpers ---
 let cleanup = () => {};
 
 async function initRunner() {
@@ -47,6 +62,7 @@ async function initRunner() {
       const GAME = process.env.RENYING_URL || 'http://127.0.0.1:8791/';
       const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+      // Verify game server is accessible before launching Chrome; otherwise use in-process sandbox
       const serverAlive = await fetch(GAME, { method: 'HEAD', signal: AbortSignal.timeout(1000) })
         .then(r => r.ok || r.status < 500)
         .catch(() => false);
@@ -121,11 +137,13 @@ async function initRunner() {
     }
   }
 
+  // Fast In-Process Sandbox Fallback
   console.log('[Runner] Executing in high-speed in-process sandbox.');
   const armoryCode = readFileSync('src/armory-core.js', 'utf8');
   const netCode = readFileSync('src/net-p2p.js', 'utf8');
   const gameCode = gameSource();
   const dummyEl = {
+    // 画布上下文：已知的方法照旧，没列出的绘图方法（strokeRect、ellipse、roundRect……）一律当成什么都不做，设置属性也不报错
     getContext: () => new Proxy({
       fillRect: () => {}, clearRect: () => {}, beginPath: () => {}, arc: () => {}, fill: () => {},
       stroke: () => {}, moveTo: () => {}, lineTo: () => {}, save: () => {}, restore: () => {},
@@ -207,9 +225,10 @@ async function initRunner() {
   };
 }
 
-// --- Module Execution ---
 await initRunner();
 
+// ---------- 2. 初始化对局 ----------
+// Initialize test state
 await ev(`(() => {
   try {
     localStorage.setItem('renying-tut-seen','1');
@@ -223,7 +242,7 @@ await ev(`(() => {
   B.hp = B.maxHp;
 })()`);
 
-// --- Constants & State ---
+// ---------- 3. 依次执行各组测试 ----------
 const testSuite = [
   ...combatStates,
   ...heroAbilities,
@@ -242,9 +261,10 @@ const testSuite = [
 ];
 
 let failed = 0;
-
-// --- Module Execution ---
+// RENYING_ONLY=文字：只跑名字里带这段文字的测试（修一处时省时间）
+const only = process.env.RENYING_ONLY || '';
 for (const test of testSuite) {
+  if (only && !test.name.includes(only)) continue;
   try {
     const res = await ev(test.fn);
     if (res.pass) {
@@ -259,6 +279,7 @@ for (const test of testSuite) {
   }
 }
 
+// ---------- 4. 汇总 ----------
 cleanup();
 
 if (failed > 0) {

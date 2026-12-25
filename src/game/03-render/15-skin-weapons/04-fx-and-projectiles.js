@@ -359,6 +359,11 @@ function drawProjs(glowOnly) {
       ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.vy, p.vx));
       ctx.fillStyle = '#d9dde6'; ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-4, -4); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#2a1a22'; ctx.fillRect(-12, -1.5, 8, 3); ctx.strokeStyle = `rgb(${L.slash})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(-14, 0, 3, 0, 7); ctx.stroke();
+    } else if (p.kind === 'fang') {   // 牙猎飞齿：一颗弯弯的尖牙，尾巴拖一道血色
+      ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.vy, p.vx));
+      ctx.strokeStyle = `rgba(${L.slash},0.55)`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(-6, 0); ctx.stroke();
+      ctx.fillStyle = '#f4ead8'; ctx.beginPath(); ctx.moveTo(12, 0); ctx.quadraticCurveTo(0, -7, -7, -5); ctx.lineTo(-7, 5); ctx.quadraticCurveTo(0, 4, 12, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8a1c2a'; ctx.fillRect(-9, -4, 3, 8);
     } else if (p.kind === 'inkblob') {
       const r = (p.w || 34) * 0.44;
       ctx.fillStyle = '#0c0c12'; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.fill();

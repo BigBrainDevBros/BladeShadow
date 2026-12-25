@@ -73,7 +73,6 @@ function strike(f, foe, spec) {
   cujuHit(f, hb, spec);
   hitClones(hb, f.idx, spec.dmg);
   if (hitDecoy(f, hb)) return false;
-  echoCloneAttack(f, hb, { ...spec, skill: true }, 'skill');
   const targets = isMulti()
     ? findTargetsInBox(f, hb, { ignoreInvul: !!spec.ignoreInvul })
     : (foe && (!foe.invul || spec.ignoreInvul) && foe.hp > 0 && overlap(hb, hurtbox(foe)) ? [foe] : []);

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- cloudflare/admin.html — Admin markup. -->
+<!-- cloudflare/admin/00-shell.html — 00 Shell markup. -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -10,7 +10,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='6' fill='%23b8392e'/%3E%3Cpath d='M10 9h12M16 9v15M11 15l5 4 5-4' stroke='%23fbeee0' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 
 <style>
-  :root {
+/* cloudflare/admin/01-styles.css — 01 Styles stylesheet. */
+
+:root {
     --bg: #0a0b1c; --bg2: #0e1024; --panel: #13152c; --panel2: #1a1c38;
     --line: rgba(239, 232, 216, .11); --line2: rgba(239, 232, 216, .22);
     --ink: #efe8d8; --dim: rgba(239, 232, 216, .66); --faint: rgba(239, 232, 216, .44);
@@ -39,7 +41,7 @@
   .up { color: var(--ok); font-weight: 600; }
   .down { color: var(--red); font-weight: 600; }
 
-  /* 按钮和输入框 */
+  
   .btn {
     appearance: none; border: 1px solid transparent; background: var(--gold); color: #1d1606; cursor: pointer;
     font: 600 14px/1.2 var(--body); padding: 9px 16px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;
@@ -76,7 +78,7 @@
   .w120 { width: 120px; }
   .grow { flex: 1 1 14em; }
 
-  /* 登录 */
+  
   .login { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
   .login form {
     width: min(390px, 100%); padding: 30px 24px 22px; border-radius: 16px; text-align: center;
@@ -93,7 +95,7 @@
   }
   .seal.big { width: 56px; height: 56px; font-size: 32px; margin: 0 auto; border-radius: 8px; }
 
-  /* 顶栏和分页 */
+  
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 10px; max-width: 1380px; margin: 0 auto; }
   .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
   .brand h1 { font-size: 22px; white-space: nowrap; }
@@ -115,7 +117,7 @@
   main { max-width: 1380px; margin: 0 auto; padding: 18px 16px 70px; }
   footer { text-align: center; color: var(--faint); font-size: 12px; padding: 0 16px 28px; }
 
-  /* 卡片、数字块 */
+  
   .card { background: linear-gradient(180deg, var(--panel), var(--bg2)); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
   .card h2 { font-size: 21px; color: var(--gold2); margin-bottom: 8px; }
   .card h3 { font-size: 17px; margin: 16px 0 8px; }
@@ -139,7 +141,7 @@
   .it i { font-style: normal; color: var(--faint); margin-left: 6px; font-size: 12.5px; }
   .it .st { margin-left: 6px; font-size: 11.5px; color: #ffb27a; border: 1px solid rgba(255, 178, 122, .4); border-radius: 4px; padding: 0 5px; }
 
-  /* 表格：太宽时只在表格里横向滚动 */
+  
   .tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; margin-top: 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th { text-align: left; font-weight: 500; color: var(--dim); background: rgba(255, 255, 255, .03); padding: 8px 10px; white-space: nowrap; border-bottom: 1px solid var(--line); }
@@ -152,13 +154,13 @@
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   td.detail { min-width: 200px; overflow-wrap: anywhere; color: var(--dim); }
   td.mw { min-width: 8.5em; }
-  /* 错误 */
+  
   td.err { min-width: 220px; overflow-wrap: anywhere; }
   td.err summary { cursor: pointer; }
   td.err pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--mono); font-size: 12px; color: var(--dim); max-height: 260px; overflow: auto; }
   .btn.sm[aria-pressed=true] { color: var(--gold); border-color: var(--gold); }
 
-  /* 玩家 */
+  
   .search { display: flex; gap: 8px; margin: 4px 0 8px; }
   .search input { flex: 1; }
   .search select { width: auto; flex: none; }
@@ -173,7 +175,7 @@
   .chip button { appearance: none; border: 0; background: none; color: var(--dim); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 6px; border-radius: 99px; }
   .chip button:hover { color: var(--ink); background: rgba(255, 255, 255, .08); }
 
-  /* 确认框、提示 */
+  
   dialog {
     border: 1px solid var(--line2); border-radius: 14px; background: var(--panel2); color: var(--ink); padding: 0;
     width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 48px); box-shadow: 0 30px 90px rgba(0, 0, 0, .65);
@@ -216,7 +218,7 @@
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-  /* 首页紧凑仪表盘栅格与健康监测 */
+  
   .dash-2col { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
   .dash-2col .card { margin-bottom: 0; }
   .tiles.kpi { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
@@ -285,20 +287,28 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
+/** @module cloudflare/admin/10-core-and-api.js — 10 Core And API module. */
+
+// --- Module Execution ---
 'use strict';
-const NAMES = /*@names*/null;   // 打包时填上：{ skins: { 皮肤 key: 名字 }, heroes: { 侠客 id: 名字 } }
+
+// --- Constants & State ---
+const NAMES = /*@names*/null;
 const SKIN = (NAMES && NAMES.skins) || {}, HERO = (NAMES && NAMES.heroes) || {};
+
+// --- Internal Helpers ---
 const $ = (sel, el = document) => el.querySelector(sel);
 
-/* ---------- 拼网页：H`…${值}…` 里的值一律转义，只有 H 拼出来的才原样放进去 ---------- */
+// --- Constants & State ---
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+// --- Internal Helpers ---
 const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ESC[c]);
 class Raw { constructor(s) { this.s = s; } }
 const put = v => v instanceof Raw ? v.s : Array.isArray(v) ? v.map(put).join('') : esc(v);
 const H = (strs, ...vals) => new Raw(strs.reduce((o, s, i) => o + s + (i < vals.length ? put(vals[i]) : ''), ''));
 const paint = (el, raw) => { el.innerHTML = put(raw); };
 
-/* ---------- 数字和时间 ---------- */
 const fmtN = n => Math.round(+n || 0).toLocaleString('zh-CN');
 const sign = n => (n > 0 ? '+' : '') + fmtN(n);
 const pad = n => String(n).padStart(2, '0');
@@ -318,7 +328,7 @@ function ago(ms) {
 }
 const parse = t => { try { const o = JSON.parse(t); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
 
-/* ---------- 登录令牌、请求 ---------- */
+// --- Constants & State ---
 const SESS_KEY = 'renying_adm_s';
 const S = {
   tok: '', who: '', role: '', exp: 0, expT: 0, timerT: 0, auto: false, autoT: 0,
@@ -329,8 +339,11 @@ const S = {
   flags: [], aq: '', aact: '', seq: 0, lostScan: null
 };
 const ROLE = { view: '只能看', econ: '经济', ban: '封禁和账号', all: '全部' };
-try { sessionStorage.removeItem('renying-admin'); } catch (e) {}   // 以前的版本把口令存在这里，清掉
 
+// --- Module Execution ---
+try { sessionStorage.removeItem('renying-admin'); } catch (e) {}
+
+// --- Internal Helpers ---
 function saveSession() {
   try {
     if (S.tok && S.exp) {
@@ -363,14 +376,15 @@ async function api(path, body) {
   catch (e) { throw new Error('连不上服务器，检查一下网络'); }
   let j = {};
   try { j = await r.json(); } catch (e) {}
-  // 401：管理登录过期了（1 小时、被停用、改了密码），重新登录；403 只是这个角色不能做这件事，提示一下就行
   if (r.status === 401 && S.who) { logout('管理登录过期了，请重新登录'); throw new Error('管理登录过期了'); }
   if (!r.ok || !j.ok) throw new Error(j.error || '出错了（' + r.status + '）');
   return j;
 }
 
-/* ---------- 武器箱、饰品、品质（登录后从服务器读一次） ---------- */
+// --- Constants & State ---
 const CAT = { items: {}, cols: {}, tiers: {}, order: [], caseIds: [], cfgInfo: [], heroes: [], badges: {}, pets: {}, skillVariants: {} };
+
+// --- Internal Helpers ---
 function useCat(c) {
   CAT.order = c.tiers.map(t => t.id);
   for (const t of c.tiers) CAT.tiers[t.id] = t;
@@ -391,6 +405,8 @@ const itemTag = (k, st) => H`<span class="it"><b>${itemName(k)}</b><i>${heroOf(k
 const cfgName = k => { const x = CAT.cfgInfo.find(r => r[0] === k); return x ? x[5] + '：' + x[6] : k; };
 const unit = (n, u) => H`${fmtN(n)}<small>${u}</small>`;
 const tile = (label, v, sub) => H`<div class="tile"><span>${label}</span><b>${typeof v === 'number' ? fmtN(v) : v}</b>${sub ? H`<i>${sub}</i>` : ''}</div>`;
+
+// --- Constants & State ---
 const SRC = { case: '开箱', term: '货郎', trade: '熔铸', supply: '补给', op: '星章兑换', admin: '管理员发的', restore: '找回的', market: '市场买的' };
 const ACT = {
   open: '开箱', openAll: '批量开箱', store: '商店', buyCase: '买武器箱', buyTerm: '买货郎', list: '挂单', buy: '买下', cancel: '撤单', trade: '熔铸', rename: '改名',
@@ -405,7 +421,7 @@ const ACT = {
 };
 const FLAG_MODE = { off: '关', dev: '只开 Dev 账号', all: '所有人开' };
 
-/* ---------- 流水里的详情写成人话 ---------- */
+// --- Internal Helpers ---
 function stuff(d) {   // 墨锭、武器箱、货郎、改名标签、送的饰品（调整、补偿共用）
   const out = [];
   if (d.ink) out.push('墨锭 ' + sign(d.ink));
@@ -480,7 +496,6 @@ function detailText(act, raw, withWho) {
   if (act === 'adm_login') return (withWho && d.by ? d.by + '｜' : '') + (d.how === 'secret' ? '用 ADMIN_SECRET 口令' : '用管理员账号') + '，角色：' + (ROLE[d.role] || d.role);
   if (act === 'adm_acct') return who + (d.created ? '新建 ' : '改 ') + d.name + '：角色 ' + (d.from && d.from !== d.role ? (ROLE[d.from] || d.from) + ' → ' : '') + (ROLE[d.role] || d.role) + (d.pw ? '，' + (d.created ? '设了密码' : '改了密码') : '') + (d.disabled ? '，停用' : '');
   if (act === 'flag') return d.k === '__banner__' ? who + '启动更新横幅：' + (d.title || '恢复默认') : who + d.k + '：' + (FLAG_MODE[d.from] || d.from) + ' → ' + (FLAG_MODE[d.to] || d.to);
-  // 玩家自己的操作：{ a: 参数, r: 结果, s: 这次结了几单 }
   const parts = [];
   if (d.r !== undefined && d.r !== '') parts.push(typeof d.r === 'number' ? fmtN(d.r) : itemRef(d.r));
   if (d.s) parts.push('结了 ' + d.s + ' 单');
@@ -497,7 +512,6 @@ const inkCell = r => r.ink0 === null || r.ink0 === undefined || r.ink1 === null 
   : r.ink1 === r.ink0 ? fmtN(r.ink1) : H`${fmtN(r.ink0)} → <b class="${r.ink1 > r.ink0 ? 'up' : 'down'}">${fmtN(r.ink1)}</b>`;
 const target = r => r.uid === '*' ? '全服' : r.username ? H`<button class="link" data-act="open" data-uid="${r.uid}">${r.username}</button>` : H`<span class="mono">${r.uid}</span>`;
 
-/* ---------- 确认框：每一笔修改先给你看要改什么，再写原因 ---------- */
 function ask({ title, lines = [], whyInit = '', ok = '确定', danger = false }) {
   whyInit = whyInit || ('管理操作：' + title).slice(0, 100);
   const d = $('#dlg');
@@ -521,7 +535,11 @@ function ask({ title, lines = [], whyInit = '', ok = '确定', danger = false })
     inp.focus();
   });
 }
+
+// --- Constants & State ---
 let toastT = 0;
+
+// --- Internal Helpers ---
 function toast(msg, err) {
   const t = $('#toast');
   t.textContent = msg;
@@ -591,7 +609,9 @@ function drawInkFlowChart(flow, cases) {
   </div>`;
 }
 
-/* ---------- 总览看板 ---------- */
+/** @module cloudflare/admin/20-home-dashboard.js — 20 Home Dashboard module. */
+
+// --- Internal Helpers ---
 async function vHome() {
   const [s, a] = await Promise.all([api('stats'), api('audit')]);
   const rows = a.rows.slice(0, 8);
@@ -681,7 +701,9 @@ async function vHome() {
       </tbody></table></div>` : H`<p class="empty">还没有管理员操作</p>`}
     </div>`;
 }
-/* ---------- 玩家：搜索与多维排序 ---------- */
+/** @module cloudflare/admin/30-players-and-loadout.js — 30 Players And Loadout module. */
+
+// --- Internal Helpers ---
 function sortTh(col, label, isNum) {
   const active = S.pSort === col;
   const arrow = active ? (S.pDir === 'asc' ? ' ↑' : ' ↓') : ' ↕';
@@ -761,7 +783,6 @@ function devCard() {   // 云端还没有 Dev：只能在这里建，别人注�
   </form>`;
 }
 
-/* ---------- 玩家：一个号的详情、加减、设备、挂单管理、历史清理 ---------- */
 function itemOptions() {
   return H`<option value="">选一件饰品…</option>${CAT.caseIds.map(c => H`<optgroup label="${caseName(c)}">${CAT.order
     .flatMap(t => Object.values(CAT.items).filter(x => x.col === c && x.tier === t))
@@ -837,8 +858,11 @@ async function vPlayer() {
   ${mktCard(p)}`;
 }
 
+// --- Constants & State ---
 const BADGE_TIER_LABEL = { silver: '银纹', gold: '赤金', purpgold: '紫金' };
 const PET_TIER_LABEL = { basic: '灵雏', spirit: '灵魄', immortal: '仙兽' };
+
+// --- Internal Helpers ---
 function loadoutCard(p) {
   const s = (p.econ && p.econ.state) || {};
   const bOwn = s.badgeOwned || {}, bEq = s.badgeEquip || {}, pOwn = s.petOwned || {}, pEq = s.petEquip || {};
@@ -898,8 +922,10 @@ function devicesCard(p) {
   </div>`;
 }
 
-// 找回饰品：按流水查这个号拿到过、现在没有的饰品。正常没的（熔铸、一键卖掉、市场卖掉）只列出来，去向不明和管理员收走的可以勾上找回
+// --- Constants & State ---
 const LOST_TEXT = { trade: '熔铸掉了', sellDupes: '一键卖掉了重复的', sold: '在玩家市场卖掉了', admin: '管理员收走了', odd: '在这一步里不见了', unknown: '去向不明（流水里没记）', restored: '已经找回过了' };
+
+// --- Internal Helpers ---
 function lostCard(p) {
   const L = S.lost && S.lost.uid === p.uid ? S.lost.items : null;
   if (!L) return H`<div class="card"><div class="row between wrap"><h2>找回饰品</h2><button type="button" class="btn ghost" data-act="lost">查一查丢了什么</button></div>
@@ -972,13 +998,17 @@ function drawGives() {
   if (el) paint(el, S.give.map((g, i) => H`<span class="chip">${itemName(g.k)}（${heroOf(g.k)}）${g.st >= 0 ? ' 斩数 ' + g.st : ''}<button type="button" data-act="delgive" data-i="${i}" aria-label="去掉">×</button></span>`));
 }
 
-/* ---------- 补偿 ---------- */
+/** @module cloudflare/admin/40-gifts-codes-flags.js — 40 Gifts Codes Flags module. */
+
+// --- Constants & State ---
 const GIFT_TPLS = [
   { label: '例行维护补偿', ink: 500, c1: 1, term: 0, tags: 0, days: 14, note: '服务器例行维护补偿' },
   { label: '紧急故障补偿', ink: 1200, c1: 2, term: 1, tags: 0, days: 14, note: '服务器异常波动补偿' },
   { label: '版本更新贺礼', ink: 1500, c7: 1, term: 1, tags: 1, days: 30, note: '新版本上线全服贺礼' },
   { label: '周末福利补给', ink: 600, c2: 1, term: 0, tags: 0, days: 7, note: '周末江湖修整福利' },
 ];
+
+// --- Internal Helpers ---
 async function vGifts() {
   const r = await api('gifts');
   S.gifts = r.gifts;
@@ -1018,12 +1048,14 @@ async function vGifts() {
   </div>`;
 }
 
-/* ---------- 兑换码 ---------- */
+// --- Constants & State ---
 const CODE_TPLS = [
   { label: '新手助力码', ink: 800, c1: 2, term: 1, tags: 0, uses: 500, days: 30, note: '新手江湖助力礼包' },
   { label: '群友福利码', ink: 1000, c3: 1, term: 1, tags: 1, uses: 200, days: 14, note: '官方社群专属福利' },
   { label: '赛事应援码', ink: 1500, c7: 1, term: 1, tags: 0, uses: 1000, days: 7, note: '刃影赛事应援礼包' },
 ];
+
+// --- Internal Helpers ---
 async function vCodes() {
   const r = await api('codes');
   S.codes = r.codes;
@@ -1062,7 +1094,6 @@ async function vCodes() {
   </div>`;
 }
 
-/* ---------- 功能开关 ---------- */
 async function vFlags() {
   const [r, bn] = await Promise.all([api('flags'), api('banner').catch(() => ({ banner: null }))]);
   S.flags = r.flags;
@@ -1096,8 +1127,12 @@ async function vFlags() {
   </form>`;
 }
 
-/* ---------- 操作记录与智能归档 ---------- */
+/** @module cloudflare/admin/50-maint-audit-errors-play.js — 50 Maint Audit Errors Play module. */
+
+// --- Constants & State ---
 const AUDIT_FILTER_ACTS = ['admin', 'restore', 'admin_ban', 'pardon', 'admin_pw', 'gift_new', 'gift_off', 'code_new', 'code_off', 'cfg', 'flag', 'adm_login', 'adm_acct', 'acct_del', 'acct_restore', 'acct_export', 'err_export', 'err_clean', 'adm_digest', 'maint_prune', 'world_act', 'dev_drop', 'hist_clear', 'mkt_cancel', 'audit_reason_reset'];
+
+// --- Internal Helpers ---
 const auditRows = rows => H`<div class="tw"><table class="audit-table"><thead><tr><th>时间</th><th>谁</th><th>做了什么</th><th>对象</th><th class="num">墨锭</th><th>内容</th><th>原因</th></tr></thead><tbody>
   ${rows.map((row, i) => { const d = parse(row.detail) || {}, old = d._auditReasonOriginal, boundary = i > 0 && new Date(row.at).toDateString() !== new Date(rows[i - 1].at).toDateString(); return H`<tr class="${row.act === 'adm_digest' ? 'mod' : ''}${boundary ? ' audit-day-break' : ''}"><td class="nowrap">${fmtT(row.at)}</td><td>${d.by || '—'}</td><td class="nowrap"><span class="badge${row.act === 'adm_digest' ? ' gold' : ''}">${ACT[row.act] || row.act}</span></td><td>${target(row)}</td><td class="num">${inkCell(row)}</td><td class="detail">${detailText(row.act, row.detail)}</td><td>${d.why || '—'}${old && old.present ? H`<details><summary>原始原因</summary><span>${old.value}</span></details>` : ''}</td></tr>`; })}
 </tbody></table></div>`;
@@ -1126,8 +1161,10 @@ async function vAudit() {
   </div>`;
 }
 
-/* ---------- 错误与清理 ---------- */
+// --- Constants & State ---
 const ERR_KIND = { client: '网页', server: '服务器', slow: '慢请求' };
+
+// --- Internal Helpers ---
 async function vErrors() {
   const kind = S.errKind || '';
   const r = await api('errors' + (kind ? '?kind=' + encodeURIComponent(kind) : ''));
@@ -1148,14 +1185,13 @@ async function vErrors() {
   </div>`;
 }
 
-/* ---------- 匿名游玩统计 ---------- */
+// --- Constants & State ---
 const PLAY_MODE_NAME = { cpu: '人机', tag3: '3v3 车轮', tower: '问剑密卷', chaos: '天机乱斗', mayhem: '通天神决', maps: '山河异境', '2v2': '2v2', watch2v2: '观战 2v2',
   melee: '群雄会战', ctf: '夺旗争锋', quad: '四象争锋', gauntlet: '无尽试炼', cuju: '墨球蹴鞠', koth: '灵坛争锋', party: '江湖百戏', bastion: '天枢守境', tournament: '武林大会',
   saga: '侠客列传', stage: '守关', train: '木人桩', raid: '同袍肉鸽', world: '开放世界', boss: '天魔讨伐', net: '联机', netrk: '排位', pvp: '本机对战', replay: '回放', qfx: '青锋行' };
-// 模式热度分档（docs/design/mode-feature-matrix.md 的「热度」一列按这里定）：
-// 占全部开局 10% 以上为「主打」；30 天不到 20 局且占比不到 2% 为「候选归档」；没有任何记录为「无记录」（可能是刚加的统计）；其余「保留」。
-// 只是给维护者参考的分档，不会自动改任何入口。
 const HEAT_MAIN = 0.10, HEAT_LOW_SHARE = 0.02, HEAT_LOW_N = 20;
+
+// --- Internal Helpers ---
 function modeHeat(n, all) {
   if (!n) return { tier: '无记录', cls: '' };
   const share = all ? n / all : 0;
@@ -1238,7 +1274,7 @@ async function vPlay() {
     </tbody></table></div></div>`;
 }
 
-/* ---------- 世界监控与数据库维护 ---------- */
+// --- Constants & State ---
 const TABLE_DESC = {
   users: '注册玩家账号', sessions: '活跃短效会话', devices: '登录设备与续期令牌', refresh_used: '已轮换续期令牌',
   econ: '武库存档与墨锭账本', econ_nonce: '武库请求防重放编号', econ_log: '全服经济与管理流水', sanctions: '反作弊记过与封禁',
@@ -1250,6 +1286,8 @@ const TABLE_DESC = {
   chron_claim: '长卷奖励领取记录', chron_rep: '分线上报去重凭证',
   play_visitors: '匿名游玩统计 · 编号首末日', play_days: '匿名游玩统计 · 每天来过谁', play_counts: '匿名游玩统计 · 每天各事件次数',
 };
+
+// --- Internal Helpers ---
 async function vMaint() {
   const m = S.maint = await api('maint');
   const b = (m.gboss && m.gboss.boss) || {};
@@ -1302,9 +1340,11 @@ async function vMaint() {
   </div>`;
 }
 
-/* ---------- 登录记录 ---------- */
+// --- Constants & State ---
 const AUTH_ACT = { register: '注册', login: '登录', login_fail: '登录失败', logout: '退出', device_out: '退出别的设备', device_all: '所有设备退出', refresh_reuse: '续期令牌被偷用', pw_admin: '管理员重设密码' };
 const AUTH_NOTE = { pw: '密码不对', noacct: '没有这个号', locked: '输错太多次，被锁住', legacy: '以前的老式登录', deleted: '账号删除了' };
+
+// --- Internal Helpers ---
 async function vAuth() {
   const r = await api('authlog?q=' + encodeURIComponent(S.aq) + '&act=' + encodeURIComponent(S.aact));
   return H`<div class="card"><h2>登录记录 <small>最近 200 条，留 90 天</small></h2>
@@ -1319,13 +1359,15 @@ async function vAuth() {
   </div>`;
 }
 
-/* ---------- 批量：删除、恢复、封号、解封 ---------- */
+// --- Constants & State ---
 const BATCH = {
   delete: { t: '删除', lines: ['这些号登录不了、所有设备退出、不上排行榜，挂的单别人看不到', '存档、武库、流水一样不动，随时能恢复'], danger: true },
   restore: { t: '恢复', lines: ['恢复以后照常登录，存档、武库、流水都是删除前的样子'] },
   ban: { t: '封号', lines: ['封禁期间不能同步存档、不能交易'], danger: true },
   pardon: { t: '解封', lines: ['清空处罚记录（记过次数归零），玩家刷新网页后就能正常同步、交易'] },
 };
+
+// --- Internal Helpers ---
 async function batchOp(btn, op, uids, names, o = {}) {
   const B = BATCH[op], head = names.length > 1 ? names.length + ' 个号：' + names.slice(0, 12).join('、') + (names.length > 12 ? '…' : '') : names[0];
   const a = await ask({ title: B.t + ' ' + head, lines: [...(op === 'ban' ? [o.perm ? '永久封号' : '封 ' + o.days + ' 天'] : []), ...B.lines], ok: B.t, danger: B.danger });
@@ -1337,7 +1379,6 @@ async function batchOp(btn, op, uids, names, o = {}) {
   });
 }
 
-/* ---------- 管理员账号（只有「全部」角色能看） ---------- */
 async function vAdmins() {
   const r = await api('admins');
   S.admins = r.admins;
@@ -1373,11 +1414,18 @@ function drawCodeGives() {
   if (el) paint(el, S.codeSkins.map((g, i) => H`<span class="chip">${itemName(g.k)}（${heroOf(g.k)}）${g.st >= 0 ? ' 斩数 ' + g.st : ''}<button type="button" data-act="delcodegive" data-i="${i}" aria-label="去掉">×</button></span>`));
 }
 
+/** @module cloudflare/admin/60-events-and-boot.js — 60 Events And Boot module. */
+
+// --- Constants & State ---
 const VIEWS = { home: vHome, players: vPlayers, gifts: vGifts, codes: vCodes, flags: vFlags, maint: vMaint, auth: vAuth, audit: vAudit, errors: vErrors, play: vPlay, admins: vAdmins };
 const AFTER = { players: drawGives, gifts: drawGiftGives, codes: drawCodeGives };
 let adminEditRevision = 0, adminDirty = false, auditResetBusy = false;
+
+// --- Module Execution ---
 $('#main').addEventListener('input', () => { adminDirty = true; adminEditRevision++; });
 $('#main').addEventListener('change', () => { adminDirty = true; adminEditRevision++; });
+
+// --- Internal Helpers ---
 async function render(auto = false) {
   const main = $('#main');
   if (auto && (auditResetBusy || adminDirty || main.contains(document.activeElement) || main.querySelector('details[open]'))) return;
@@ -1387,7 +1435,7 @@ async function render(auto = false) {
   try {
     const view = await VIEWS[tab]();
     if (seq !== S.seq) return;
-    if (auto && (adminDirty || revision !== adminEditRevision || main.contains(document.activeElement) || main.querySelector('details[open]'))) { S.p = previousPlayer; return; }   // 不覆盖正在编辑的内容
+    if (auto && (adminDirty || revision !== adminEditRevision || main.contains(document.activeElement) || main.querySelector('details[open]'))) { S.p = previousPlayer; return; }
     paint(main, view);
     if (AFTER[tab]) AFTER[tab]();
   } catch (e) {
@@ -1408,9 +1456,11 @@ function go(tab, uid) {
   const h = '#' + tab + (uid ? '/' + encodeURIComponent(uid) : '');
   if (location.hash === h) route(); else location.hash = h;
 }
+
+// --- Module Execution ---
 window.addEventListener('hashchange', () => { if (S.who) route(); });
 
-/* ---------- ⌘K 全局快捷命令面板 ---------- */
+// --- Constants & State ---
 const CMD_LIST = [
   { label: '跳转到：总览看板', hint: '#home', run: () => go('home') },
   { label: '跳转到：玩家管理与多列排序', hint: '#players', run: () => go('players') },
@@ -1426,6 +1476,8 @@ const CMD_LIST = [
   { label: '跳转到：错误日志与 AI 诊断导出', hint: '#errors', run: () => go('errors') },
   { label: '打开 Dev 开发者测试账号', hint: 'player:Dev', run: () => go('players', 'Dev') },
 ];
+
+// --- Internal Helpers ---
 function openCmdPalette() {
   if (!S.who) return;
   const d = $('#cmdDlg');
@@ -1473,6 +1525,8 @@ function openCmdPalette() {
   d.showModal();
   input.focus();
 }
+
+// --- Module Execution ---
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     if (!S.who) return;
@@ -1482,7 +1536,7 @@ document.addEventListener('keydown', e => {
   }
 });
 
-/* ---------- 按钮 ---------- */
+// --- Constants & State ---
 const ACTS = {
   tab: b => go(b.dataset.tab),
   open: b => go('players', b.dataset.uid),
@@ -1819,6 +1873,8 @@ const ACTS = {
     if (a) await busy(b, async () => { await api('flags', { k: f.k, mode, why: a.why }); toast('改好了'); render(); });
   },
 };
+
+// --- Module Execution ---
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled || !ACTS[b.dataset.act]) return;
@@ -1842,7 +1898,7 @@ document.addEventListener('change', e => {
   }
 });
 
-/* ---------- 表单 ---------- */
+// --- Constants & State ---
 const FORMS = {
   batch: () => {},   // 回车不提交：批量要点下面的按钮
   admin: async f => {
@@ -1990,6 +2046,8 @@ const FORMS = {
     if (a) await busy(submitBtn(f), async () => { await api('banner', { tag, title, items, why: a.why }); toast('启动更新横幅已全服发布'); render(); });
   },
 };
+
+// --- Module Execution ---
 document.addEventListener('submit', e => {
   const f = e.target;
   if (!f.dataset || !FORMS[f.dataset.form]) return;
@@ -1997,7 +2055,7 @@ document.addEventListener('submit', e => {
   FORMS[f.dataset.form](f);
 });
 
-/* ---------- 登录、退出 ---------- */
+// --- Internal Helpers ---
 async function start() {
   const [w, cat] = await Promise.all([api('whoami'), api('catalog')]);
   useCat(cat);
@@ -2026,6 +2084,8 @@ function logout(msg) {
   $('#loginMsg').textContent = msg || '';
   $('#tok').focus();
 }
+
+// --- Module Execution ---
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('#admName').value.trim(), pw = $('#tok').value, btn = $('#loginBtn');
@@ -2047,6 +2107,7 @@ $('#loginForm').addEventListener('submit', async e => {
   finally { btn.disabled = false; btn.textContent = '进入'; }
 });
 
+// --- Internal Helpers ---
 async function init() {
   try {
     const raw = sessionStorage.getItem(SESS_KEY);
@@ -2054,7 +2115,6 @@ async function init() {
       const sess = JSON.parse(raw);
       if (sess && sess.tok && sess.exp > Date.now()) {
         S.tok = sess.tok;
-        // Renew sessions created by an older page so their stored 30-minute expiry is upgraded.
         const renewal = await api('refresh', {});
         S.exp = Date.now() + (renewal.expiresIn || 3600) * 1000;
         saveSession();
@@ -2068,7 +2128,10 @@ async function init() {
   }
   logout();
 }
+
+// --- Module Execution ---
 init();
+
 </script>
 </body>
 </html>

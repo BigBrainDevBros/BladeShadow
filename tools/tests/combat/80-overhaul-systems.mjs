@@ -41,7 +41,7 @@ export default [
   {
     name: 'All 20 streamlined roster heroes have unique ultimates and the 4 expansion heroes execute cleanly',
     fn: `(() => {
-      if (CHARS.length !== 20) return { pass: false, error: 'Expected 20 roster heroes, got ' + CHARS.length };
+      if (CHARS.length < 20) return { pass: false, error: 'Expected at least 20 roster heroes, got ' + CHARS.length };
       const expUlts = ['skyfall', 'celestial', 'phoenixchorus', 'tortoiseslam'];
       const fns = new Set();
       for (const key of expUlts) {
@@ -402,12 +402,14 @@ export default [
       foe2.reset(lx + 380); foe2.y = -264; foe2.plat = 2; foe2.invul = 0; foe2.face = -1;
       foe2.ctrl = new DummyCtrl({ act: 'stand', autoHeal: false, infGuard: false });
       const g1Before = foe1.guard, hp1Before = foe1.hp;
-      // 1. Shadow wave hits blocking foe1: minimal damage, ZERO guard drain, +1 Shadow Mark on foe1 only
-      spawnCloneWave(A, A.x + 20, A.y, 1, 4);
-      for (let t = 0; t < 25; t++) step();
-      if (foe1.guard < g1Before) return { pass: false, error: 'Shadow wave drained guard on block: ' + g1Before + ' -> ' + foe1.guard };
-      if (hp1Before - foe1.hp > 6) return { pass: false, error: 'Shadow wave dealt too much damage: ' + (hp1Before - foe1.hp) };
-      if (foe1.shadowMarks !== 1 || foe2.shadowMarks !== 0) return { pass: false, error: 'Shadow marks not tracked independently: foe1=' + foe1.shadowMarks + ' foe2=' + foe2.shadowMarks };
+      // 1. A clone walks up to blocking foe1 and cuts: low damage, ZERO guard drain, Shadow Marks on foe1 only
+      A.clones = []; plantClone(A, foe1.x - 220);
+      for (let t = 0; t < 240 && !(foe1.shadowMarks > 0); t++) step();
+      const markEach = A.ch.clone.atkMark || 2;
+      if (foe1.guard < g1Before) return { pass: false, error: 'Clone cut drained guard on block: ' + g1Before + ' -> ' + foe1.guard };
+      if (hp1Before - foe1.hp > 6) return { pass: false, error: 'Clone cut dealt too much damage: ' + (hp1Before - foe1.hp) };
+      if (foe1.shadowMarks !== markEach || foe2.shadowMarks !== 0) return { pass: false, error: 'Shadow marks not tracked independently: foe1=' + foe1.shadowMarks + ' foe2=' + foe2.shadowMarks };
+      A.clones = [];
       // 2. Stack foe2 independently to 25 Shadow Marks on elevated layer (-264): triggers burst damage + unlocks overhead teleport
       const hp2Before = foe2.hp, g2Before = foe2.guard;
       addShadowMark(A, foe2, 24);
@@ -416,7 +418,7 @@ export default [
       if (foe2.shadowMarks !== 0) return { pass: false, error: 'Marks did not reset after 25-stack burst: ' + foe2.shadowMarks };
       if (hp2Before - foe2.hp < 50) return { pass: false, error: '25-stack burst damage too small: ' + (hp2Before - foe2.hp) };
       if (A.shadowExecTarget !== foe2.idx || !(A.shadowExecT > 0)) return { pass: false, error: 'Overhead teleport window not granted for foe2' };
-      if (foe1.shadowMarks !== 1) return { pass: false, error: 'foe1 independent marks were affected by foe2 burst' };
+      if (foe1.shadowMarks !== markEach) return { pass: false, error: 'foe1 independent marks were affected by foe2 burst' };
       // 3. Trigger R (mistswap) with zero clones out: teleports directly above foe2 on layer -264 and completely depletes guard
       A.clones = [];
       A.skill2CD = 0;
@@ -567,7 +569,7 @@ export default [
         }
       }
       const heirloomEntries = Object.entries(SKINS).filter(([, v]) => v && v.heirloom);
-      if (heirloomEntries.length !== 20) return { pass: false, error: 'Expected 20 heirloom skins, got ' + heirloomEntries.length };
+      if (heirloomEntries.length !== CHARS.length) return { pass: false, error: 'Expected ' + CHARS.length + ' heirloom skins (one per hero), got ' + heirloomEntries.length };
       startMatch('cpu', 'normal', [0, 1]);
       M.phase = 'fight';
       for (let ci = 0; ci < CHARS.length; ci++) {
@@ -1021,14 +1023,14 @@ export default [
     fn: `(() => {
       const map = comboTrialsMap();
       const heroIds = Object.keys(map);
-      if (heroIds.length !== 20) return { pass: false, error: 'Expected 20 hero trial sets, got ' + heroIds.length };
+      if (heroIds.length !== CHARS.length) return { pass: false, error: 'Expected ' + CHARS.length + ' hero trial sets, got ' + heroIds.length };
       let totalTrials = 0;
       for (const ch of CHARS) {
         const list = heroTrials(ch.id);
         if (list.length !== 3) return { pass: false, error: 'Expected 3 trials for ' + ch.id + ', got ' + list.length };
         totalTrials += list.length;
       }
-      if (totalTrials !== 60) return { pass: false, error: 'Expected 60 total Combo Trials, got ' + totalTrials };
+      if (totalTrials !== CHARS.length * 3) return { pass: false, error: 'Expected ' + (CHARS.length * 3) + ' total Combo Trials, got ' + totalTrials };
 
       const prevMastery = PROF.mastery ? JSON.parse(JSON.stringify(PROF.mastery)) : {};
       const prevTrials = PROF.trials ? JSON.parse(JSON.stringify(PROF.trials)) : {};
@@ -1043,7 +1045,7 @@ export default [
         renderComboTrialsPane('qingfeng');
         const selHtml = ($id('trialHeroSelect') || {}).innerHTML || '';
         const heroPillCount = (selHtml.match(/data-trial-pick="/g) || []).length;
-        if (heroPillCount !== 20) return { pass: false, error: 'Expected 20 hero selector pills in #trialHeroSelect, got ' + heroPillCount };
+        if (heroPillCount !== CHARS.length) return { pass: false, error: 'Expected ' + CHARS.length + ' hero selector pills in #trialHeroSelect, got ' + heroPillCount };
 
         // 2. Start Qingfeng Tier 1, verify single Leave Test control & competing chrome hidden
         if (!startComboTrial('qingfeng', 0) || !TRIAL_RUN.active) return { pass: false, error: 'startComboTrial failed' };
@@ -1144,7 +1146,7 @@ export default [
           }
         }
         const sum = masterySummary();
-        if (sum.rows.length !== 20 || sum.trialsDone !== 60 || sum.trialsTotal !== 60) {
+        if (sum.rows.length !== CHARS.length || sum.trialsDone !== CHARS.length * 3 || sum.trialsTotal !== CHARS.length * 3) {
           return { pass: false, error: 'masterySummary mismatch after all 60 trials: ' + JSON.stringify({ len: sum.rows.length, done: sum.trialsDone }) };
         }
         // Verify Mastery Leaderboard tab renders locally without errors

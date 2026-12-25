@@ -28,6 +28,13 @@ const CROSS_HERO_SYNERGIES = [
         if (h.guard !== undefined) h.guard = Math.min(h.maxGuard || 100, h.guard + 15);
       }
     } },
+  { id: 'blood_feast', name: '噬血同宴', a: ['yalie'], b: ['chixiao', 'qingluan', 'tieshan'], rgb: '215,60,70', bonus: 16,
+    apply(att, def, mate) {
+      for (const h of [att, mate]) {
+        if (!h || h.hp <= 0) continue;
+        h.hp = Math.min(h.maxHp, h.hp + 16);
+      }
+    } },
   { id: 'silk_resonance', name: '千丝合鸣', a: ['lingque'], b: ['qianji'], rgb: '245,190,120', bonus: 18,
     apply(att, def, mate) { def.slowT = Math.max(def.slowT || 0, 2.0); if (typeof addNeedleMark === 'function') addNeedleMark(def, 1); } },
   { id: 'gale_sword_brew', name: '醉风剑鸣', a: ['qingfeng'], b: ['zuixian'], rgb: '140,235,195', bonus: 17,

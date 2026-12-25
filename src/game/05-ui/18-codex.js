@@ -40,7 +40,7 @@ const HERO_ARCH_MAP = {
   qingfeng: 'swordsman', lingshuang: 'swordsman', yuehua: 'swordsman',
   feiying: 'assassin', lingque: 'assassin', liying: 'assassin',
   tieshan: 'tank', gouchen: 'tank', xuanwu: 'tank',
-  leiming: 'fighter', zuixian: 'fighter', chixiao: 'fighter', yanling: 'fighter',
+  leiming: 'fighter', zuixian: 'fighter', chixiao: 'fighter', yanling: 'fighter', yalie: 'fighter',
   liuyun: 'support', yuxiao: 'support', qingluan: 'support',
   moyu: 'controller', cixian: 'controller', qianji: 'controller', xuanji: 'controller',
 };

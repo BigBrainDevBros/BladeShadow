@@ -1,6 +1,3 @@
-/** @module src/game/02-combat/10-hits-02-effects.js — 10 Hits 02 Effects module. */
-
-// --- Internal Helpers ---
 function relicDmgMul(att, def, isCounter) {
   let k = 1;
   if (att && att.relicStance === 1) k *= 1.06;
@@ -12,10 +9,10 @@ function relicDmgMul(att, def, isCounter) {
 }
 function applyHit(att, def, m, pt) {
   if (typeof bastionOn === 'function' && bastionOn() && typeof bastionModifyHit === 'function') m = bastionModifyHit(att, def, m);
-  if (M.mode === 'net' && !RESIM) NET.matchHits = (NET.matchHits || 0) + 1;
+  if (M.mode === 'net' && !RESIM) NET.matchHits = (NET.matchHits || 0) + 1;   // 回滚重算不能再记一次，不然两边会算成不一样
   if (def.forestProxy) { forestHit(att, m, pt); return; }
-  if (def.worldProxy) { worldHit(att, m, pt); return; }
-  if (cujuOn()) def.hp = def.lagHp = def.maxHp;
+  if (def.worldProxy) { worldHit(att, m, pt); return; }   // 开放世界：打到的是服务器上的妖物，见 src/game/04-modes/22-world-01-net-combat.js
+  if (cujuOn()) def.hp = def.lagHp = def.maxHp;   // 墨球蹴鞠不比气血：挨打照样硬直、倒地，但永远打不倒
   if (typeof partyOn === 'function' && partyOn() && M.party) {
     if (M.party.kind === 'potato') partyTransferBomb(def.idx);
     if (M.party.kind === 'sumo' && m.kb) m = { ...m, dmg: 0, kb: [m.kb[0] * 2.6, Math.min(m.kb[1] - 120, -240)] };
@@ -31,16 +28,17 @@ function applyHit(att, def, m, pt) {
       }
     }
   }
-  if (M.ot && M.phase === 'fight' && m.dmg) m = { ...m, dmg: m.dmg * OT_DMG };
-  if (M.cmd && m.dmg && att !== def) { m = { ...m, dmg: m.dmg * cmdDmgMul(att, def) }; cmdNoteHit(att, def, m.dmg); }
-  if (def.jailT > 0) m = { ...m, launch: false, spike: false, knock: false, kb: [0, 0] };
+  if (M.ot && M.phase === 'fight' && m.dmg) m = { ...m, dmg: m.dmg * OT_DMG };   // 加时赛：伤害翻倍
+  if (M.cmd && m.dmg && att !== def) { m = { ...m, dmg: m.dmg * cmdDmgMul(att, def) }; cmdNoteHit(att, def, m.dmg); }   // 团战的战术相克（22-modes-17-command.js）
+  if (def.jailT > 0) m = { ...m, launch: false, spike: false, knock: false, kb: [0, 0] };   // 关在醉翁亭里的人打不飞
   if (!m.isProj && !m.ult && mapFavOn(att) && att.ch.id === 'lingshuang' && (mapNow() || {}).cliff
       && (def.x < WALL + 280 || def.x > STAGE_W - WALL - 280) && m.kb) {
     m = { ...m, kb: [m.kb[0] * 1.2, m.kb[1]] };
   }
-  if (att.ch.passive === 'magnet' && att.state === 'attack' && att.pol && !m.isProj && !m.ult) m = magHit(att, def, m);
+  if (att.ch.passive === 'magnet' && att.state === 'attack' && att.pol && !m.isProj && !m.ult) m = magHit(att, def, m);   // 磁仙的普攻按正负极改（03-skills.js）
   def.drinkT = 0;
-  if (isClient()) { predictHit(att, def, m, pt); return; }
+  if (isClient()) { predictHit(att, def, m, pt); return; }   // 联机时由房主判定；加入方先播放自己出手的效果
+  // 倒地补刀：伤害打折，不打飞、不重置倒地（上限见 10-hits-01-collision.js 的 OTG）
   if (def.state === 'knockdown' && def.hp > 0 && att !== def && !cujuOn()) {
     (def.otgBy || (def.otgBy = [])).push(att.idx);
     m = { ...m, dmg: m.dmg * OTG.mul, launch: false, knock: false, spike: false, root: false, hold: false, kb: [0, 0], noStun: true, unblockable: true, otg: true };
@@ -49,17 +47,21 @@ function applyHit(att, def, m, pt) {
   const impactSide = Math.sign(sx - def.x) || -fx || def.face;
   const backAttack = !!m.backAttack && impactSide !== def.face;
   if (backAttack) m = { ...m, dmg: m.dmg * 1.35, guardDamage: 0, blockGuardDamage: 0 };
+  // 醉翁被动：醉意过半，两成几率闪开近身攻击
   if (def.ch.passive === 'drunk' && (def.drunk || 0) >= 50 && !m.isProj && !m.ult && !m.unblockable && !m.hold && ['idle', 'walk', 'air'].includes(def.state) && grnd() < 0.2) {
     def.invul = Math.max(def.invul, 0.2); def.vx = fx * 320; def.drunk = Math.max(0, def.drunk - 10);
     addP({ type: 'text', text: '醉里乾坤', x: def.x, y: def.y - 110, life: 0.7, max: 0.7, rgb: '255,170,90' });
     smoke(def.x, def.y - 50, 4); SFX.dash();
     return;
   }
+  // 月镜：格开近身攻击并反斩（飞行道具和大招无效）
   if (def.state === 'skill' && def.parryT > 0 && !m.isProj && !m.ult) { parry(def, att, pt); def.skill2CD = 0; return; }
+  // 雷鸣：金刚雷铠招架反击（吸收近战攻击并引动天雷反制敌首）
   if (def.state === 'skill' && def.thunderGuardT > 0 && !m.ult && !m.isProj && !m.cloneEcho && Math.abs(att.x - def.x) <= 150 && Math.abs(att.y - def.y) <= 130) {
     thunderGuardCounter(def, att, pt);
     return;
   }
+  // 拆招反制（/ 键）：10 帧精准拆招，反震近战攻击者 22 帧硬直并回气 15
   if (def.riposteT > 0 && !m.ult && !m.hold && !m.isProj) {
     def.riposteT = 0;
     def.stanceT = 0;
@@ -84,6 +86,7 @@ function applyHit(att, def, m, pt) {
     }
     return;
   }
+  // 聚气弹反（F 键）：精准弹反近战或飞行道具，免伤并回气震退对手
   if (def.qiParryT > 0 && !m.ult && !m.hold) {
     def.qiParryT = 0; def.invul = Math.max(def.invul, 0.25); def.meter = Math.min(100, (def.meter || 0) + 18);
     if (def.relicStance === 2) def.relicCounterT = Math.max(def.relicCounterT || 0, 1.25);
@@ -102,7 +105,7 @@ function applyHit(att, def, m, pt) {
   const holdingBlock = !!(def.ctrl && def.ctrl.held && def.ctrl.held.down);
   const wasBlocking = ((def.state === 'block' || def.state === 'blockstun') || (holdingBlock && ['idle', 'walk'].includes(def.state))) && def.onGround()
     && (!m.backAttack || !backAttack);
-  const isCs2 = !!(m && m.name === 'cs2');
+  const isCs2 = !!(m && m.name === 'cs2');   // 只认这一招本身：moveName 收招后不清，之后的技能、暗器、大招不能被当成蓄力斩
   if (wasBlocking && (!m.unblockable || isCs2)) {
     const atkDir = Math.sign(sx - def.x) || -fx || def.face;
     def.face = atkDir;
@@ -118,11 +121,13 @@ function applyHit(att, def, m, pt) {
   const ev = { e: 'hit', a: att.idx, d: def.idx, x: pt[0], y: pt[1], dmg: m.dmg * skillDmgMul, hs: m.hs, big: !!m.big, wb: wasBlocking && !!m.big, blk: blocking || isBlockedCs2, blockedCs2: isBlockedCs2, f: fx };
   const mm = att.ch.meterMul || 1;
 
+  // 体量压制与动量碰撞比 (Kinetic Impact Ratio)
   const attWeight = (att.ch && att.ch.stat && att.ch.stat.weight) || 1;
   const defWeight = (def.ch && def.ch.stat && def.ch.stat.weight) || 1;
   const massRatio = clamp(attWeight / defWeight, 0.45, 2.5);
 
   if (blocking) {
+    // 精准招架（Just Guard / Perfect Parry）：在受击前 0.09s 内按下格挡（特定招式如移形换影不可被精准招架）
     const isJustGuard = !m.isProj && !m.unblockable && !m.noJg && !m.unparryable && (def.blockT !== undefined && def.blockT <= (scOn() ? scJG(def) : 0.09));
     if (isJustGuard) {
       if (att.badgePressureSkill) { att.badgePressureSkill = 0; att.badgePressureT = 0; }
@@ -153,7 +158,7 @@ function applyHit(att, def, m, pt) {
       return;
     }
     const chipFrac = (def.ch && def.ch.stat && def.ch.stat.guardChip) || 0.12;
-    const bm = scOn() ? scBlockMod(att, def, m) : null;
+    const bm = scOn() ? scBlockMod(att, def, m) : null;   // 秘卷改格挡磨血、削架势
     const hpBeforeChip = def.hp;
     def.hp = Math.max(1, def.hp - m.dmg * chipFrac * (bm ? bm.chip : 1));
     ev.dd = hpBeforeChip - def.hp;
@@ -161,6 +166,7 @@ function applyHit(att, def, m, pt) {
       addShadowMark(att, def, m.shadowMark);
     }
 
+    // 消耗架势耐力（Guard Posture）：影击（noGuardDrain / cloneEcho）不削减架势；影落破势（guardDeplete）直接清零全部架势
     const defVuln = (def.defDebuffT > 0 || (m && m.isWave)) ? 1.5 : 1.0;
     const relicGuardStab = def.relicStance === 2 ? 1.15 : def.relicStance === 1 ? 0.92 : 1;
     let guardLoss = (m.noGuardDrain || m.cloneEcho) ? 0 : (((m.dmg * 1.5 * Math.sqrt(massRatio) * (m.guardBreakMul || (m.big ? 1.35 : 1)) * (bm ? bm.guardMul : 1)) / (((def.ch && def.ch.stat && def.ch.stat.guardStab) || 1) * relicGuardStab)) * defVuln);
@@ -175,10 +181,12 @@ function applyHit(att, def, m, pt) {
       def.sinceBlock = 0;
     }
 
-    if (def.guard <= 0 && scOn() && scAny(def, 'brk', att)) { hitVisual(ev); netEmit(ev); return; }
+    // 破防崩势判定（Guard Break）
+    if (def.guard <= 0 && scOn() && scAny(def, 'brk', att)) { hitVisual(ev); netEmit(ev); return; }   // 秘卷「卸力」：这次不崩
     if (def.guard <= 0) {
       def.guard = 0;
       if (scOn()) scFire(att, 'gb', def);
+      // 破防的这一下照实打出伤害：以前只算了格挡磨血，看起来破了防却没掉血
       const gbDmg = Math.max(0, m.dmg * (1 - chipFrac * (bm ? bm.chip : 1))) / ((def.ch && def.ch.stat && def.ch.stat.defRating) || 1);
       const hpBeforeGb = def.hp;
       def.hp = Math.max(1, def.hp - gbDmg); def.sinceHit = 0; def.lagDelay = 0.5;
@@ -232,6 +240,7 @@ function applyHit(att, def, m, pt) {
     def.guard = Math.max(0, def.guard - m.guardDamage);
     def.sinceBlock = 0;
   }
+  // 霸体：普通攻击打不断，减伤 20%（只吃 80% 伤害）；燃元破甲（armorPierce）可直接穿透 1 层霸体
   const rawDefRating = (def.ch && def.ch.stat && def.ch.stat.defRating) || 1;
   const defRating = def.defDebuffT > 0 ? Math.max(0.65, rawDefRating * 0.75) : rawDefRating;
   const armorDmg = (m.dmg * 0.80 * relicDmgMul(att, def, false)) / defRating;
@@ -242,7 +251,7 @@ function applyHit(att, def, m, pt) {
     const armorRelicMeter = att.relicStance === 1 ? 1.10 : 1;
     if (!m.ult) att.meter = Math.min(100, att.meter + m.dmg * 0.16 * mm * armorRelicMeter);
     def.meter = Math.min(100, def.meter + m.dmg * 0.14);
-    armorPerk(def, att);
+    armorPerk(def, att);   // 各位霸体侠客扛住一下的回报不一样，见 10-hits-03-signatures.js
     if (typeof applyCombatBadgeHit === 'function') applyCombatBadgeHit(att, def, m, ev);
     ev.armor = true; ev.dd = dmg;
     hitVisual(ev); netEmit(ev);
@@ -268,6 +277,7 @@ function applyHit(att, def, m, pt) {
     }
   }
   def.comboHits++;
+  // 打在对手出手前摇上算“破”（下劈 dl 不算）。moveName 是上一记普攻的名字，收招后不清，只在出普攻时才看它
   const isCounter = !m.isProj && ((def.state === 'attack' && def.move && def.moveName !== 'dl' && def.t < (def.move.su || 0.15)) || (def.state === 'skill' && def.t < 0.2));
   const postChainScale = (!m.noScale && def.fiveArtsPostChain) ? 0.88 : 1;
   const scale = m.noScale ? 1 : Math.max(0.35, (1 - (att.ch.scaling || 0.08) * (def.comboHits - 1)) * postChainScale);
@@ -279,7 +289,7 @@ function applyHit(att, def, m, pt) {
   }
   let dmg = (m.dmg * scale * surgeBonus * balDmg(att, m) * relicDmgMul(att, def, isCounter)) / defRating;
   if (isBlockedCs2) {
-    dmg *= 0.45;
+    dmg *= 0.45; // 格挡满蓄力斩：伤害大幅降低（较非格挡减少55%）
     if (def.guard !== undefined) def.guard = Math.max(0, def.guard - 35);
   }
   if (isCounter) {
@@ -295,11 +305,12 @@ function applyHit(att, def, m, pt) {
     dmg *= (m.ult ? 5.2 : (m.skill || m.isProj ? 4.5 : 3.8));
   }
   if (isRaid() && att === B && att.bossDmgMul) {
-    dmg *= att.bossDmgMul;
+    dmg *= att.bossDmgMul;   // 融魂首领伤害小幅提高 (1.25x)
   }
+  // 现实相向冲锋迎击动能加成（Relative Velocity Impact）：双方相向冲锋或飞冲碰撞时，伤害自然放大 5%~25%
   if (!m.isProj && !m.ult) {
-    const vAtt = att.vx * att.face;
-    const vDef = -def.vx * att.face;
+    const vAtt = att.vx * att.face; // 朝向正向速度
+    const vDef = -def.vx * att.face; // 迎面撞向攻击者的速度
     const relativeV = Math.max(0, vAtt + vDef);
     if (relativeV > 320) {
       const vBonus = clamp((relativeV - 320) / 1600, 0, 0.25);
@@ -308,6 +319,7 @@ function applyHit(att, def, m, pt) {
         addP({ type: 'text', text: '迎锋破阵', x: pt[0], y: pt[1] - 48, life: 0.55, max: 0.55, rgb: '255,230,130' });
       }
     }
+    // 居高临下（High-Ground Strike）：高台或空中自上而下命中低位对手，伤害 +12% 且额外削减 6 点架势
     if (att.y <= def.y - 52) {
       dmg *= 1.12;
       if (def.guard !== undefined && !(def.dummy && def.ctrl && (def.ctrl.cfg ? def.ctrl.cfg.infGuard : true))) {
@@ -359,6 +371,7 @@ function applyHit(att, def, m, pt) {
       }
     }
   }
+  // 墨羽被动：墨韵护体（Ink Barrier）—— 当墨羽墨水 >= 25 时，受击消耗 12 墨水抵消 20% 伤害并激荡墨雾
   if (def.ch && def.ch.id === 'moyu' && (def.ink || 0) >= 25 && !m.hold && dmg > 8) {
     def.ink = Math.max(0, def.ink - 12);
     dmg *= 0.80;
@@ -367,6 +380,7 @@ function applyHit(att, def, m, pt) {
       addP({ type: 'text', text: '墨韵护体 -20%', x: def.x, y: def.y - 110, life: 0.65, max: 0.65, rgb: '160,160,190' });
     }
   }
+  // 凌霜枪尖机制：最远端枪尖命中增伤且大幅挑空，贴身过近被压制削伤
   if (att.ch.passive === 'tip' && !m.isProj && !m.ult) {
     const dist = Math.abs(def.x - att.x);
     if (dist >= 142) {
@@ -380,6 +394,7 @@ function applyHit(att, def, m, pt) {
       addP({ type: 'text', text: '贴身', x: pt[0], y: pt[1] - 30, life: 0.4, max: 0.4, rgb: '160,170,190' });
     }
   }
+  // 问剑密卷（爬塔、天魔讨伐）：秘卷改伤害、闪避、保命，都在 22-scrolls.js
   let scPre = null;
   if (scOn()) {
     scPre = scDamage(att, def, m, ev, dmg, isCounter);
@@ -389,7 +404,18 @@ function applyHit(att, def, m, pt) {
 
   {
     if (m.exact) dmg = m.dmg;
+    const hpPreHit = def.hp;
     def.hp = Math.max(m.hold ? 1 : 0, def.hp - dmg);
+    // 牙猎被动「噬血」：普攻回伤害的 15%；带 leech 的招式（飞齿、深渊巨口）按 leech 倍率回
+    if (att.ch.passive === 'leech' && att.hp > 0 && !m.chip) {
+      const rate = m.leech !== undefined ? m.leech : (!m.isProj && !m.ult && att.state === 'attack' ? 0.15 : 0);
+      const gain = Math.min(att.maxHp - att.hp, Math.max(0, hpPreHit - def.hp) * rate);
+      if (gain > 0) {
+        att.hp += gain; att.lagHp = Math.min(att.maxHp, (att.lagHp || 0) + gain);
+        if (!RESIM && gain >= 3) addP({ type: 'text', text: `+${Math.round(gain)}`, x: att.x, y: att.y - 118, life: 0.6, max: 0.6, rgb: '255,110,130' });
+      }
+    }
+    // 绝境回光（Last-Breath Martial Resolve）：每回合限 1 次，跌入 25% 血线以下时恢复 35% 架势、缩短脱困冷却 1.5s 并回气 12
     if (!def.dummy && !def.resolveUsed && def.hp > 0 && def.hp <= def.maxHp * 0.25 && M.phase === 'fight') {
       def.resolveUsed = 1;
       if (def.guard !== undefined) {
@@ -416,6 +442,7 @@ function applyHit(att, def, m, pt) {
   if (scPre) scAfterHit(att, def, m, ev, dmg, isCounter, scPre);
   att.hitConfirmed = true;
   if (typeof trialOnHit === 'function' && !RESIM) trialOnHit(att, def, m, { blocked: false });
+  // 记下谁打了谁：电脑的「脑子」靠它决定先打完连招还是反击（见 08-fighter-01-entity.js 的 brainCommitted）
   if (!(clock - brainT(att.lastLandT) < BRAIN.commit && att.lastLandIdx === def.idx)) att.comboT0 = clock;
   att.lastLandIdx = def.idx; att.lastLandT = clock; def.lastHitByIdx = att.idx; def.lastHitByT = clock;
   const chaosMeterMul = (chaosNow('meter_gain') || { val: 1 }).val;
@@ -427,6 +454,7 @@ function applyHit(att, def, m, pt) {
   if (typeof checkCrossHeroSynergy === 'function') checkCrossHeroSynergy(att, def, m, pt);
   if (!m.noStun || def.hp <= 0) def.move = null;
   if (isBlockedCs2 && def.hp > 0) {
+    // 格挡满蓄力斩：强制被压倒在地（保留当前层高），伤害减轻且快速起身
     def.state = 'knockdown';
     def.t = 0;
     def.vx = fx * 280 * Math.sqrt(massRatio);
@@ -456,13 +484,14 @@ function applyHit(att, def, m, pt) {
       if (!def.jugBy) def.jugBy = [];
       if (!def.jugBy.includes(att.idx)) def.jugBy.push(att.idx);
       def.juggle++;
+      // 浮空连击上限：一个人打 3 下就挣脱；多人围攻时每多一个人多挨一下（最多 5 下），每个人的伤害都能打进去
       const jugCap = isMulti() ? Math.min(5, 2 + def.jugBy.length) : 3;
       if (def.juggle >= jugCap && def.hp > 0) {
         def.state = 'launched'; def.t = 0;
         def.vx = fx * 560 * Math.min(1.4, Math.max(0.7, Math.sqrt(massRatio)));
         def.vy = -180;
         def.plat = -1;
-        def.invul = 0.65;
+        def.invul = 0.65;   // 浮空脱离是挨打的人自己挣脱，防所有人
         def.spiked = false;
         def.airRecover = true;
         def.juggle = 0;
@@ -499,9 +528,10 @@ function applyHit(att, def, m, pt) {
   }
   hitVisual(ev); netEmit(ev);
 }
+// 有人被打倒：1v1 直接判这回合；2v2 队友还站着时只是倒下一人，队友进入「孤军奋战」（数值见 01-core.js）
 function fighterDown(def, att, ev) {
-  if (cujuOn()) { def.hp = def.lagHp = def.maxHp; return; }
-  if (typeof kothOn === 'function' && kothOn()) { def.hp = 0; def.hidden = true; return; }
+  if (cujuOn()) { def.hp = def.lagHp = def.maxHp; return; }   // 墨球蹴鞠：没有人会被打倒
+  if (typeof kothOn === 'function' && kothOn()) { def.hp = 0; def.hidden = true; return; }   // 灵坛争锋：进入复活倒计时
   if (typeof bastionOn === 'function' && bastionOn() && typeof bastionFighterDown === 'function') {
     if (bastionFighterDown(def, att)) { if (fighterTeam(def) === 1) { def.hp = 0; def.hidden = true; } return; }
   }
@@ -518,12 +548,15 @@ function fighterDown(def, att, ev) {
       return;
     }
   }
+  // These modes settle eliminations, respawns or objectives in their match update.
   if (meleeOn() || quadOn() || ctfOn() || gauntletOn() || FOREST.on || (M.mode === 'boss' && def === B)) return;
   const losingTeam = fighterTeam(def);
   if ((isLargeTeam() || isRaid()) && sideFighters(losingTeam).some(f => f.hp > 0)) return;
   M.phase = 'ko'; M.t = 0; M.koWinner = 1 - losingTeam; ev.ko = true;
 }
+// 命中的顿帧会影响对战（顿帧里谁都不动），回滚重算和第一次算必须一模一样：两条路都只走这一个函数
 function hitStopOf(ev, att) {
+  // 大型团战（3v3~16v16）压缩全局顿帧并设上限，防止多人同时交火把整场节奏拖成慢动作（纯确定性缩放，回滚安全）
   if (isLargeTeam()) {
     const n = allFighters().length;
     const mul = n >= 16 ? 0.14 : (n >= 10 ? 0.2 : 0.28);
@@ -547,6 +580,7 @@ function hitStopOf(ev, att) {
   hitstop = Math.max(hitstop, ev.hs * (att.ch.hitFeel || 1));
   if (ev.ko) hitstop = 0.28;
 }
+// 命中的画面和声音（联机时两边都会播放）
 function hitVisual(ev, quiet) {
   const att = fighterByIdx(ev.a), def = fighterByIdx(ev.d);
   if (M.combatStats && M.combatStats[ev.a]) { const s = M.combatStats[ev.a]; s.damage += ev.dd || 0; s.combo = Math.max(s.combo, ev.cn || 0); if (ev.guardBreak) s.breaks++; }
@@ -571,7 +605,7 @@ function hitVisual(ev, quiet) {
       TRAIN.frameProbe = { start: clock, attacker: null, defender: null };
     }
   }
-  if (RESIM) { hitStopOf(ev, att); return; }
+  if (RESIM) { hitStopOf(ev, att); return; }   // 重算：只保留影响对战的顿帧
   if (!quiet) hitStopOf(ev, att);
   if (quiet) {   // 效果已经提前播过了，只更新连击数
     if (!ev.blk && !ev.armor && !ev.nc) { const cu = comboUI[ev.a]; if (cu.t <= 0 || ev.cn === 1) { cu.n = 0; cu.dmg = 0; } cu.n = ev.cn; cu.dmg += ev.dd; cu.t = 1.4; }
@@ -617,18 +651,19 @@ function hitVisual(ev, quiet) {
     cu.n = ev.cn; cu.dmg += ev.dd; cu.t = 1.4;
   }
   def.flash = 0.09; def.lagDelay = 0.5;
-  const feel = att.ch.hitFeel || 1;
+  const feel = att.ch.hitFeel || 1;                 // 卡肉感：重武器停顿更久
   shake = Math.max(shake, ev.hs * 80 * feel);
+  // 方向性震颤：沿攻击朝向施加反冲冲量
   shakeDirX = fdir * Math.min(18, ev.hs * 60 * feel);
   shakeDirY = ev.y < -60 ? -Math.min(12, ev.hs * 35 * feel) : Math.min(12, ev.hs * 35 * feel);
-  if (ev.dmg >= 8) cam.zoom *= 1 + 0.015 * feel;
+  if (ev.dmg >= 8) cam.zoom *= 1 + 0.015 * feel;      // 重击时镜头轻微一顿
   hitFX(ev.x, ev.y, clamp(ev.dmg / 8, 0.5, 1.8), att.look.slash, fdir);
   if (!quiet && is2v2() && (ev.big || ev.ult || ev.dmg >= 14) && ARENA2V2.scars) {   // 地面焦痕只属于 2v2 擂台，1v1 打人不该在脚下留圈
     ARENA2V2.scars.push({ x: ev.x, r: ev.ult ? 62 : 44, life: 4.0, max: 4.0, rgb: att.look.slash || '255,215,120' });
     if (ARENA2V2.scars.length > 18) ARENA2V2.scars.shift();
   }
   if (ev.a === localIdx() && ev.cn) MSTAT.maxcombo = Math.max(MSTAT.maxcombo, ev.cn);
-  { const atk = fighterByIdx(ev.a), rt = atk && CHAR_RARITY[atk.ch.id];
+  { const atk = fighterByIdx(ev.a), rt = atk && CHAR_RARITY[atk.ch.id];   // 稀有度越高，命中特效越华丽
     if (atk && !ev.blk && !quiet && rt === 'rare') ring(ev.x, ev.y, 46, atk.look.slash, 0.18);
     else if (atk && !ev.blk && !quiet && rt === 'legend') {
       ring(ev.x, ev.y, 72, atk.look.slash, 0.24); ring(ev.x, ev.y, 34, '255,240,200', 0.18);
@@ -690,12 +725,8 @@ function hitVisual(ev, quiet) {
     say('斩', 1.6, 'ko'); SFX.ko({ x: ev.x }); SFX.voiceHurt(0.75);
   }
 }
-
-// --- Constants & State ---
 const PUSH_SKIP_STATES = new Set(['dash', 'special', 'launched', 'knockdown', 'held', 'getup', 'aircharge']);
 const PUSH_STEADY_STATES = new Set(['block', 'blockstun', 'idle']);
-
-// --- Internal Helpers ---
 const _pushSkip = f => !f || f.hidden || f.hp <= 0 || !f.onGround()
   || PUSH_SKIP_STATES.has(f.state)
   || (f.state === 'skill' && SKILLS[f.skill] && SKILLS[f.skill].pass);
@@ -708,6 +739,7 @@ function _pushResolvePair(f1, f2, multi, BODY_MIN, ALLY_IDLE_MIN) {
   const absDx = Math.abs(dx);
   const sameTeam = multi && fighterTeam(f1) === fighterTeam(f2);
   if (sameTeam) {
+    // 队友之间允许自由穿行，避免 2v2 / 8v8 / 16v16 人群互相卡位；仅在两人均静止几乎重合时轻微错开
     if (absDx < ALLY_IDLE_MIN && Math.abs(f1.vx) < 25 && Math.abs(f2.vx) < 25) {
       const ov = ALLY_IDLE_MIN - absDx;
       const s = absDx > 0.5 ? Math.sign(dx) : (f1.idx < f2.idx ? 1 : -1);
@@ -719,6 +751,7 @@ function _pushResolvePair(f1, f2, multi, BODY_MIN, ALLY_IDLE_MIN) {
   }
   const ov = BODY_MIN - absDx;
   if (ov <= 0) return;
+  // 确定性分离方向（回滚安全）：优先当前相对位置，其次相对速度、朝向与索引
   let s;
   if (absDx > 0.5) s = Math.sign(dx);
   else if (Math.abs(f2.vx - f1.vx) > 10) s = Math.sign(f2.vx - f1.vx);
@@ -727,10 +760,12 @@ function _pushResolvePair(f1, f2, multi, BODY_MIN, ALLY_IDLE_MIN) {
   const f1WalkInto = f1.state === 'walk' && f1.vx * s > 40;
   const f2WalkInto = f2.state === 'walk' && f2.vx * s < -40;
   if (f1WalkInto || f2WalkInto) {
+    // 主动相向或贴身走位时采用柔和擦肩通过（Shoulder-Pass），不把静止对手推着走，也不锁死卡顿
     if (f1WalkInto) f1.vx *= 0.94;
     if (f2WalkInto) f2.vx *= 0.94;
     return;
   }
+  // 站立、格挡、出招、受击等非步行穿行状态：柔和限幅分离，防止穿模与角落死锁
   const fix1 = _pushIsFixed(f1), fix2 = _pushIsFixed(f2);
   if (fix1 && fix2) return;
   const step = Math.min(ov, 5.0);
@@ -745,6 +780,7 @@ function _pushResolvePair(f1, f2, multi, BODY_MIN, ALLY_IDLE_MIN) {
   }
   f1.x = clamp(f1.x - s * step * w1, WALL, STAGE_W - WALL);
   f2.x = clamp(f2.x + s * step * w2, WALL, STAGE_W - WALL);
+  // 对称角落解耦：无论 f1 还是 f2 贴在左墙或右墙，都把另一方顺滑让出间距，避免墙角重叠抖动
   const rem = BODY_MIN - Math.abs(f2.x - f1.x);
   if (rem > 0) {
     const pushRem = Math.min(rem, 5.0);
@@ -754,12 +790,8 @@ function _pushResolvePair(f1, f2, multi, BODY_MIN, ALLY_IDLE_MIN) {
     else if (f1.x >= STAGE_W - WALL - 1 && !fix2) f2.x = clamp(f2.x - pushRem, WALL, STAGE_W - WALL);
   }
 }
-
-// --- Constants & State ---
 const _pushBuckets = Array.from({ length: SPATIAL_BUCKETS }, () => []);
 const _pushUsed = [];
-
-// --- Internal Helpers ---
 function pushApart() {
   const list = allFighters();
   const n = list.length;
@@ -778,6 +810,7 @@ function pushApart() {
     }
     return;
   }
+  // 空间分桶分离（BODY_MIN = 34 << SPATIAL_CELL = 128，只需检查同桶及右侧相邻桶）
   for (let i = 0; i < _pushUsed.length; i++) _pushBuckets[_pushUsed[i]].length = 0;
   _pushUsed.length = 0;
   for (let i = 0; i < n; i++) {

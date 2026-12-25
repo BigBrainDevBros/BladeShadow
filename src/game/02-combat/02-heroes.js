@@ -25,7 +25,7 @@ const WEAPON_LEN = { wing: 48, sword: 54, dual: 40, greatsword: 70, spear: 88, f
 
 // --- Module Execution ---
 Object.assign(WEAPON_LEN, {
-  firerake: 88, stargauge: 58, bastionshell: 56, willowsaber: 56, chimestaff: 62
+  firerake: 88, stargauge: 58, bastionshell: 56, willowsaber: 56, chimestaff: 62, fangsaw: 64
 });
 
 // --- Constants & State ---
@@ -48,6 +48,7 @@ const WEAPON_POSE_MODS = {
   chimestaff: { l1: ['sf_l1s', 'sf_l1a'], l2: ['jf_l2s', 'jf_l2a'], l3: ['sf_l1s', 'jf_l2a'], hv: ['jf_l2s', 'hva'], a1: ['aj_flute_1s', 'aj_flute_1a'], a2: ['aj_flute_2s', 'aj_flute_2a'] },
   firerake: { l1: ['rk_l1s', 'rk_l1a'], l2: ['rk_l2s', 'rk_l2a'], l3: ['rk_l1s', 'rk_l1a'], l5: ['rk_l2s', 'rk_l2a'], hv: ['rk_l2s', 'ts_slam'], a1: ['aj_spear_1s', 'aj_spear_1a'], a2: ['aj_spear_2s', 'aj_spear_2a'] },
   stargauge: { l1: ['sg_l1s', 'sg_l1a'], l2: ['sg_l2s', 'sg_l2a'], l3: ['sg_l1s', 'sg_l2a'], hv: ['sg_l2s', 'hva'], a1: ['aj_moonblade_1s', 'aj_moonblade_1a'], a2: ['aj_moonblade_2s', 'aj_moonblade_2a'] },
+  fangsaw: { l1: ['gs_l1s', 'gs_l1a'], l2: ['l2s', 'l2a'], l3: ['l3s', 'l3a'], hv: ['ts_lift', 'hva'], a1: ['aj_greatsword_1s', 'aj_greatsword_1a'], a2: ['aj_greatsword_2s', 'aj_greatsword_2a'] },   // 牙猎：雷齿锯刃，宽刃大开大合
   bastionshell: { l1: ['bs_l1s', 'bs_l1a'], l2: ['bs_l2s', 'bs_l2a'], l3: ['bs_l1s', 'bs_l1a'], hv: ['bs_l1s', 'ts_slam'], a1: ['aj_greatsword_1s', 'aj_greatsword_1a'], a2: ['aj_greatsword_2s', 'aj_greatsword_2a'] },
 };
 

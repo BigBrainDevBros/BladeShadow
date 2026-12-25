@@ -5,11 +5,12 @@
 <img src="assets/skin-qingfengxing.png" width="240" alt="RenYing artwork" />
 
 **An ink-wash martial-arts fighting game that runs in a browser tab.**  
-*Made by Even, Luffy, Opus 5.5 and Gemini 4 Argon. Plain JavaScript on one canvas, peer-to-peer online play, and an optional Cloudflare Worker for accounts.*
+*Made by Even, Luffy, Opus 5.5 and Gemini 4 Argon. Plain JavaScript on one canvas, peer-to-peer online play, and an optional Cloudflare Worker for accounts.*  
+*Started by Luffy in September 2026 as a single HTML file. On GitHub since October 2026, with Even as maintainer. [Project history](#project-history).*
 
 [![Play: GitHub Pages](https://img.shields.io/badge/Play-GitHub%20Pages-success.svg?style=flat-square&logo=github)](https://bigbraindevbros.github.io/RenYing/)
-[![Client: 1.5.0](https://img.shields.io/badge/Client-1.5.0-blue.svg?style=flat-square)](docs/history/changelog.md)
-[![Heroes: 20](https://img.shields.io/badge/Heroes-20-red.svg?style=flat-square)](#heroes)
+[![Client: 1.6.0](https://img.shields.io/badge/Client-1.6.0-blue.svg?style=flat-square)](docs/history/changelog.md)
+[![Heroes: 21](https://img.shields.io/badge/Heroes-21-red.svg?style=flat-square)](#heroes)
 [![Tech: HTML5 Canvas](https://img.shields.io/badge/Tech-HTML5%20Canvas-orange.svg?style=flat-square&logo=html5)](#how-it-works)
 [![Online: WebRTC + Rollback](https://img.shields.io/badge/Online-WebRTC%20%2B%20Rollback-blue.svg?style=flat-square)](#how-it-works)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](license)
@@ -45,6 +46,7 @@
 - [How It Works](#how-it-works)
 - [Repository Layout](#repository-layout)
 - [Building And Testing](#building-and-testing)
+- [Project History](#project-history)
 - [Contributing](#contributing)
 - [Privacy](#privacy)
 - [License](#license)
@@ -53,7 +55,7 @@
 
 ## What It Is
 
-**RenYing (刃影)** is a fast 2D fighting game drawn in an ink-wash style. Twenty heroes, each with their own reach, weight, passive and three skills, fight one-on-one, in 2v2 teams, in 3v3 relay matches with bench assists and hot-tag swaps, or in up to 16v16 and 8v8v8v8 large team battles with cross-hero synergies and living ink battlefields. Everything on screen, from brush trails to scarves and hit flashes, is drawn in code on a single canvas; there are no sprite sheets.
+**RenYing (刃影)** is a fast 2D fighting game drawn in an ink-wash style. Twenty-one heroes, each with their own reach, weight, passive and three skills, fight one-on-one, in 2v2 teams, in 3v3 relay matches with bench assists and hot-tag swaps, or in up to 16v16 and 8v8v8v8 large team battles with cross-hero synergies and living ink battlefields. Everything on screen, from brush trails to scarves and hit flashes, is drawn in code on a single canvas; there are no sprite sheets.
 
 The game is made for playing with friends straight away. Open the link, share a four-character room code, and the two browsers connect directly to each other. There is also a single-file offline edition that works with no network at all.
 
@@ -164,7 +166,7 @@ Some modes (ranked, open world, Demon Raid, the armory market) need the server a
 
 ## Heroes
 
-Twenty heroes across six martial archetypes. Each has a passive, a skill on `Q`, a second skill on `R`, and an ultimate on `E`.
+Twenty-one heroes across six martial archetypes. Each has a passive, a skill on `Q`, a second skill on `R`, and an ultimate on `E`.
 
 | Hero | Style | Q | R | E |
 | :--- | :--- | :--- | :--- | :--- |
@@ -188,6 +190,7 @@ Twenty heroes across six martial archetypes. Each has a passive, a skill on `Q`,
 | 玄机 Xuan Ji | Clepsydra Timekeeper | 星枢球 Star Orb | 引力井 Gravity Well | 天枢星陨 Celestial Collapse |
 | 青鸾 Qing Luan | Bell-Staff Healer | 翠羽风 Jade Breeze | 鸾鸣回春 Luan Mend | 鸾凤和鸣 Phoenix Chorus |
 | 玄武 Xuan Wu | Mountain Shield Guard | 玄甲撞 Shell Bash | 镇岳壁 Earth Fort | 玄岳压顶 Tortoise Slam |
+| 牙猎 Ya Lie | Fang Hunter | 飞齿 Flying Fangs | 电锯横扫 Thunder Saw Sweep | 深渊巨口 Abyssal Maw |
 
 Full move lists and frame data: [wiki: Heroes And Combat](https://github.com/BigBrainDevBros/RenYing/wiki/Heroes-and-Combat) and [docs/ai/frame-data.md](docs/ai/frame-data.md).
 
@@ -287,6 +290,28 @@ Main test suites (all run in CI):
 Browser audits need a local server first (`python3 -m http.server 8791`), then for example `node tools/audits/ui-audit.mjs ci-ui 1440 900`, `node tools/audits/hud-audit.mjs ci-hud 1440 900`, `node tools/audits/touch-audit.mjs ci-touch`and `node tools/audits/kb-flow-test.mjs ci-kb 1440 900`. `node tools/tests/test.mjs` runs the main set in one go.
 
 The full test matrix is on the wiki page [Testing And CI](https://github.com/BigBrainDevBros/RenYing/wiki/Testing-and-CI). The Worker is deployed by the maintainer; the steps are in [docs/ops/deploy-runbook.md](docs/ops/deploy-runbook.md).
+
+---
+
+## Project History
+
+RenYing began on 23 September 2026 as a single HTML file that Luffy made with Opus 5.5. This repository came three weeks later, so its commit history starts partway through.
+
+| When | What Happened |
+| :--- | :--- |
+| 23 September 2026 | v0.1: a 1v1 side-view duel in one HTML file |
+| 23 September to 13 October | v0.1 to v4.5, before this repository existed: eight heroes, room codes, accounts and leaderboards, Ink and ranks, rollback netplay (v2.6), the offline edition |
+| 13 October | The code moved to GitHub and Even joined. Online play became peer-to-peer WebRTC the next day |
+| 24 October | Accounts and the armory moved to a Cloudflare Worker with D1 |
+| 27 October | Public release, with version numbers restarted at 1.0.0 |
+
+Who does what:
+
+- **Luffy** ([LuffyXing55](https://github.com/LuffyXing55)) created RenYing: proposes the gameplay and the numbers, playtests, and decides how each change is made.
+- **Even** ([AMFI-Disable](https://github.com/AMFI-Disable)) maintains this repository: joined on 13 October 2026, has developed the game with Luffy since then, and deploys the Worker and the database.
+- **The AI models** credited at the top write code, run tests and balance simulations, and draft docs.
+
+The full record, version by version, is in [docs/history/version-history.md](docs/history/version-history.md) (in Chinese).
 
 ---
 

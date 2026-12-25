@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-<!-- renying.html — Renying markup. -->
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -24,7 +23,7 @@
 <a class="go" id="go" href="./">进入刃影</a>
 <p class="later" role="status">旧地址不再自动跳转，请点上面的「进入刃影」，以后直接收藏新地址就好。</p>
 </main>
-
+<!-- 不自动跳转；有 JS 时只把邀请链接里的房间号（?… 和 #…）带到按钮上，关掉 JS 也能点进去 -->
 <script>document.getElementById('go').href = './' + location.search + location.hash;</script>
 </body>
 </html>

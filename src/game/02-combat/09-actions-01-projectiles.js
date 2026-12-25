@@ -37,14 +37,6 @@ function spawnProj(f, o) {
     }
   }
   projs.push(projectile);
-  if (f.ch.passive === 'mist' && f.clones && f.clones.length && !o.cloneEcho && !projectile.ult && projectile.dmg) {
-    for (const c of f.clones) {
-      projs.push(Object.assign({}, projectile, {
-        id: ++projSeq, x: projectile.x + c.x - f.x, y: projectile.y + (c.y || 0) - f.y,
-        dmg: projectile.dmg * 0.75, cloneEcho: true
-      }));
-    }
-  }
 }
 function projBox(p) { return [p.x - p.w / 2, p.y - p.h / 2, p.x + p.w / 2, p.y + p.h / 2]; }
 const ironBallInvulnerable = f => f.invul > 0 && !(f.onGround() && ['idle', 'walk', 'block', 'blockstun'].includes(f.state));
@@ -206,7 +198,7 @@ function resolveYoyoBallHits(p, owner, box, prevX, prevY) {
     const speedDmg = Math.max(0.85, 0.85 + Math.min(1.15, excess / 4200) + Math.pow(excess / 3800, 0.62) * 0.65);
     const energy = Math.max(0, Math.round((excess / 5350) * 100));
     const hitDir = Math.sign(p.vx) || p.yoyoDir || owner.face;
-    if (p.yoyoPhase === 'ult-pass' || p.yoyoPhase === 'ult-return') {
+    if (p.yoyoPhase === 'ult-pass' || p.yoyoPhase === 'ult-return' || p.ultBoostT > 0) {
       const remain = 120 - (p.yoyoUltDealt[foe.idx] || 0);
       if (remain <= 0) continue;
       const dmg = Math.min(p.dmg * speedDmg, remain);
@@ -268,7 +260,16 @@ function updateProjs() {
       p.yoyoBoostT = Math.max(0, (p.yoyoBoostT || 0) - STEP);
       p.yoyoFreeT = Math.max(0, (p.yoyoFreeT || 0) - STEP);
       p.kineticHoldT = Math.max(0, (p.kineticHoldT || 0) - STEP);
-      if (p.kineticHoldT <= 0 && (p.kineticSpd || IRONBALL_BASE_SPD) > IRONBALL_BASE_SPD) {
+      // 机轮三穿：1 秒三倍速，时间到就回到发动前的速度
+      if (p.ultBoostT > 0) {
+        p.ultBoostT = Math.max(0, p.ultBoostT - STEP);
+        if (p.ultBoostT <= 0) {
+          const base = clamp(p.ultBaseSpd || IRONBALL_BASE_SPD, IRONBALL_BASE_SPD, IRONBALL_NUM_LIMIT);
+          p.ultBaseSpd = 0; p.yoyoUltDealt = {};
+          ironBallSetVel(p, p.vx, p.vy, base); ironBallSyncKinetic(p, base);
+        }
+      }
+      if (p.ultBoostT <= 0 && p.kineticHoldT <= 0 && (p.kineticSpd || IRONBALL_BASE_SPD) > IRONBALL_BASE_SPD) {
         const overDrag = Math.max(0, (p.kineticSpd || IRONBALL_BASE_SPD) - 6500) * 0.16;
         p.kineticSpd = Math.max(IRONBALL_BASE_SPD, (p.kineticSpd || IRONBALL_BASE_SPD) - (IRONBALL_DECAY_PER_SEC + overDrag) * STEP);
       }
@@ -289,7 +290,9 @@ function updateProjs() {
           if (owner.x - arenaMin < 170 || arenaMax - owner.x < 170) ironBallBoost(p, 'surface', 40);
         }
         if (p.yoyoLeg === 'out' && Math.abs(p.x - owner.x) >= qRange - 8) p.yoyoLeg = 'return';
-        const effSpd = clamp(Math.max(loopSpeed, p.kineticSpd || loopSpeed), loopSpeed, IRONBALL_NUM_LIMIT);
+        const effSpd = p.ultBoostT > 0
+          ? clamp(Math.max(p.kineticSpd || 0, (p.ultBaseSpd || loopSpeed) * 3), loopSpeed, IRONBALL_NUM_LIMIT)
+          : clamp(Math.max(loopSpeed, p.kineticSpd || loopSpeed), loopSpeed, IRONBALL_NUM_LIMIT);
         p.spin = clamp((Number.isFinite(p.spin) ? p.spin : 0) * (1 - 0.55 * STEP), -48, 48);
         if (p.yoyoFreeT > 0) {
           const curVx = p.vx || p.yoyoDir * effSpd, curVy = p.vy || 0;

@@ -83,7 +83,7 @@
     max-height: none;
   }
   .bpgrid {
-    --bp-cols: 10;
+    --bp-cols: 11;   /* 21 位侠客排成 11 + 10 两行；10 列会多出第三行、把下面的侠客介绍挤到被裁 */
     max-height: none;
   }
 }
@@ -127,7 +127,7 @@
     gap: 14px;
   }
   .bpgrid {
-    --bp-cols: 10;
+    --bp-cols: 11;   /* 21 位侠客排成 11 + 10 两行；10 列会多出第三行、把下面的侠客介绍挤到被裁 */
     max-height: none;
   }
 }
@@ -137,7 +137,7 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .bpgrid {
-    --bp-cols: 5;
+    --bp-cols: 7;   /* 21 位侠客排三行（7 × 3）；5 列要五行，下面的侠客介绍和确认按钮会被挤出屏幕 */
   }
 }
 

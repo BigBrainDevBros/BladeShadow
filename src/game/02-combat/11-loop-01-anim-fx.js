@@ -41,11 +41,13 @@ const AIR_SKILL_POSE = {
   jadebreeze: { qf_charge: 'ak_jadebreeze0', ly_fanswipe: 'ak_jadebreeze1' },
   luanheal: { yh_mirror: 'ak_luanheal0', ly_fanswipe: 'ak_luanheal1' },
   shellbash: { ts_shoulder: 'ak_shellbash0', dash: 'ak_shellbash1' },
-  earthfort: { ts_lift: 'ak_earthfort0', ts_slam: 'ak_earthfort1' }
+  earthfort: { ts_lift: 'ak_earthfort0', ts_slam: 'ak_earthfort1' },
+  fangvolley: { qf_charge: 'ak_flamehalberd0', fy_crouch: 'ak_kunai1' },
+  sawsweep: { l2s: 'ak_blazering0', l3a: 'ak_blazering1', idle: 'ak_windblade1' }
 };
 const CHARGE_POSES = {
   qingfeng: 'qf_charge', feiying: 'fy_seal', tieshan: 'ts_lift', lingshuang: 'ls_stance', liuyun: 'ly_fanswipe', leiming: 'lm_boxer', moyu: 'my_stroke', yuehua: 'yh_lotus', yanling: 'yl_wings', yuxiao: 'yx_play', zuixian: 'zx_drink', gouchen: 'gc_wind', lingque: 'du_l1s', cixian: 'lm_boxer', qianji: 'qf_charge',
-  chixiao: 'rk_l2s', xuanji: 'sg_l1s', qingluan: 'jf_l2s', xuanwu: 'bs_l1s', liying: 'ib_l1s'
+  chixiao: 'rk_l2s', xuanji: 'sg_l1s', qingluan: 'jf_l2s', xuanwu: 'bs_l1s', liying: 'ib_l1s', yalie: 'gs_l1s'
 };
 const _TP_OUT = { sw: 0, k: 16, hip: [0, 0], neck: [0, 0], hf: [0, 0], hb: [0, 0], ff: [0, 0], fb: [0, 0] };
 

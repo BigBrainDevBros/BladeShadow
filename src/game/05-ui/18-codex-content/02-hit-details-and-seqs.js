@@ -6,9 +6,9 @@ const HERO_HIT_DETAILS = {
     light: { name: '离魂五斩', badge: '✦ 快刀', badgeCls: 'badge-buff', dmg: '77 (5段)', desc: '单刀五连斩，末段挑空。' },
     charge: { name: '雾里藏锋', badge: '💥 破防', badgeCls: 'badge-break', dmg: '—', desc: '按住蓄力，一刀破开正面格挡。' },
     air: { name: '落影斩', badge: '✦ 挑空', badgeCls: 'badge-buff', dmg: '—', desc: '空中两段斩。他只有一段跳，跳起来就要想好怎么落地。' },
-    skill: { name: '留影', badge: '✦ 留下雾身', badgeCls: 'badge-buff', dmg: '40', desc: '在脚下留一个雾身，向前踏出一大步斩一刀。已有雾身同步出刀并在身后留下一具较弱子影。场上最多 10 个雾身，具高额生命承受伤害，碎裂反噬引爆。出招伴随内功气刃直透防御。' },
-    ranged: { name: '渡影', badge: '✦ 霸体换位', badgeCls: 'badge-stun', dmg: '—', desc: '获得 0.25 秒霸体护身，全场进入 0.5 秒时空凝滞供拣选目标真身雾身；未选则随机指定。结印后身形瞬现，消去真身雾身，路径间飞身割裂。' },
-    ult: { name: '万影归一', badge: '✦ 雾身齐斩', badgeCls: 'badge-stun', dmg: '45~113', desc: '每个雾身朝对手斩出一道刀光，然后本体瞬移到对手身前补一刀挑空。全程没有无敌。' },
+    skill: { name: '留影', badge: '✦ 留下雾身', badgeCls: 'badge-buff', dmg: '40', desc: '在脚下留一个雾身，向前踏出一大步斩一刀。雾身不放剑气，会自己走向对手出刀。场上最多 3 个雾身，挨 3 下就碎，碎裂时反噬叠影印。' },
+    ranged: { name: '渡影', badge: '✦ 霸体换位', badgeCls: 'badge-stun', dmg: '—', desc: '获得 0.25 秒霸体护身并回少量血，全场进入 0.5 秒时空凝滞供拣选目标雾身；未选则随机指定。结印后身形瞬现，消去那个雾身，路径间飞身割裂。' },
+    ult: { name: '万影归一', badge: '✦ 雾身冲阵', badgeCls: 'badge-stun', dmg: '45~113', desc: '每个雾身化作影子冲向对手，然后本体瞬移到对手身前补一刀挑空。全程没有无敌。' },
     esc: { name: '散影', badge: '🛡️ 霸体解控', badgeCls: 'badge-break', dmg: '—', desc: '强解受击硬直，腾空向后位移，落地前无敌。' }
   },
   yuxiao: {
@@ -44,7 +44,7 @@ const HERO_HIT_DETAILS = {
     air: { name: '机影凌空', badge: '✦ 空中连击', badgeCls: 'badge-buff', dmg: '18 / 26', desc: '半空翻身拍掌，二段势大力沉压地。' },
     skill: { name: '金丝回环', badge: '✦ 限距往返', badgeCls: 'badge-buff', dmg: '24', desc: '沿朝向放出傀丸，在有限距离内持续往返；普攻与蓄力击打可改向并短暂加速。' },
     ranged: { name: '穿丝急袭', badge: '🛡️ 受击可放', badgeCls: 'badge-break', dmg: '48', desc: '傀丸沿当前朝向高速穿击，随后回到往返环；受击硬直或浮空时可强制解控。' },
-    ult: { name: '机轮三穿', badge: '✦ 三次全场穿击', badgeCls: 'badge-stun', dmg: '120上限', desc: '傀丸疾驰横穿战场三次，再沿金丝回手；每名敌人最多承受 120 点伤害，回手后刷新 Q。' },
+    ult: { name: '机轮三穿', badge: '✦ 三倍疾驰', badgeCls: 'badge-stun', dmg: '120上限', desc: '傀丸的飞行速度在 1 秒内提升到三倍；每名敌人最多承受 120 点伤害，之后恢复原速，傀丸不收回。' },
     esc: { name: '金丝引遁', badge: '🛡️ 霸体解控', badgeCls: 'badge-break', dmg: '—', desc: '强解受击硬直，借金丝后撤腾空。' }
   },
   cixian: {
@@ -161,7 +161,7 @@ const HERO_MOVE_SEQS = {
     air: [{ p: 'idle', d: 0.1, reset: true }, { p: 'jump', d: 0.16, lab: '空中（一段跳）' }, { p: 'a1a', d: 0.16, hit: 1 }, { p: 'a2a', d: 0.24, hit: 2, launch: true }, { p: 'idle', d: 0.35, reset: true }],
     skill: [{ p: 'idle', d: 0.1, reset: true }, { p: 'fy_seal', d: 0.12, fx: 'mist', lab: 'Q · 留影' }, { p: 'l2a', d: 0.24, dx: 40, hit: 2, badge: '留下雾身' }, { p: 'idle', d: 0.35, reset: true }],
     ranged: [{ p: 'idle', d: 0.1, reset: true }, { p: 'fy_seal', d: 0.1, lab: 'R · 渡影' }, { p: 'idle', d: 0.08, fx: 'mistswap', dx: -60, badge: '换位' }, { p: 'idle', d: 0.35, reset: true }],
-    ult: [{ p: 'idle', d: 0.1, reset: true }, { p: 'fy_seal', d: 0.2, lab: 'E · 万影归一' }, { p: 'l3a', d: 0.45, dx: 40, fx: 'mistarray', hit: 3, launch: true, badge: '雾身齐斩' }, { p: 'idle', d: 0.35, reset: true }],
+    ult: [{ p: 'idle', d: 0.1, reset: true }, { p: 'fy_seal', d: 0.2, lab: 'E · 万影归一' }, { p: 'l3a', d: 0.45, dx: 40, fx: 'mistarray', hit: 3, launch: true, badge: '雾身冲阵' }, { p: 'idle', d: 0.35, reset: true }],
     esc: [{ p: 'idle', d: 0.1, reset: true }, { p: 'bdash', d: 0.28, dx: -34, lab: '右键·身法', badge: '散影' }, { p: 'idle', d: 0.35, reset: true }]
   },
   yuxiao: {
@@ -221,7 +221,7 @@ const HERO_MOVE_SEQS = {
     air: [{ p: 'idle', d: 0.1, reset: true }, { p: 'jump', d: 0.16, lab: '空中' }, { p: 'a1a', d: 0.16, hit: 1 }, { p: 'a2a', d: 0.24, hit: 2, launch: true }, { p: 'idle', d: 0.35, reset: true }],
     skill: [{ p: 'idle', d: 0.1, reset: true }, { p: 'qf_charge', d: 0.15, lab: 'Q · 金丝回环' }, { p: 'l1a', d: 0.3, fx: 'proj', hit: 1, badge: '限距往返' }, { p: 'idle', d: 0.35, reset: true }],
     ranged: [{ p: 'idle', d: 0.1, reset: true }, { p: 'fy_seal', d: 0.2, lab: 'R · 穿丝急袭' }, { p: 'hva', d: 0.25, fx: 'ironwall', hit: 1, launch: true, badge: '傀丸穿击' }, { p: 'idle', d: 0.35, reset: true }],
-    ult: [{ p: 'idle', d: 0.1, reset: true }, { p: 'fy_seal', d: 0.15, lab: 'E · 机轮三穿' }, { p: 'victory', d: 0.5, fx: 'crescent', hit: 3, badge: '三穿回手' }, { p: 'idle', d: 0.35, reset: true }],
+    ult: [{ p: 'idle', d: 0.1, reset: true }, { p: 'fy_seal', d: 0.15, lab: 'E · 机轮三穿' }, { p: 'victory', d: 0.5, fx: 'crescent', hit: 3, badge: '三倍疾驰' }, { p: 'idle', d: 0.35, reset: true }],
     esc: [{ p: 'idle', d: 0.1, reset: true }, { p: 'bdash', d: 0.28, dx: -34, lab: '右键·身法', badge: '金丝引遁' }, { p: 'idle', d: 0.35, reset: true }]
   },
   cixian: {

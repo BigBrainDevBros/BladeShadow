@@ -333,6 +333,24 @@
         if (!RESIM) { ring(f.x, f.y - 44, ex ? 155 : 125, '235,205,120', 0.38); SFX.heavy(); }
       }
     },
+
+    // 20 牙猎：血牙回噬（扑咬近敌并按伤害回血）
+    yalie: {
+      name: '血牙回噬', cd: 8.0, cost: 10,
+      desc: '向前扑咬近身敌手，命中后回复造成伤害一半的气血；燃元伤害更高并附带流血。',
+      run(f, foe, { ex }) {
+        f.vx = f.face * 460;
+        if (foe && Math.abs(foe.x - f.x) < (ex ? 190 : 165) && Math.abs(foe.y - f.y) < 110 && !invulVs(foe, f)) {
+          const dmg = ex ? 20 : 16;
+          const before = foe.hp;
+          sigHitDirect(f, foe, { dmg, kb: [300, -240], stun: 0.36, hs: 0.06, skill: true, big: ex });
+          const dealt = Math.max(0, before - foe.hp);
+          if (dealt > 0) f.hp = Math.min(f.maxHp, f.hp + Math.round(dealt * 0.5));
+          if (ex) { foe.bleedT = Math.max(foe.bleedT || 0, 2); foe.bleedDps = Math.max(foe.bleedDps || 0, 5); foe.bleedBy = f.idx; }
+        }
+        if (!RESIM) { ring(f.x + f.face * 90, f.y - 56, ex ? 120 : 95, '215,60,70', 0.34); SFX.slice(); }
+      }
+    },
   });
 
   function defaultLink(f, foe, ex, opts) {
@@ -391,5 +409,6 @@
     xuanji: (f, foe, ex) => defaultLink(f, foe, ex, { base: 'a2', dmg: 18, vy: -160, kb: [160, -380], after: () => { if (foe) foe.slowT = Math.max(foe.slowT || 0, 1.6); } }),
     qingluan: (f, foe, ex) => defaultLink(f, foe, ex, { dmg: 15, kb: [260, -320], after: () => { f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * 0.03)); } }),
     xuanwu: (f, foe, ex) => defaultLink(f, foe, ex, { base: 'hv', dmg: 20, kb: [340, -300], after: () => { f.armorT = Math.max(f.armorT || 0, 0.35); f.armorHits = Math.max(f.armorHits || 0, 1); } }),
+    yalie: (f, foe, ex) => defaultLink(f, foe, ex, { dmg: 18, kb: [280, -320], after: () => { f.hp = Math.min(f.maxHp, f.hp + 8); } }),
   });
 })();

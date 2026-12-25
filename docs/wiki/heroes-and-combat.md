@@ -24,6 +24,7 @@ Sixteen heroes. Each has a passive, a skill on `Q`, a second skill on `R` (or ho
 | **离影**Li Ying | 离魂刀客 Soul-Parted Blade | 离魂 Parted Soul | 留影 Mist Mark | 渡影 Mist Crossing | 万影归一 Myriad Mists | |
 | **磁仙**Ci Xian | 两极方士 Two-Pole Adept | 磁极 Magnet Poles | 极性反转 Pole Swap | 磁极 Magnet Poles | 天地磁合 Heaven-Earth Clamp | |
 | **千机**Qian Ji | 机关傀客 Puppet Engineer | 机栝动能 Clockwork Momentum | 金丝回环 Silk Loop | 穿丝急袭 Tether Lash | 机轮三穿 Gearwheel Triple Pass | |
+| **牙猎**Ya Lie | 噬牙猎手 Fang Hunter | 噬血 Bloodbite | 飞齿 Flying Fangs | 电锯横扫 Thunder Saw Sweep | 深渊巨口 Abyssal Maw | |
 
 ## Hero Notes / 侠客要点
 
@@ -40,9 +41,10 @@ Sixteen heroes. Each has a passive, a skill on `Q`, a second skill on `R` (or ho
 - **醉翁 Zui Weng** — every skill and hit fills his wine gourd. More wine means more damage, and past half a gourd he sometimes sways out of melee attacks. His ultimate traps the opponent inside a painting for a moment.
 - **勾陈 Gou Chen** — chain hammer. Chain Hook pulls the enemy in, and a hammered enemy takes extra damage for a short time.
 - **凌雀 Ling Que** — linked shuttles put Sparrow Marks on the target (up to 5); Shadow Swap homes in on the target.
-- **离影 Li Ying** — leaves mist doubles of her soul around the stage and swaps to them. Heavier body, single jump.
+- **离影 Li Ying** — 留影 (Mist Mark) leaves up to three mist doubles. Each double walks to the nearest enemy and cuts on its own, adding Shadow Marks, and breaks after taking 3 hits. 渡影 (Mist Crossing) swaps her to a double and heals a little. 万影归一 (Myriad Mists) sends every double rushing into the enemy. Heavier body, single jump.
 - **磁仙 Ci Xian** — starts each round with a random magnetic pole and switches with `Q`. Positive hits launch; negative hits pull the enemy in and keep combos going.
-- **千机 Qian Ji** — 金丝回环 (Silk Loop) keeps the puppet ball moving back and forth within a bounded tether. Your attacks can redirect and speed it up. 穿丝急袭 (Tether Lash) sends it through the aimed lane and breaks hitstun; 机轮三穿 (Gearwheel Triple Pass) makes three arena passes, then recalls the ball and refreshes `Q`.
+- **千机 Qian Ji** — 金丝回环 (Silk Loop) keeps the puppet ball moving back and forth within a bounded tether. Your attacks can redirect and speed it up. 穿丝急袭 (Tether Lash) sends it through the aimed lane and breaks hitstun; 机轮三穿 (Gearwheel Triple Pass) triples the ball's flight speed for 1 second (summoning it first if it is not out). Hits during the boost count as ultimate damage, at most 120 per enemy, and the ball stays on the field afterwards.
+- **牙猎 Ya Lie** — a close-range hunter who lives on lifesteal. Basic attacks heal 15% of the damage dealt. 飞齿 (Flying Fangs) throws three fangs that heal him for the damage they deal. 电锯横扫 (Thunder Saw Sweep) is an unblockable sweep; the enemy then loses 25 health over 3 seconds while he regains the same amount. 深渊巨口 (Abyssal Maw) lunges in for a heavy unblockable bite that heals him for all of its damage. Low base health (750).
 
 ## How A Match Works / 对局规则
 

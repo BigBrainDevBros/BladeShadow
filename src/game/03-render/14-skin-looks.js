@@ -811,6 +811,26 @@ function headAcc(sk, grow, color, L) {
       }
       break;
     }
+    case 'fang-crown': {  // 牙猎：一圈向外炸开的尖刺头发 + 额前一颗妖牙
+      const P = (up, front) => [h[0] + ux * up + px * front * sk.face, h[1] + uy * up + py * front * sk.face];
+      if (!outline) ctx.fillStyle = L.hair || '#1a1014';
+      ctx.beginPath();
+      const spikes = 7;
+      for (let i = 0; i <= spikes; i++) {
+        const a = -1.35 + (i / spikes) * 2.7;
+        const r0 = 10 + grow, r1 = 20 + grow + (i % 2 ? 0 : 4);
+        const base = P(2 + Math.cos(a) * r0, Math.sin(a) * r0);
+        const tip = P(2 + Math.cos(a + 0.18) * r1, Math.sin(a + 0.18) * r1);
+        if (i === 0) ctx.moveTo(...base); else ctx.lineTo(...base);
+        ctx.lineTo(...tip);
+      }
+      ctx.closePath(); ctx.fill();
+      if (!outline) {
+        ctx.fillStyle = '#f4ead8';
+        ctx.beginPath(); ctx.moveTo(...P(6, 7)); ctx.lineTo(...P(-2, 10)); ctx.lineTo(...P(6, 12)); ctx.closePath(); ctx.fill();
+      }
+      break;
+    }
     case 'astro-crown': {  // 玄机：星仪铜冠 + 旋转浑天小环
       const P = (up, front) => [h[0] + ux * up + px * front * sk.face, h[1] + uy * up + py * front * sk.face];
       if (!outline) ctx.fillStyle = L.hair || '#15182c';

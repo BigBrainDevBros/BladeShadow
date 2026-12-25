@@ -13,7 +13,7 @@
   overflow-y: visible;
   padding-right: 0;
   scrollbar-width: thin;
-  --bp-cols: 10;
+  --bp-cols: 11;   /* 21 位侠客两行排完 */
 }
 .bpw.has-map {
   grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;

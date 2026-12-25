@@ -176,7 +176,7 @@ jobs:
     needs: preflight
     if: needs.preflight.outputs.browser == 'true' || needs.preflight.outputs.all == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25  # UI 审计在 21 位侠客后约需 15 分钟
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7

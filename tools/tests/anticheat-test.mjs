@@ -91,7 +91,7 @@ for (const [hero, seed] of [['qingfeng', 3], ['moyu', 9], ['liying', 5]]) {
   const env = await env0(6);
   const r = JSON.parse(env.run(`(() => {
     const Z = CHARS.findIndex(c => c.id === 'zuixian');
-    startMatch('cpu', 'hard', [Z, 0], true); showScreen(null); paused = false; M.phase = 'fight'; B.maxHp *= 1000; B.hp = B.maxHp;
+    startMatch('cpu', 'hard', [Z, 0], true); showScreen(null); paused = false; M.phase = 'fight'; B.maxHp *= 1e6; B.hp = B.maxHp;   // 醉意 10 万一下能打掉上百万血：血要多到整段都在这一回合里（千倍血会被打空、进第二回合，多出一条记录）
     const reportsPerRound = new Map();
     for (let i = 0; i < 120 * 60 && M.phase !== 'end'; i++) {
       const before = ACH.reported.length;
