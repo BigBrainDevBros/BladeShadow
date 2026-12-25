@@ -1,21 +1,21 @@
 <div align="center">
 
-# RenYing
+# BladeShadow
 
-<img src="assets/skin-qingfengxing.png" width="240" alt="RenYing artwork" />
+<img src="assets/skin-qingfengxing.png" width="240" alt="BladeShadow artwork" />
 
 **An ink-wash martial-arts fighting game that runs in a browser tab.**  
 *Made by Even, Luffy, Opus 5.5 and Gemini 4 Argon. Plain JavaScript on one canvas, peer-to-peer online play, and an optional Cloudflare Worker for accounts.*  
 *Started by Luffy in September 2026 as a single HTML file. On GitHub since October 2026, with Even as maintainer. [Project history](#project-history).*
 
-[![Play: GitHub Pages](https://img.shields.io/badge/Play-GitHub%20Pages-success.svg?style=flat-square&logo=github)](https://bigbraindevbros.github.io/RenYing/)
+[![Play: GitHub Pages](https://img.shields.io/badge/Play-GitHub%20Pages-success.svg?style=flat-square&logo=github)](https://bigbraindevbros.github.io/BladeShadow/)
 [![Client: 1.6.0](https://img.shields.io/badge/Client-1.6.0-blue.svg?style=flat-square)](docs/history/changelog.md)
 [![Heroes: 21](https://img.shields.io/badge/Heroes-21-red.svg?style=flat-square)](#heroes)
 [![Tech: HTML5 Canvas](https://img.shields.io/badge/Tech-HTML5%20Canvas-orange.svg?style=flat-square&logo=html5)](#how-it-works)
 [![Online: WebRTC + Rollback](https://img.shields.io/badge/Online-WebRTC%20%2B%20Rollback-blue.svg?style=flat-square)](#how-it-works)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](license)
 
-**[English](readme.md)** · **[简体中文](readme.zh-cn.md)** · **[Wiki](https://github.com/BigBrainDevBros/RenYing/wiki)** · [Changelog](changelog.md) · [Security Policy](security.md) · [MIT License](license)
+**[English](readme.md)** · **[简体中文](readme.zh-cn.md)** · **[Wiki](https://github.com/BigBrainDevBros/BladeShadow/wiki)** · [Changelog](changelog.md) · [Security Policy](security.md) · [MIT License](license)
 
 [AMFI World](https://amfi-disable.github.io/) · [AMFI Arcade](https://amfi-disable.github.io/#arcade)
 
@@ -25,11 +25,11 @@
 
 ## Star History
 
-<a href="https://www.star-history.com/?type=date&repos=bigbraindevbros%2Frenying">
+<a href="https://www.star-history.com/?type=date&repos=bigbraindevbros%2Fbladeshadow">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=bigbraindevbros%2Frenying&type=date&theme=dark&legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=bigbraindevbros%2Frenying&type=date&legend=top-left" />
-    <img alt="BigBrainDevBros/RenYing Star History Chart" src="https://api.star-history.com/chart?repos=bigbraindevbros%2Frenying&type=date&legend=top-left" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=bigbraindevbros%2Fbladeshadow&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=bigbraindevbros%2Fbladeshadow&type=date&legend=top-left" />
+    <img alt="BigBrainDevBros/BladeShadow Star History Chart" src="https://api.star-history.com/chart?repos=bigbraindevbros%2Fbladeshadow&type=date&legend=top-left" />
   </picture>
 </a>
 
@@ -55,7 +55,7 @@
 
 ## What It Is
 
-**RenYing (刃影)** is a fast 2D fighting game drawn in an ink-wash style. Twenty-one heroes, each with their own reach, weight, passive and three skills, fight one-on-one, in 2v2 teams, in 3v3 relay matches with bench assists and hot-tag swaps, or in up to 16v16 and 8v8v8v8 large team battles with cross-hero synergies and living ink battlefields. Everything on screen, from brush trails to scarves and hit flashes, is drawn in code on a single canvas; there are no sprite sheets.
+**BladeShadow (刃影)** is a fast 2D fighting game drawn in an ink-wash style. Twenty-one heroes, each with their own reach, weight, passive and three skills, fight one-on-one, in 2v2 teams, in 3v3 relay matches with bench assists and hot-tag swaps, or in up to 16v16 and 8v8v8v8 large team battles with cross-hero synergies and living ink battlefields. Everything on screen, from brush trails to scarves and hit flashes, is drawn in code on a single canvas; there are no sprite sheets.
 
 The game is made for playing with friends straight away. Open the link, share a four-character room code, and the two browsers connect directly to each other. There is also a single-file offline edition that works with no network at all.
 
@@ -101,8 +101,8 @@ These captures show the English interface in combat, hero draft, the Armory and 
 
 | Way | How |
 | :--- | :--- |
-| **Online** | Open <https://bigbraindevbros.github.io/RenYing/> in Chrome, Edge, Safari or Firefox. Nothing to install. |
-| **Offline** | Download `renying-offline.html` and double-click it. Music and the 青锋行 (Qingfengxing) mini-game are packed inside the one file. Online modes and accounts are not available offline. |
+| **Online** | Open <https://bigbraindevbros.github.io/BladeShadow/> in Chrome, Edge, Safari or Firefox. Nothing to install. |
+| **Offline** | Download `bladeshadow-offline.html` and double-click it. Music and the 青锋行 (Qingfengxing) mini-game are packed inside the one file. Online modes and accounts are not available offline. |
 | **Phone or tablet** | Open the same link and turn the device sideways. Touch controls appear automatically. |
 
 ### Playing With A Friend
@@ -192,7 +192,7 @@ Twenty-one heroes across six martial archetypes. Each has a passive, a skill on 
 | 玄武 Xuan Wu | Mountain Shield Guard | 玄甲撞 Shell Bash | 镇岳壁 Earth Fort | 玄岳压顶 Tortoise Slam |
 | 牙猎 Ya Lie | Fang Hunter | 飞齿 Flying Fangs | 电锯横扫 Thunder Saw Sweep | 深渊巨口 Abyssal Maw |
 
-Full move lists and frame data: [wiki: Heroes And Combat](https://github.com/BigBrainDevBros/RenYing/wiki/Heroes-and-Combat) and [docs/ai/frame-data.md](docs/ai/frame-data.md).
+Full move lists and frame data: [wiki: Heroes And Combat](https://github.com/BigBrainDevBros/BladeShadow/wiki/Heroes-and-Combat) and [docs/ai/frame-data.md](docs/ai/frame-data.md).
 
 ---
 
@@ -208,7 +208,7 @@ The armory (武库) is the game's cosmetic collection. Skins and weapon looks ne
 - **Peddler (货郎)** shows one offer at a time at a fixed price.
 - **Combat loadouts** add an alternate stance for each hero and account-bound martial badges with action-triggered effects. KOs unlock stances and earn badge upgrade materials; these are separate from cosmetic skins.
 
-Every armory action on a cloud account is checked and recorded by the server. Details: [wiki: Armory](https://github.com/BigBrainDevBros/RenYing/wiki/Armory-and-Marketplace).
+Every armory action on a cloud account is checked and recorded by the server. Details: [wiki: Armory](https://github.com/BigBrainDevBros/BladeShadow/wiki/Armory-and-Marketplace).
 
 ---
 
@@ -227,9 +227,9 @@ flowchart LR
 - **Rollback netcode:** both browsers simulate the match with the same seed and exchange only inputs. A late input makes that side rewind to the stored frame, replay with the correct input and catch up. Periodic state checksums catch any drift.
 - **Connection:** WebRTC DataChannels with PeerJS for the handshake and public STUN servers; the Worker can hand out short-lived TURN credentials for networks where a direct link fails.
 - **Server (optional):** a Cloudflare Worker with a D1 database for accounts, cloud saves, the armory economy, leaderboards and the open world (a Durable Object per world line). The game still works without it.
-- **Generated pages:** `tools/build.py`joins the sources in `src/`into `index.html`(online) and `renying-offline.html` (single file, offline).
+- **Generated pages:** `tools/build.py`joins the sources in `src/`into `index.html`(online) and `bladeshadow-offline.html` (single file, offline).
 
-More in the wiki: [Multiplayer And Netcode](https://github.com/BigBrainDevBros/RenYing/wiki/Multiplayer-and-Netcode) and [Architecture And Development](https://github.com/BigBrainDevBros/RenYing/wiki/Architecture-and-Development).
+More in the wiki: [Multiplayer And Netcode](https://github.com/BigBrainDevBros/BladeShadow/wiki/Multiplayer-and-Netcode) and [Architecture And Development](https://github.com/BigBrainDevBros/BladeShadow/wiki/Architecture-and-Development).
 
 ---
 
@@ -253,7 +253,7 @@ More in the wiki: [Multiplayer And Netcode](https://github.com/BigBrainDevBros/R
 | `tools/` | `build.py`plus `ai/`, `admin/`, `audits/`, `checks/`, `tests/`and `music/` |
 | `docs/` | By topic: `ai/`(AI specs, frame data, trainer reports), `bugs/`, `design/`, `ops/`(deploy runbook in Chinese, admin guide), `project/`, `history/`(changelog, version history), and `wiki/` (wiki source) |
 | `.github/` | CI workflows, issue and pull request templates, `contributing.md` |
-| `index.html`, `renying-offline.html` | **Generated.** Online and offline editions |
+| `index.html`, `bladeshadow-offline.html` | **Generated.** Online and offline editions |
 | `renying.html` | Notice page for the old address |
 
 ---
@@ -289,13 +289,13 @@ Main test suites (all run in CI):
 
 Browser audits need a local server first (`python3 -m http.server 8791`), then for example `node tools/audits/ui-audit.mjs ci-ui 1440 900`, `node tools/audits/hud-audit.mjs ci-hud 1440 900`, `node tools/audits/touch-audit.mjs ci-touch`and `node tools/audits/kb-flow-test.mjs ci-kb 1440 900`. `node tools/tests/test.mjs` runs the main set in one go.
 
-The full test matrix is on the wiki page [Testing And CI](https://github.com/BigBrainDevBros/RenYing/wiki/Testing-and-CI). The Worker is deployed by the maintainer; the steps are in [docs/ops/deploy-runbook.md](docs/ops/deploy-runbook.md).
+The full test matrix is on the wiki page [Testing And CI](https://github.com/BigBrainDevBros/BladeShadow/wiki/Testing-and-CI). The Worker is deployed by the maintainer; the steps are in [docs/ops/deploy-runbook.md](docs/ops/deploy-runbook.md).
 
 ---
 
 ## Project History
 
-RenYing began on 23 September 2026 as a single HTML file that Luffy made with Opus 5.5. This repository came three weeks later, so its commit history starts partway through.
+BladeShadow began on 23 September 2026 as a single HTML file that Luffy made with Opus 5.5. This repository came three weeks later, so its commit history starts partway through.
 
 | When | What Happened |
 | :--- | :--- |
@@ -307,7 +307,7 @@ RenYing began on 23 September 2026 as a single HTML file that Luffy made with Op
 
 Who does what:
 
-- **Luffy** ([LuffyXing55](https://github.com/LuffyXing55)) created RenYing: proposes the gameplay and the numbers, playtests, and decides how each change is made.
+- **Luffy** ([LuffyXing55](https://github.com/LuffyXing55)) created BladeShadow: proposes the gameplay and the numbers, playtests, and decides how each change is made.
 - **Even** ([AMFI-Disable](https://github.com/AMFI-Disable)) maintains this repository: joined on 13 October 2026, has developed the game with Luffy since then, and deploys the Worker and the database.
 - **The AI models** credited at the top write code, run tests and balance simulations, and draft docs.
 
@@ -325,7 +325,7 @@ Read [contributing.md](.github/contributing.md) first. In short:
 - Rebuild and commit the generated pages together with the source change.
 - Only pull requests from the maintainer and repository collaborators are merged.
 
-Bugs and ideas go in [Issues](https://github.com/BigBrainDevBros/RenYing/issues). Security problems go through [security.md](security.md), not public issues.
+Bugs and ideas go in [Issues](https://github.com/BigBrainDevBros/BladeShadow/issues). Security problems go through [security.md](security.md), not public issues.
 
 ---
 
@@ -339,7 +339,7 @@ Bugs and ideas go in [Issues](https://github.com/BigBrainDevBros/RenYing/issues)
 - In a peer-to-peer match your inputs go straight to the other player's browser.
 
 > [!NOTE]
-> RenYing is a non-commercial project for learning and for playing with friends. Please keep matches and chat friendly.
+> BladeShadow is a non-commercial project for learning and for playing with friends. Please keep matches and chat friendly.
 
 ---
 

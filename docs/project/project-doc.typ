@@ -6,7 +6,7 @@
       #set text(8pt, fill: rgb("#64748B"), font: ("PingFang SC", "Helvetica Neue"))
       #grid(
         columns: (1fr, 1fr),
-        align(left)[*RenYing (刃影)* · Collaboration & Agent Development Guide],
+        align(left)[*BladeShadow (刃影)* · Collaboration & Agent Development Guide],
         align(right)[Collaborator: *LuffyXing55*]
       )
       #v(1pt)
@@ -19,7 +19,7 @@
     #v(1pt)
     #grid(
       columns: (1fr, 1fr),
-      align(left)[RenYing Engineering Team · Internal],
+      align(left)[BladeShadow Engineering Team · Internal],
       align(right)[Page #here().page() of #counter(page).final().at(0)]
     )
   ]
@@ -69,14 +69,14 @@
     stroke: 1pt + rgb("#E2E8F0"),
     width: 100%
   )[
-    #text(16pt, weight: "bold", fill: rgb("#0F172A"))[⚔️ RenYing (刃影) 协作与开发总南]
+    #text(16pt, weight: "bold", fill: rgb("#0F172A"))[⚔️ BladeShadow (刃影) 协作与开发总南]
     #v(1pt)
     #text(9pt, fill: rgb("#475569"))[Project Architecture, Git/GitHub Setup & Agent Protocol Guide]
     #v(2pt)
     #grid(
       columns: (1fr, 1.2fr, 1fr),
       align(center)[*Collaborator:* LuffyXing55],
-      align(center)[*Repo:* `BigBrainDevBros/RenYing`],
+      align(center)[*Repo:* `BigBrainDevBros/BladeShadow`],
       align(center)[*Branch:* `main` (Merged)]
     )
   ]
@@ -91,7 +91,7 @@
   radius: (right: 3pt)
 )[
   *重要通告：架构重构与单文件合并已全面完成！* \
-  你当前本地可能持有一个体积巨大的独立单文件 HTML（如 `renying-overlappingchanges/index.html` 或历史单页副本）。*请注意：当前仓库 `BigBrainDevBros/RenYing` 已经完成了所有特性的全面重构与合并*（包括 20 名侠客完整机制、多层战场与 32 人混战、AI 自动训练套件、对战平衡系数 `BAL`、PeerJS P2P 联机与 Cloudflare Worker + D1 云端存档等）。*你现在可以完全放心、安全地废弃旧单文件，直接使用本工程代码库进行开发！*
+  你当前本地可能持有一个体积巨大的独立单文件 HTML（如 `renying-overlappingchanges/index.html` 或历史单页副本）。*请注意：当前仓库 `BigBrainDevBros/BladeShadow` 已经完成了所有特性的全面重构与合并*（包括 20 名侠客完整机制、多层战场与 32 人混战、AI 自动训练套件、对战平衡系数 `BAL`、PeerJS P2P 联机与 Cloudflare Worker + D1 云端存档等）。*你现在可以完全放心、安全地废弃旧单文件，直接使用本工程代码库进行开发！*
 ]
 
 = 1. 项目架构与构建体系
@@ -107,12 +107,12 @@
 - *`tools/` (工具链)*：
   - `python3 tools/build.py`：*打包总入口*。将 `src/` 编译并生成根目录产物：
     - `index.html`：线上全功能联机版（部署于 GitHub Pages）。
-    - `renying-offline.html`：单文件离线珍藏版（内嵌全部音频与青锋行，开箱即玩）。
+    - `bladeshadow-offline.html`：单文件离线珍藏版（内嵌全部音频与青锋行，开箱即玩）。
   - `node tools/cvc-sim.mjs`：Headless 400x 超高速 AI 对战模拟器，用于校验战斗逻辑与数值平衡。
 
 = 2. 协作者 GitHub 认证与代码推送指南 (LuffyXing55)
 
-本仓库地址：`https://github.com/BigBrainDevBros/RenYing.git`，协作者账号已配置为 *LuffyXing55*。
+本仓库地址：`https://github.com/BigBrainDevBros/BladeShadow.git`，协作者账号已配置为 *LuffyXing55*。
 
 == 2.1 安装与登录 GitHub CLI (`gh`)
 ```bash
@@ -124,8 +124,8 @@ gh auth setup-git          # 配置 Git 凭证助手，使 git push 自动鉴权
 
 == 2.2 克隆代码库与配置身份
 ```bash
-git clone https://github.com/BigBrainDevBros/RenYing.git
-cd RenYing
+git clone https://github.com/BigBrainDevBros/BladeShadow.git
+cd BladeShadow
 git config user.name "LuffyXing55"
 git config user.email "your_email@example.com"  # 填入与 GitHub 绑定的邮箱地址
 ```
@@ -137,7 +137,7 @@ git config user.email "your_email@example.com"  # 填入与 GitHub 绑定的邮�
   inset: 5pt,
   radius: 3pt
 )[
-  *⚠️ 核心守则*：修改 `src/` 代码后，*必须先运行 `python3 tools/build.py`* 重新生成 `index.html` 和 `renying-offline.html`，然后一并提交！
+  *⚠️ 核心守则*：修改 `src/` 代码后，*必须先运行 `python3 tools/build.py`* 重新生成 `index.html` 和 `bladeshadow-offline.html`，然后一并提交！
 ]
 
 ```bash
@@ -157,7 +157,7 @@ git push origin main                 # 8. 推送到主分支
 
 如果你或你的 AI 助手（如 Claude / Antigravity）在本地协助开发，请向其明确以下项目约束：
 
-1. *严禁直接修改根目录的 `index.html` 或 `renying-offline.html`*：
+1. *严禁直接修改根目录的 `index.html` 或 `bladeshadow-offline.html`*：
    这两个文件是 `tools/build.py` 编译生成的产物。任何功能变更、样式改动必须在 `src/` 目录源文件中进行。
 2. *全角色体系已包含 12 名英雄*：
    - 经典英雄：青锋、铁山、绯影、流云、雷鸣、凌霜、墨羽、月华、燕翎。
@@ -178,7 +178,7 @@ git push origin main                 # 8. 推送到主分支
 
   - [ ] *源文件修改合规*：改动均位于 `src/` 内部文件（如 `src/game.js`、`src/page.html` 等），未破坏无关逻辑。
   - [ ] *JS 语法校验*：运行 `node --check src/game.js` 无语法解析错误。
-  - [ ] *执行打包构建*：运行 `python3 tools/build.py`，确认 `index.html` 与 `renying-offline.html` 同步生成。
+  - [ ] *执行打包构建*：运行 `python3 tools/build.py`，确认 `index.html` 与 `bladeshadow-offline.html` 同步生成。
   - [ ] *构建版本自检*：运行 `python3 tools/build.py --check` 输出 `网页都是最新的。`
   - [ ] *无头对战模拟*：运行 `node tools/cvc-sim.mjs --matches 12` 跑完所有对局，确认帧率正常、无运行时崩溃。
   - [ ] *Git 提交规范*：Commit 信息形如 `feat: foo bar baz`（动词前缀 + 精确 3 个小写单词）。
@@ -216,7 +216,7 @@ my_skill: {
 - **自检清单验证**:
   - [x] 源码已编辑并维护良好注释
   - [x] `node --check src/game.js` 通过
-  - [x] `python3 tools/build.py` 成功生成 index.html & renying-offline.html
+  - [x] `python3 tools/build.py` 成功生成 index.html & bladeshadow-offline.html
   - [x] `python3 tools/build.py --check` 状态最新
   - [x] `node tools/cvc-sim.mjs` 仿真对局通过
   - [x] Git Commit 遵循 3 词规范并成功 Push

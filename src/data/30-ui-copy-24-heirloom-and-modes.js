@@ -106,7 +106,7 @@ Object.assign(UI_COPY_EN, {
   "战场规则：": "Battle rules:",
   "战术与统帅": "Tactics and Command",
   "战况总览": "Battle overview",
-  "刃影武库 · 排位赛 · 好友约战 · 技能升级": "RenYing Armory · Ranked · Friend matches · Skill upgrades",
+  "刃影武库 · 排位赛 · 好友约战 · 技能升级": "BladeShadow Armory · Ranked · Friend matches · Skill upgrades",
   "键位分类": "Key categories",
   "默认方案 · 点击按键改键，按 Esc 取消": "Default layout · Click a key to rebind it, Esc to cancel",
   "鼠标亦可直接操作：左键轻击与蓄力，右键腾空闪，左键加右键施放远程招式；冲突按键会自动互换。": "You can also use the mouse: left click for light attacks and charging, right click for an air dodge, and left plus right for ranged moves. Conflicting keys swap automatically.",

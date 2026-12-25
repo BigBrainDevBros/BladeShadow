@@ -1,10 +1,10 @@
-# Agent Guidelines For RenYing
+# Agent Guidelines For BladeShadow
 
 These are the instructions for any coding agent or AI assistant working in this repository. Read this file before you write code, edit docs, make a commit or run a Git command. Human contributors follow the same rules in `.github/contributing.md`.
 
 ## Project Overview
 
-RenYing (刃影) is a browser fighting game with offline play, online rollback netplay, ranked seasons, an armory and an open world. The game runs from static HTML on GitHub Pages. The server is a Cloudflare Worker with a D1 database.
+BladeShadow (刃影) is a browser fighting game with offline play, online rollback netplay, ranked seasons, an armory and an open world. The game runs from static HTML on GitHub Pages. The server is a Cloudflare Worker with a D1 database.
 
 ## Repository Layout
 
@@ -30,13 +30,13 @@ RenYing (刃影) is a browser fighting game with offline play, online rollback n
 | Wiki copy | `docs/wiki/` |
 | Contributing and security policy | `.github/contributing.md`, `.github/security.md` |
 
-The repository root only keeps what has to be there: the GitHub Pages entry `index.html`, the old address `renying.html`, the offline edition `renying-offline.html`, both readmes, `license`, this file and tool configs (`.gitignore`, `.markdownlint.json`). Put everything else in a folder.
+The repository root only keeps what has to be there: the GitHub Pages entry `index.html`, the old address `renying.html`, the offline edition `bladeshadow-offline.html`, both readmes, `license`, this file and tool configs (`.gitignore`, `.markdownlint.json`). Put everything else in a folder.
 
 Put new code in the numbered file that owns the feature. Do not add new top-level source files.
 
 ## Generated Files
 
-`index.html`, `renying-offline.html`, `assets/qingfengxing.html`, `cloudflare/worker.js`, `cloudflare/migrations.gen.js` and `cloudflare/worker.bundle.js` are generated. Never edit them by hand.
+`index.html`, `bladeshadow-offline.html`, `assets/qingfengxing.html`, `cloudflare/worker.js`, `cloudflare/migrations.gen.js` and `cloudflare/worker.bundle.js` are generated. Never edit them by hand.
 
 1. Change the source.
 2. Run `python3 tools/build.py`.
@@ -61,7 +61,7 @@ Never skip, disable or weaken a test to make it pass.
 
 Document ownership and validation at Worker boundaries. For numbered browser modules, add section comments where the ordering or shared state matters. SQL migration notes should cover invariants and recovery. Keep generated build outputs in step with source changes.
 
-Run `ruby .github/scripts/check-pilot.rb RenYing` from the workspace root after staging. Run `actionlint` from this repository for workflow changes.
+Run `ruby .github/scripts/check-pilot.rb BladeShadow` from the workspace root after staging. Run `actionlint` from this repository for workflow changes.
 
 ## Commits
 
@@ -88,14 +88,14 @@ Run `ruby .github/scripts/check-pilot.rb RenYing` from the workspace root after 
 
 - Every tracked file and folder name is lowercase. `CNAME` is the only exception.
 - Markdown headings use Title Case and pass `.markdownlint.json`.
-- Keep `readme.md` and `readme.zh-cn.md` in step. The wiki lives at `BigBrainDevBros/RenYing.wiki`, with a copy in `docs/wiki/`. Change both sides together.
+- Keep `readme.md` and `readme.zh-cn.md` in step. The wiki lives at `BigBrainDevBros/BladeShadow.wiki`, with a copy in `docs/wiki/`. Change both sides together.
 - Every user-facing string needs an English entry in `src/data/30-ui-copy-*.js`.
 
 ## Account Safety And Content Rules
 
 These protect the GitHub account that hosts the project. They are not optional.
 
-- Describe RenYing on its own terms. Never write that it copies, imitates or is based on another game, in code, comments, commits, docs or release notes.
+- Describe BladeShadow on its own terms. Never write that it copies, imitates or is based on another game, in code, comments, commits, docs or release notes.
 - Do not use other games' titles, characters or trademarked terms in the game or the docs. Use our own names for items, tiers and features.
 - No direct links to binaries or archives (`.dmg`, `.zip`, `.exe` and so on) in any Markdown file. Point to the Releases page instead.
 - Never commit secrets, API tokens, Worker keys, database exports, player data or personal email addresses.

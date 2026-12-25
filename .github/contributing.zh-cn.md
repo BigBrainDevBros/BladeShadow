@@ -4,7 +4,7 @@
 
 ## 谁可以合并
 
-项目在 `main` 上直接开发。只有维护者 Even（`AMFI-Disable`）和仓库协作者的拉取请求会合并。其他玩家和开发者可在[议题区](https://github.com/BigBrainDevBros/RenYing/issues)提出问题或想法。
+项目在 `main` 上直接开发。只有维护者 Even（`AMFI-Disable`）和仓库协作者的拉取请求会合并。其他玩家和开发者可在[议题区](https://github.com/BigBrainDevBros/BladeShadow/issues)提出问题或想法。
 
 ## 本地运行
 
@@ -20,7 +20,7 @@
 | 游戏逻辑 | `src/game/` 中对应的编号文件 |
 | 服务端与数据库 | `cloudflare/worker/` 下的模块，以及 `cloudflare/migrations/` 下的新迁移文件 |
 
-修改源码后运行 `python3 tools/build.py`，把源码和生成物一起提交。不要手改 `index.html`、`renying-offline.html`、`assets/qingfengxing.html`、`cloudflare/worker.js`、`cloudflare/migrations.gen.js` 或 `cloudflare/worker.bundle.js`。
+修改源码后运行 `python3 tools/build.py`，把源码和生成物一起提交。不要手改 `index.html`、`bladeshadow-offline.html`、`assets/qingfengxing.html`、`cloudflare/worker.js`、`cloudflare/migrations.gen.js` 或 `cloudflare/worker.bundle.js`。
 
 ## 验证与文档
 

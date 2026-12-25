@@ -1,6 +1,6 @@
-# Contributing To RenYing
+# Contributing To BladeShadow
 
-Thank you for contributing to `BigBrainDevBros/RenYing`.
+Thank you for contributing to `BigBrainDevBros/BladeShadow`.
 
 ## Development Workflow
 

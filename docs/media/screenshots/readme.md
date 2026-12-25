@@ -1,6 +1,6 @@
 # Screenshots
 
-In-game screenshots of RenYing at 1920×1080, taken in a browser from build 34e1a81 (v1.0.12). `en/` uses the English interface and `zh/` uses the Chinese interface.
+In-game screenshots of BladeShadow at 1920×1080, taken in a browser from build 34e1a81 (v1.0.12). `en/` uses the English interface and `zh/` uses the Chinese interface.
 
 - Fight shots come from the built-in AI exhibition mode (AI vs AI on the hardest level), the 16v16 and four-team modes, and Training mode. The frame-rate counter in the bottom-left corner was hidden; nothing else was edited.
 - Armory shots were taken on a local test server with a test account and test Ink. They show no real player data.

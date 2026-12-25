@@ -7,7 +7,7 @@
   index.html            联网版：GitHub Pages 和 server.py 都用它。支持免服务器直连和联机服务器，
                         音乐从 assets/music 下载，青锋行按需从 assets/qingfengxing.html 加载。
   assets/qingfengxing.html  青锋行（三维小游戏）：由 src/qfx/ 里的 page.html 和按编号排好的各个 .js 拼成。
-  renying-offline.html  离线版：一个文件就能玩（音乐、青锋行都打包在里面），双击打开，不能联机。
+  bladeshadow-offline.html  离线版：一个文件就能玩（音乐、青锋行都打包在里面），双击打开，不能联机。
   renying.html          旧网址，只放一个进入 index.html 的链接（不自动跳转）。
   cloudflare/worker.js        Worker source：cloudflare/worker/ 下按编号排好的各个 .js 拼成。
   cloudflare/worker.bundle.js  云端账号的 Cloudflare Worker：worker.js 加上武库规则（src/armory-core.js）和管理网页
@@ -361,7 +361,7 @@ def worker_bundle():
 def outputs():
     return {
         "index.html": page(offline=False),
-        "renying-offline.html": page(offline=True),
+        "bladeshadow-offline.html": page(offline=True),
         "renying.html": REDIRECT,
         "assets/qingfengxing.html": qfx_page(),
         "src/armory-core.js": armory_core_source(),

@@ -1,10 +1,10 @@
-# RenYing Roadmap
+# BladeShadow Roadmap
 
 This is an ambitious working draft, not a list of committed designs. Its direction comes from a conversation with the maintainer; unchecked items include both requested outcomes and ideas to investigate. Confirm open questions before making consequential design choices.
 
 ## Vision And Context
 
-- Polish RenYing as a fighting game for friends at school, grow it to a public audience, and develop a broad martial-arts game with many modes.
+- Polish BladeShadow as a fighting game for friends at school, grow it to a public audience, and develop a broad martial-arts game with many modes.
 - Aim for students to play regular matches during breaks. Approximately 30 students have tried the game and 25 returned; these are informal estimates, not measured retention.
 - Build on what players already enjoy: heroes' personalities, abilities, and movements, and the ability to play without needing a phone.
 - Protect the accessibility and speed of 3v3 relay (车轮战), currently around five minutes per match, and keep procedures minimal.

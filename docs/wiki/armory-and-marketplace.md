@@ -1,6 +1,6 @@
 # Armory And Marketplace / 武库与市场
 
-The armory (武库) is RenYing's cosmetic collection: hero skins and weapon looks. **Nothing in the armory changes how a hero plays**, and there is no real-money shop of any kind. Everything is bought with Ink earned by playing.
+The armory (武库) is BladeShadow's cosmetic collection: hero skins and weapon looks. **Nothing in the armory changes how a hero plays**, and there is no real-money shop of any kind. Everything is bought with Ink earned by playing.
 
 武库是刃影的外观收藏：侠客皮肤和武器外观。**武库里的东西不改变任何数值**，游戏里也没有任何真钱购买，所有东西都用玩游戏攒的墨锭换。
 

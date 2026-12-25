@@ -1,4 +1,4 @@
-# RenYing — Codebase Map & Full Hero Reference
+# BladeShadow — Codebase Map & Full Hero Reference
 
 > [!NOTE]
 > Refreshed for release `v1.1.0` (`VERSION = '1.1.0'`).
@@ -8,7 +8,7 @@
 
 ## 0. One-Paragraph Summary
 
-**RenYing (刃影)** is an ink-wash martial-arts fighting game that runs entirely in a browser tab. It is written in
+**BladeShadow (刃影)** is an ink-wash martial-arts fighting game that runs entirely in a browser tab. It is written in
 plain JavaScript against a single `<canvas>` (no framework, no bundler, no npm dependencies at runtime), with:
 
 * a deterministic 120 Hz fixed-step core supporting up to 32 simultaneous fighters and **rollback netcode** over WebRTC/PeerJS,
@@ -16,7 +16,7 @@ plain JavaScript against a single `<canvas>` (no framework, no bundler, no npm d
 * a second, separate 3D action-roguelike mini-game (**青锋行 / Qingfengxing**, three.js) embedded in an iframe and packed into the same build,
 * **20 playable heroes** across 6 archetypes, Heirloom dual-stance skins, 60 Combo Trials, 4/8/16-entrant Tournaments, Match Review 2.0, 9 orchestral music tracks, and headless simulation/balancing/audit suites under `tools/`.
 
-The pages at the repository root (`index.html`, `renying-offline.html`, `assets/qingfengxing.html`) are **generated**;
+The pages at the repository root (`index.html`, `bladeshadow-offline.html`, `assets/qingfengxing.html`) are **generated**;
 `src/` is the source of truth.
 
 ---
@@ -26,7 +26,7 @@ The pages at the repository root (`index.html`, `renying-offline.html`, `assets/
 | Path | Size | What it is |
 | :--- | ---: | :--- |
 | `index.html` | ~3.7 MB | **Generated** online build (GitHub Pages + Cloudflare Worker API). Loads music and Qingfengxing on demand. |
-| `renying-offline.html` | ~12 MB | **Generated** single-file offline build: music + Qingfengxing inlined as base64. Double-click and play. |
+| `bladeshadow-offline.html` | ~12 MB | **Generated** single-file offline build: music + Qingfengxing inlined as base64. Double-click and play. |
 | `renying.html` | 1.6 KB | **Generated** redirect stub for the old URL. |
 | `src/page.html` + `src/pages/` | ~109-line shell + 6 partials | HTML shell expanding `<!--@partial:pages/...-->`, `<!--@style-->`, `<!--@music-->`, `<!--@scripts-->`, `<!--@qfx-->` across 26 `.scr` screens. |
 | `src/style.css` + `src/styles/` | Modular CSS | Base tokens plus numbered per-page/feature modules (`20-*` through `87-shared-modal-host.css`, min 12px typography). |

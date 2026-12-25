@@ -1,4 +1,4 @@
-# RenYing Tactics System Architecture And Multi-Million-Frame Benchmarks
+# BladeShadow Tactics System Architecture And Multi-Million-Frame Benchmarks
 
 ## Overview
 
@@ -49,7 +49,7 @@ When `auto` is active (in both commander modes and 2v2 co-op), the engine scores
 
 ## Twenty-Hero Tactical Analysis And Empirical Profiles
 
-Every hero in RenYing has a dedicated `HERO_TACTIC_PROFILE` entry driving dynamic role allocation (`main`, `lure`, `peel`), optimal spacing, low-HP retreat thresholds, and stance modifiers. The table below combines each hero's structural profile with empirical performance across **2,385,151 simulated combat frames** (211–265 team matches per hero):
+Every hero in BladeShadow has a dedicated `HERO_TACTIC_PROFILE` entry driving dynamic role allocation (`main`, `lure`, `peel`), optimal spacing, low-HP retreat thresholds, and stance modifiers. The table below combines each hero's structural profile with empirical performance across **2,385,151 simulated combat frames** (211–265 team matches per hero):
 
 | Hero | ID | Archetype | Default Role | Spacing | Peel / Burst / Flank | Retreat HP | Empirical WR | Survival | Top Tactic (WR) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -128,7 +128,7 @@ Run command: `node tools/tests/tactics-bench.mjs` (raw dataset archived in `docs
 
 ## Verification Status
 
-- `python3 tools/build.py && python3 tools/build.py --check`: Passed (`index.html` and `renying-offline.html` synchronized)
+- `python3 tools/build.py && python3 tools/build.py --check`: Passed (`index.html` and `bladeshadow-offline.html` synchronized)
 - `node tools/checks/data-check.mjs --strict-copy`: Passed (zero missing or duplicate bilingual keys)
 - `node tools/tests/combat-test.mjs --sim`: Passed (all combat, commander, adaptive tactic, and strict mode visibility checks green)
 - `node tools/tests/rollback-test.mjs --offline`: Passed (deterministic offline build and rollback checks green)

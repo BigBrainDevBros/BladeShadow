@@ -3,7 +3,7 @@
 ## Big Picture / 总体
 
 - **No framework, no bundler, no runtime npm packages.** The game is vanilla JavaScript drawing on one `<canvas>`. Vendored libraries are only `assets/peerjs.min.js` (handshake) and `assets/three.min.js` (青锋行).
-- **Sources in `src/`, generated pages at the root.** `tools/build.py` (Python standard library only) joins the sources into `index.html` and `renying-offline.html`. GitHub Pages serves `index.html`.
+- **Sources in `src/`, generated pages at the root.** `tools/build.py` (Python standard library only) joins the sources into `index.html` and `bladeshadow-offline.html`. GitHub Pages serves `index.html`.
 - **Optional server.** A Cloudflare Worker with D1 handles accounts, saves, the armory economy, leaderboards, matchmaking, TURN credentials and the open world. The game works without it.
 
 ## Source Layout / 源码结构
@@ -43,7 +43,7 @@ python3 tools/build.py --check
 
 Fails if any generated file is out of date. CI runs it on every push.
 
-Never edit `index.html`, `renying-offline.html`, `assets/qingfengxing.html`, `cloudflare/worker.js`, `cloudflare/worker.bundle.js` or `cloudflare/migrations.gen.js` by hand.
+Never edit `index.html`, `bladeshadow-offline.html`, `assets/qingfengxing.html`, `cloudflare/worker.js`, `cloudflare/worker.bundle.js` or `cloudflare/migrations.gen.js` by hand.
 
 ## Adding Things / 加内容
 

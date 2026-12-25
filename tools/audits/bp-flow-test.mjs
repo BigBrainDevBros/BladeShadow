@@ -152,7 +152,7 @@ try {
     const out = PROF.armory;
     return {ok: !!document.getElementById('arBulkDone') && out.cases.c1 === 3 && out.cases.c2 === 2 && out.cases.c7 === 2 && out.cases.c8 === 1 && out.inv.length === 9, cases:out.cases, items:out.inv.length};
   })()`);
-  await loadGame(URL.replace(/[^/]*$/, 'renying-offline.html'));
+  await loadGame(URL.replace(/[^/]*$/, 'bladeshadow-offline.html'));
   await check('offline styles and draft without remote fonts', `(async () => { const css = [...document.styleSheets].filter(s => !s.href && s.ownerNode?.id !== 'bootCss').sort((a, b) => b.cssRules.length - a.cssRules.length)[0]; showScreen('single'); open2v2Modal('pp_cc'); document.getElementById('btn2v2GoLocal').click(); const until = Date.now() + 3500; while (Date.now() < until && currentScreen !== 'bp') { if (currentScreen === 'mapBriefing' && document.getElementById('mbContinueBtn')) document.getElementById('mbContinueBtn').click(); await new Promise(r => setTimeout(r, 100)); } return {ok: !!css && css.cssRules.length > 100 && currentScreen === 'bp' && !!BP && document.querySelectorAll('#bpGrid .bpcard').length === CHARS.length}; })()`);
 
   if (pageErrors.length) throw new Error('Uncaught browser errors: ' + pageErrors.join(' | '));

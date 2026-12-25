@@ -60,7 +60,7 @@ jobs:
           fi
           test -f index.html
           test -f renying.html
-          test -f renying-offline.html
+          test -f bladeshadow-offline.html
 
       - name: Verify Generated Pages Are Up To Date
         run: python3 tools/build.py --check

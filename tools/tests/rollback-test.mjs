@@ -476,9 +476,9 @@ if (runAll || args.includes('--qfx')) {
 }
 
 if (runAll || args.includes('--offline')) {
-  console.log('\n[3] Standalone Offline Build (renying-offline.html) Verification');
-  const offlinePath = ROOT + 'renying-offline.html';
-  assert(existsSync(offlinePath), 'renying-offline.html exists');
+  console.log('\n[3] Standalone Offline Build (bladeshadow-offline.html) Verification');
+  const offlinePath = ROOT + 'bladeshadow-offline.html';
+  assert(existsSync(offlinePath), 'bladeshadow-offline.html exists');
   const html = readFileSync(offlinePath, 'utf8');
   assert(html.includes('window.RENYING_BUILD={"offline":true}'), 'RENYING_BUILD offline flag is enabled');
   assert(html.includes('window.MUSIC_DATA={"'), 'Embedded base64 MP3 music tracks are bundled inline');

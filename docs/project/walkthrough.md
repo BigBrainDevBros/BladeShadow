@@ -1,9 +1,9 @@
-# 《刃影》(RenYing) 全历史演练与工程演进总录
-# (RenYing Complete Master Walkthrough & Engineering Chronicle)
+# 《刃影》(BladeShadow) 全历史演练与工程演进总录
+# (BladeShadow Complete Master Walkthrough & Engineering Chronicle)
 
 > **历史归档说明**：本文档记录早期 v1.x–v4.5 阶段的开发演练。文中提及的 Google Firebase / Cloud Firestore 与 `firestore.rules` 已被 **Cloudflare Worker + D1 + PresenceHub Durable Object**（见 `cloudflare/worker/`、`cloudflare/migrations/` 与 `docs/project/codebase-and-heroes.md`）彻底替代，当前正式版已升级至 20 位侠客。
 
-本演练文档汇编并整合了早期开发会话中关于《刃影》（RenYing）的**历史演练记录（Walkthroughs）**。内容涵盖从项目立项与工程规范初始化、核心战斗与页面深度优化、纯前端 WebRTC P2P 免服务器公网联机体系，到早期英雄专属骨骼动作、纯机制招式互动及挣脱平衡体系的完整演进全貌。
+本演练文档汇编并整合了早期开发会话中关于《刃影》（BladeShadow）的**历史演练记录（Walkthroughs）**。内容涵盖从项目立项与工程规范初始化、核心战斗与页面深度优化、纯前端 WebRTC P2P 免服务器公网联机体系，到早期英雄专属骨骼动作、纯机制招式互动及挣脱平衡体系的完整演进全貌。
 
 ---
 
@@ -29,7 +29,7 @@ flowchart TD
 ## 第一阶段：工程规范、模板对齐与自动化流水线
 *(来源归档：`c5d34a36-69ad-4056-b9bd-8cc554f9ee70/walkthrough.md`)*
 
-在工程初始化与仓库合规性审计中，《刃影》仓库（[`RenYing`](../..)）按照标准化规范完成了代码与文档全方位整顿：
+在工程初始化与仓库合规性审计中，《刃影》仓库（[`BladeShadow`](../..)）按照标准化规范完成了代码与文档全方位整顿：
 
 ### 1. 文档锚点与 Markdownlint 格式治理
 - **片段锚点对齐 (MD051)**：
@@ -49,7 +49,7 @@ flowchart TD
   1. **Python 3.12 语法编译**：`python3 -m py_compile server.py tools/build.py`。
   2. **Ruby YAML 严谨校验**：遍历并安全解析所有 `.github/**/*.{yml,yaml}` 配置。
   3. **全小写路径检查**：`git ls-files | grep '[A-Z]'` 严格阻断大小写混淆文件。
-  4. **游戏核心入口校验**：确保 `index.html`、`renying.html`、`renying-offline.html` 实体存在。
+  4. **游戏核心入口校验**：确保 `index.html`、`renying.html`、`bladeshadow-offline.html` 实体存在。
   5. **生成页面零漂移检查**：执行 `python3 tools/build.py --check`，确保单文件构建与源码强一致。
   6. **提交信息规范拦截**：严格正则匹配 `^[a-z]+: [a-z0-9]+ [a-z0-9]+ [a-z0-9]+$`。
 
@@ -93,7 +93,7 @@ flowchart TD
   - 对未达成的任务追加 **「前往」** 按钮，智能识别任务类型并直达目标界面（匹配排位、木人试炼等）。
 
 ### 5. 录像回放：导入与导出 (Replays: Export & Import)
-- **录像文件导出**：每个历史对局行均提供 **「导出」** 按钮，一键下载为标准的 JSON 文件（`RenYing-Replay-*.json`）。
+- **录像文件导出**：每个历史对局行均提供 **「导出」** 按钮，一键下载为标准的 JSON 文件（`BladeShadow-Replay-*.json`）。
 - **录像文件导入**：顶部新增 **「导入录像」** 按钮，支持载入本地 JSON 录像文件并在游戏中直接还原播放。
 
 ---
@@ -125,10 +125,10 @@ sequenceDiagram
 ### 1. 资产解耦与页面轻量化
 - **背景音乐分离**：将原本嵌入在 HTML 中的大体积音频抽出，独立存放在 [`assets/music/`](../../assets/music/)，使得在线版 [`index.html`](../../index.html) 从 6.5 MB 骤降至 **1.6 MB**，极大提升了弱网加载速度。
 - **PeerJS 本地化集成**：将 [`assets/peerjs.min.js`](../../assets/peerjs.min.js) 打包内嵌，消除外部不可靠 CDN 的网络超时与阻断风险。
-- **单一源码构建流水线**：由 [`tools/build.py`](../../tools/build.py) 统筹生成在线版 [`index.html`](../../index.html) 与全内嵌离线单文件 [`renying-offline.html`](../../renying-offline.html)。
+- **单一源码构建流水线**：由 [`tools/build.py`](../../tools/build.py) 统筹生成在线版 [`index.html`](../../index.html) 与全内嵌离线单文件 [`bladeshadow-offline.html`](../../bladeshadow-offline.html)。
 
 ### 2. 双模联机切换与环境自动探测
-- **环境自适应**：访问页面时自动探测宿主环境。在静态托管（`https://bigbraindevbros.github.io/RenYing/`）下默认激活 **WebRTC 免服务器直连**，杜绝了试图连接 `ws://127.0.0.1:8765` 导致的浏览器 Mixed Content 安全拦截。
+- **环境自适应**：访问页面时自动探测宿主环境。在静态托管（`https://bigbraindevbros.github.io/BladeShadow/`）下默认激活 **WebRTC 免服务器直连**，杜绝了试图连接 `ws://127.0.0.1:8765` 导致的浏览器 Mixed Content 安全拦截。
 - **低延迟 STUN 矩阵**：内置腾讯 QQ、小米、Cloudflare、Google 与 Twilio 多路 STUN 节点，大幅提升国内各运营商网络下的 NAT 穿透成功率。
 - **一键分享与 URL 直连**：生成纯字母 4 位友好房间码，支持一键复制房间链接；通过链接带参（`?room=XXXX`）打开即可全自动连接入房。
 - **状态机健壮性保障**：实现版本握手校验（版本不一致温和提示）、20 秒心跳静默超时判定、角色协商（房主/加入者隔离）及离开单人模式自动解绑，防止残留事件扰乱对局。
@@ -220,7 +220,7 @@ flowchart LR
 - **青锋初始与每周轮换**：
   - 新建存档或首次进入 GitHub Pages 在线版，默认仅解锁初始英雄 **青锋（Qing Feng）**。
   - 每周一 00:00 自动基于确定性时间戳周期轮换一名非初始英雄为 **每周限免（周免）**，玩家可无门槛体验。
-  - 独立单文件离线版（`renying-offline.html`）保持全部英雄完全开放，满足单机即开即玩的离线场景。
+  - 独立单文件离线版（`bladeshadow-offline.html`）保持全部英雄完全开放，满足单机即开即玩的离线场景。
 - **10 场联机胜利解锁基础英雄**：
   - 玩家通过 WebRTC P2P 点对点联机击败真人对手累计达 10 场后，系统自动触发专属庆贺金石音效与弹窗，免费解锁一名基础英雄（铁山或雷鸣）。
 - **墨锭经济与问剑阁招募**：

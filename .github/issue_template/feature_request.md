@@ -1,6 +1,6 @@
 ---
 name: Feature Request / 功能建议
-about: Suggest an idea or enhancement for RenYing
+about: Suggest an idea or enhancement for BladeShadow
 title: "[FEATURE] "
 labels: enhancement
 assignees: ''

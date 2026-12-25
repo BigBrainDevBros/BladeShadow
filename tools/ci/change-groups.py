@@ -50,7 +50,7 @@ def main():
             "index.html", "tools/build.py", "tools/tests/test.mjs",
         )) for path in paths),
         "offline": any(matches(path, ("src/qfx/", "src/data/", "src/game/", "src/ai/", "src/pages/", "assets/"), (
-            "renying-offline.html", "tools/build.py", "tools/tests/rollback-test.mjs",
+            "bladeshadow-offline.html", "tools/build.py", "tools/tests/rollback-test.mjs",
             "tools/tests/test.mjs",
         )) for path in paths),
     }

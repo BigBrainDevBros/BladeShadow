@@ -1,4 +1,4 @@
-# RenYing — Home Menu Motion And Flow Plan
+# BladeShadow — Home Menu Motion And Flow Plan
 
 > [!NOTE]
 > Written against the working tree at commit `351e61b` (`fix: resilient spawn runner`), game `VERSION = '4.5'`.
@@ -523,7 +523,7 @@ There is no Chrome/Chromium in this sandbox, so the change was verified with the
 harness that boots the generated page outside a browser:
 
 ```bash
-python3 tools/build.py            # regenerate index.html + renying-offline.html
+python3 tools/build.py            # regenerate index.html + bladeshadow-offline.html
 python3 tools/build.py --check    # CI's "generated pages up to date" gate
 node --check src/game.js          # syntax before anything else
 ```
