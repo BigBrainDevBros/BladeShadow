@@ -9,7 +9,6 @@ Object.assign(UI_COPY_EN, {
   "反应迟缓 · 初学练手": "Slow reactions · For beginners",
   "在哪打": "Where to Play",
   "同一台电脑": "Same Computer",
-  "全服匹配": "Online Matchmaking",
   "建房拿到房间号，发给朋友加入": "Create a room and send the room number to a friend",
   "旁观四个天道电脑打 2v2": "Watch four Transcendent AIs fight a 2v2",
   "你和一个电脑队友一队，对阵两个电脑。": "You and an AI teammate take on two AIs.",

@@ -143,7 +143,6 @@ Object.assign(UI_COPY_EN, {
   "月下对弈 · 3v3 联机擂台": "Moonlit Duel · 3v3 Tag PvP Portal",
   "3v3 车轮接力 · 毫秒回滚": "3v3 Tag Relay · Millisecond Rollback",
   "3v3 车轮战 · 赛季排位": "3v3 Tag · Ranked Season",
-  "房间对战 · 3v3 好友约战": "Friend Room · 3v3 Tag Duel",
   "纳刀 · 蓄势": "Sheathe · Gather strength",
   "居合突刺": "Iaido thrust",
   "残月剑气 · 追斩": "Crescent blades · Pursuit slashes",

@@ -25,7 +25,6 @@ Object.assign(UI_COPY_EN, {
   "青鸾": "Qing Luan",
   "赤焰": "Chi Yan",
   "幽冥": "You Ming",
-  "霸王": "Ba Wang",
   "风铃": "Feng Ling",
   "翠羽医扇": "Jade Feather Healer",
   "镇山玄卫": "Mountain Guardian",
