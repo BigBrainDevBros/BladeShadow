@@ -1,5 +1,5 @@
-# 发布 GitHub Pages：把游戏入口、离线版和资源拷到 _site 发布。
-# 网页入口必须是根目录的 index.html；挪动这几样文件要同时改这里。
+# Deploy GitHub Pages: stage game entrypoints, offline bundle, and assets into _site/.
+# Root entrypoint must remain index.html; update this workflow if runtime paths move.
 name: Deploy GitHub Pages
 
 on:
