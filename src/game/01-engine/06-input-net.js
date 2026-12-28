@@ -136,6 +136,30 @@ function secretThink(f, networkInput = false) {
   }
 }
 
+let devAutoBrain = null;
+function devAutoActive() {
+  return !!(typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.isAutoActive === 'function' && window.BB.dev.isAutoActive('bladeshadow'));
+}
+function devAutoThink(f) {
+  if (!devAutoActive() || (M.mode === 'net' && NET.isRanked) || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
+  const foe = foeOf(f);
+  if (!foe) return;
+  if (!devAutoBrain) devAutoBrain = new AIBrain(human[0], 'god');
+  try { devAutoBrain.think(f, foe); } catch (e) { /* keep loop safe */ }
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('DOMContentLoaded', () => {
+    if (window.BB && window.BB.dev && typeof window.BB.dev.mountAutoButton === 'function') {
+      window.BB.dev.mountAutoButton({
+        game: 'bladeshadow',
+        label: 'Auto',
+        position: 'bottom-left',
+        onToggle: (on) => { if (!on && human && human[0]) human[0].clear(); devAutoBrain = null; }
+      });
+    }
+  });
+}
+
 // --- Constants & State ---
 const NET = { role: null, open: false, spectating: false, remote: new Ctrl(), out: [], presses: [], presses2: [], forfeit: false, forfeitResult: '' };
 
