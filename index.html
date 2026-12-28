@@ -2,9 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0b1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="刃影">
 <meta name="author" content="Even, Luffy, Opus 5.5, Gemini 4 Argon">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="apple-touch-icon" href="assets/favicon.svg">
 <title>刃影</title>
 <!-- 刃影主页面的骨架：tools/build.py 把下面几个 @ 占位标记换成样式和脚本，生成根目录的 index.html（每个标记只能有一个）。
      @style 全部样式（src/style.css + src/styles/）；@music 背景音乐（只有离线版内嵌）；@scripts 游戏和各模块的脚本；@qfx 青锋行。
@@ -82,8 +88,8 @@ padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-
 :root[data-theme="dark"] { --bg: #0a0b1c; --ink: #efe8d8; }
 html { scroll-padding-top: env(safe-area-inset-top, 0px); }
 *, *::before, *::after { box-sizing: inherit; }
-html, body { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--ink); font-family: var(--body); overflow: hidden; -webkit-user-select: none; user-select: none; }
+html, body { height: 100%; height: 100dvh; margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); overflow: hidden; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 small { font-size: max(12px, 0.88em); }
 :where(button, input, select, textarea) { font-family: inherit; color: inherit; }
 :where(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, textarea) {
@@ -91,10 +97,11 @@ background-color: var(--panel); border: 1px solid var(--line); border-radius: va
 }
 :where(button, input, select, textarea, a):focus-visible { outline: 2px solid var(--p1); outline-offset: 2px; }
 #wrap { position: relative; width: 100%; height: 100%; }
-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
 canvas:focus, canvas:focus-visible { outline: none; }
 .scr {
-position: absolute; inset: 0; display: flex; overflow-y: auto;
+position: absolute; inset: 0; display: flex; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);
 background: radial-gradient(ellipse at center, rgba(8, 8, 22, 0.35), rgba(5, 5, 14, 0.8));
 opacity: 0; pointer-events: none; transition: opacity .4s ease, top .22s ease;
 }
@@ -4639,15 +4646,15 @@ background: rgba(111, 224, 255, 0.14);
 border: 1px solid rgba(111, 224, 255, 0.35);
 color: #9ff2ff;
 }
-.trial-leave-btn {
-padding: 4px 12px !important;
-font-size: 12px !important;
-border-color: rgba(248, 113, 113, 0.5) !important;
-color: #fecaca !important;
-background: rgba(248, 113, 113, 0.12) !important;
+.trial-hud .trial-leave-btn {
+padding: 4px 12px;
+font-size: 12px;
+border-color: rgba(248, 113, 113, 0.5);
+color: #fecaca;
+background: rgba(248, 113, 113, 0.12);
 white-space: nowrap;
 }
-.trial-leave-btn:hover { background: rgba(248, 113, 113, 0.24) !important; border-color: #f87171 !important; }
+.trial-hud .trial-leave-btn:hover { background: rgba(248, 113, 113, 0.24); border-color: #f87171; }
 .trial-steps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .trial-step { padding: 3px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); font-size: 12px; }
 .trial-step.is-cur { border: 1px solid #e9c46a; background: rgba(233, 196, 106, 0.22); color: #fbefcf; font-weight: 700; }
@@ -5376,6 +5383,8 @@ min-height: 44px;
 padding-left: 12px;
 padding-right: 12px;
 }
+input, select, textarea { font-size: max(16px, 1em); }
+button, a { touch-action: manipulation; }
 }
 @media (max-width: 1024px) {
 #settings .setlist { grid-template-columns: 1fr; }
@@ -5391,7 +5400,7 @@ padding-right: 12px;
 .sfx-caption {
 position: fixed;
 left: 50%;
-bottom: 58px;
+bottom: calc(58px + env(safe-area-inset-bottom, 0px));
 transform: translateX(-50%);
 z-index: 43;
 display: flex;
@@ -68590,5 +68599,7 @@ acStart();
 </script>
 <script>window.RYBoot&&RYBoot.p(0.97)</script>
 <script id="qfxData" type="application/octet-stream"></script>
+<a id="bb-portal-link" href="https://bbarcade.fun/bladeshadow/" target="_blank" rel="noopener" style="position:fixed;right:calc(10px + env(safe-area-inset-right, 0px));bottom:calc(8px + env(safe-area-inset-bottom, 0px));z-index:40;padding:3px 9px;border-radius:999px;background:rgba(14,16,38,.78);border:1px solid rgba(224,179,90,.42);color:#efe8d8;font:600 11px/1.2 'Noto Serif SC',system-ui,sans-serif;text-decoration:none;letter-spacing:.05em;opacity:.8">Big Brain Arcade</a>
+<script>(function(){var a=document.getElementById('bb-portal-link');if(!a)return;if(location.protocol==='file:'){a.style.display='none';return;}var h=location.hostname;if((window.BB&&window.BB.auth)||h==='bbarcade.fun'||h.endsWith('.bbarcade.fun')){a.href='../';a.target='_self';a.removeAttribute('rel');a.textContent='← Big Brain Arcade';}})();</script>
 </body>
 </html>

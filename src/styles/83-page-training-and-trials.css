@@ -451,15 +451,15 @@
   border: 1px solid rgba(111, 224, 255, 0.35);
   color: #9ff2ff;
 }
-.trial-leave-btn {
-  padding: 4px 12px !important;
-  font-size: 12px !important;
-  border-color: rgba(248, 113, 113, 0.5) !important;
-  color: #fecaca !important;
-  background: rgba(248, 113, 113, 0.12) !important;
+.trial-hud .trial-leave-btn {
+  padding: 4px 12px;
+  font-size: 12px;
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fecaca;
+  background: rgba(248, 113, 113, 0.12);
   white-space: nowrap;
 }
-.trial-leave-btn:hover { background: rgba(248, 113, 113, 0.24) !important; border-color: #f87171 !important; }
+.trial-hud .trial-leave-btn:hover { background: rgba(248, 113, 113, 0.24); border-color: #f87171; }
 .trial-steps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .trial-step { padding: 3px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); font-size: 12px; }
 .trial-step.is-cur { border: 1px solid #e9c46a; background: rgba(233, 196, 106, 0.22); color: #fbefcf; font-weight: 700; }
