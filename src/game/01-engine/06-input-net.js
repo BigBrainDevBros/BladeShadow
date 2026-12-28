@@ -147,17 +147,24 @@ function devAutoThink(f) {
   if (!devAutoBrain) devAutoBrain = new AIBrain(human[0], 'god');
   try { devAutoBrain.think(f, foe); } catch (e) { /* keep loop safe */ }
 }
+let devBtnMounted = false;
+function mountDevAutoBtn() {
+  if (devBtnMounted) return;
+  if (typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.mountAutoButton === 'function') {
+    devBtnMounted = true;
+    window.BB.dev.mountAutoButton({
+      game: 'bladeshadow',
+      label: 'Auto',
+      position: 'bottom-left',
+      onToggle: (on) => { if (!on && human && human[0]) human[0].clear(); devAutoBrain = null; }
+    });
+  }
+}
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  window.addEventListener('DOMContentLoaded', () => {
-    if (window.BB && window.BB.dev && typeof window.BB.dev.mountAutoButton === 'function') {
-      window.BB.dev.mountAutoButton({
-        game: 'bladeshadow',
-        label: 'Auto',
-        position: 'bottom-left',
-        onToggle: (on) => { if (!on && human && human[0]) human[0].clear(); devAutoBrain = null; }
-      });
-    }
-  });
+  mountDevAutoBtn();
+  window.addEventListener('bb:dev-ready', mountDevAutoBtn);
+  window.addEventListener('DOMContentLoaded', mountDevAutoBtn);
+  window.addEventListener('load', mountDevAutoBtn);
 }
 
 // --- Constants & State ---

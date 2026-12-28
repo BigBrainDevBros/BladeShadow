@@ -21001,9 +21001,11 @@ if (!foe) return;
 if (!devAutoBrain) devAutoBrain = new AIBrain(human[0], 'god');
 try { devAutoBrain.think(f, foe); } catch (e) { /* keep loop safe */ }
 }
-if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-window.addEventListener('DOMContentLoaded', () => {
-if (window.BB && window.BB.dev && typeof window.BB.dev.mountAutoButton === 'function') {
+let devBtnMounted = false;
+function mountDevAutoBtn() {
+if (devBtnMounted) return;
+if (typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.mountAutoButton === 'function') {
+devBtnMounted = true;
 window.BB.dev.mountAutoButton({
 game: 'bladeshadow',
 label: 'Auto',
@@ -21011,7 +21013,12 @@ position: 'bottom-left',
 onToggle: (on) => { if (!on && human && human[0]) human[0].clear(); devAutoBrain = null; }
 });
 }
-});
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+mountDevAutoBtn();
+window.addEventListener('bb:dev-ready', mountDevAutoBtn);
+window.addEventListener('DOMContentLoaded', mountDevAutoBtn);
+window.addEventListener('load', mountDevAutoBtn);
 }
 const NET = { role: null, open: false, spectating: false, remote: new Ctrl(), out: [], presses: [], presses2: [], forfeit: false, forfeitResult: '' };
 const localIdx = () => M.mode === 'net' && NET.role === 'client' ? 1 : 0;
