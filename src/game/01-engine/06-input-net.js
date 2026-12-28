@@ -141,7 +141,7 @@ function devAutoActive() {
   return !!(typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.isAutoActive === 'function' && window.BB.dev.isAutoActive('bladeshadow'));
 }
 function devAutoThink(f) {
-  if (!devAutoActive() || (M.mode === 'net' && NET.isRanked) || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
+  if (!devAutoActive() || M.mode === 'net' || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
   const foe = foeOf(f);
   if (!foe) return;
   if (!devAutoBrain) devAutoBrain = new AIBrain(human[0], 'god');
