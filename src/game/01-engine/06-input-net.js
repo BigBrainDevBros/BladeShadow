@@ -196,7 +196,12 @@ function syncDevAutoBtns() {
     const b = document.getElementById(id);
     if (!b) continue;
     b.hidden = !allowed;
-    b.classList.toggle('on', active);
+    if (id === 'pauseDevAutoBtn' || id === 'endDevAutoBtn') {
+      b.classList.toggle('go', active);
+      b.classList.toggle('ghost', !active);
+    } else {
+      b.classList.toggle('on', active);
+    }
     b.setAttribute('aria-pressed', active ? 'true' : 'false');
     if (!b._devAutoWired) {
       b._devAutoWired = true;
