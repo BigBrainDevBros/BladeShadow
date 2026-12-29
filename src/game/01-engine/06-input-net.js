@@ -137,8 +137,13 @@ function secretThink(f, networkInput = false) {
 }
 
 let devAutoBrain = null;
+let devAutoTimer = null;
+let devAutoEndTicks = 0;
+function devAutoEnabled() {
+  return !!(typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.isAutoEnabled === 'function' && window.BB.dev.isAutoEnabled('bladeshadow'));
+}
 function devAutoActive() {
-  return !!(typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.isAutoActive === 'function' && window.BB.dev.isAutoActive('bladeshadow'));
+  return !!(devAutoEnabled() && typeof window.BB.dev.isAutoActive === 'function' && window.BB.dev.isAutoActive('bladeshadow'));
 }
 function devAutoThink(f) {
   if (!devAutoActive() || M.mode === 'net' || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
@@ -147,24 +152,80 @@ function devAutoThink(f) {
   if (!devAutoBrain) devAutoBrain = new AIBrain(human[0], 'god');
   try { devAutoBrain.think(f, foe); } catch (e) { /* keep loop safe */ }
 }
-let devBtnMounted = false;
-function mountDevAutoBtn() {
-  if (devBtnMounted) return;
-  if (typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.mountAutoButton === 'function') {
-    devBtnMounted = true;
-    window.BB.dev.mountAutoButton({
-      game: 'bladeshadow',
-      label: 'Auto',
-      position: 'bottom-left',
-      onToggle: (on) => { if (!on && human && human[0]) human[0].clear(); devAutoBrain = null; }
-    });
+function devAutoStep() {
+  if (!devAutoActive()) return;
+  const el = (id) => document.getElementById(id);
+  const on = (id) => { const n = el(id); return !!(n && n.classList.contains('on')); };
+  // Never automate online multiplayer rooms or matches
+  if (M.mode === 'net' || on('netp')) return;
+  if (on('langPrompt') && el('lpPickZh')) { el('lpPickZh').click(); return; }
+  if (on('tutask') && el('tutNo')) { el('tutNo').click(); return; }
+  if (on('menu') && el('mPlay')) { el('mPlay').click(); return; }
+  if (on('single') && el('goBtn')) { el('goBtn').click(); return; }
+  if (on('mapBriefing') && el('mbContinueBtn')) { el('mbContinueBtn').click(); return; }
+  if (on('bp')) {
+    const go = el('bpGo');
+    if (go && !go.disabled) { go.click(); return; }
+    const pick = document.querySelector('#bpGrid button:not([disabled])');
+    if (pick) { pick.click(); return; }
+    return;
+  }
+  if (on('towerModal')) {
+    const c = document.querySelector('#towerChoices button');
+    if (c) { c.click(); return; }
+  }
+  if (on('sagaTalk') && el('sagaTalk')) { el('sagaTalk').click(); return; }
+  if (on('end')) {
+    devAutoEndTicks++;
+    if (devAutoEndTicks >= 2 && el('againBtn')) { devAutoEndTicks = 0; el('againBtn').click(); }
+    return;
+  }
+  if (on('forestEnd')) {
+    const nx = el('feNext');
+    if (nx && !nx.disabled && !nx.hidden) { nx.click(); return; }
+    if (el('feAgain')) { el('feAgain').click(); return; }
+  }
+  devAutoEndTicks = 0;
+}
+function syncDevAutoBtns() {
+  if (typeof document === 'undefined') return;
+  const allowed = devAutoEnabled();
+  const active = allowed && devAutoActive();
+  const ids = ['topDevAutoBtn', 'pauseDevAutoBtn', 'endDevAutoBtn', 'hudDevAutoBtn'];
+  for (const id of ids) {
+    const b = document.getElementById(id);
+    if (!b) continue;
+    b.hidden = !allowed;
+    b.classList.toggle('on', active);
+    b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    if (!b._devAutoWired) {
+      b._devAutoWired = true;
+      b.addEventListener('click', () => {
+        if (!devAutoEnabled()) return;
+        const next = window.BB.dev.setAutoActive('bladeshadow', !devAutoActive());
+        if (!next && human && human[0]) human[0].clear();
+        devAutoBrain = null;
+        syncDevAutoBtns();
+      });
+    }
+  }
+  if (active && !devAutoTimer) devAutoTimer = setInterval(devAutoStep, 450);
+  else if (!active && devAutoTimer) { clearInterval(devAutoTimer); devAutoTimer = null; devAutoEndTicks = 0; }
+}
+let devAutoHooked = false;
+function initDevAuto() {
+  syncDevAutoBtns();
+  if (devAutoHooked) return;
+  if (typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.onChange === 'function') {
+    devAutoHooked = true;
+    window.BB.dev.onChange(syncDevAutoBtns);
   }
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  mountDevAutoBtn();
-  window.addEventListener('bb:dev-ready', mountDevAutoBtn);
-  window.addEventListener('DOMContentLoaded', mountDevAutoBtn);
-  window.addEventListener('load', mountDevAutoBtn);
+  initDevAuto();
+  window.addEventListener('bb:dev-ready', initDevAuto);
+  window.addEventListener('DOMContentLoaded', initDevAuto);
+  window.addEventListener('load', initDevAuto);
 }
 
 // --- Constants & State ---
