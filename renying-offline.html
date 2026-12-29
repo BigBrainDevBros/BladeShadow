@@ -42229,7 +42229,7 @@ const gLow = curG < maxG * 0.3;
 const hpTxt = `${Math.max(0, Math.round(f.hp))}/${f.maxHp}`;
 const gTxt = `${cvT('势')} ${curG}`;
 let fTag = '';
-if (f.ctrl === human[0]) fTag = ' [1P]';
+if (f.ctrl === human[0]) fTag = ' [1P]' + ((typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.isAuthorized === 'function' && window.BB.dev.isAuthorized()) ? ' [DEV]' : '');
 else if (f.ctrl === human[1] && (M.subMode === 'pp_cc' || M.subMode === 'pp_pp')) fTag = ' [2P]';
 else if (f === C && M.subMode === 'p_cc') fTag = ' [队友]';
 else if (f.ctrl === human[2]) fTag = ' [3P]';
