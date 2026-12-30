@@ -106,7 +106,8 @@
     <div class="home-kicker"><span class="season-tag" id="homeSeason">第二赛季</span><span id="homeSeasonTxt">11.22 – 12.22 · 段位排位开启</span><span class="home-online-pill" id="homeOnlinePill" title="全服在线侠士"><span class="home-online-dot"></span><span id="homeOnlineCount">全服 — 人在线</span></span><button class="home-evt-pill" id="homeEvt" type="button" hidden>活动：全皮肤限免 · <span id="homeEvtLeft"></span></button></div>
     <div class="mtitle"><h1><span>刃</span><span>影</span></h1><span class="seal">月下一决</span></div>
     <p class="home-tag">二十位侠客 · 回滚联机 · 赛季排位</p>
-    <div class="home-side">
+    <button class="home-side-toggle" id="homeSideToggle" type="button" aria-expanded="false" aria-controls="homeSide">活动与任务 ▾</button>
+    <div class="home-side" id="homeSide">
       <button class="home-card home-gboss tn-online" id="homeGboss" type="button" hidden>
         <span class="hc-kicker">天魔讨伐 · 全服共斗</span>
         <span class="hc-txt"><b id="homeGbossT"></b><small id="homeGbossS"></small></span>
@@ -148,4 +149,5 @@
       <nav aria-label="AMFI World"><a href="https://amfi-disable.github.io/">AMFI World</a> · <a href="https://amfi-disable.github.io/#arcade">AMFI Arcade</a></nav>
     </div>
     <p class="touch">这游戏得用键盘和鼠标，请在电脑上打开。</p>
+    <script>(function(){var b=document.getElementById('homeSideToggle'),s=document.getElementById('homeSide');if(!b||!s)return;b.addEventListener('click',function(){var on=s.classList.toggle('open');b.setAttribute('aria-expanded',on?'true':'false');b.textContent=on?'收起活动 ▴':'活动与任务 ▾';});})();</script>
   </div>
