@@ -146,9 +146,12 @@ function devAutoActive() {
   return !!(devAutoEnabled() && typeof window.BB.dev.isAutoActive === 'function' && window.BB.dev.isAutoActive('bladeshadow'));
 }
 function devAutoThink(f) {
-  if (!devAutoActive() || M.mode === 'net' || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
+  if (!devAutoActive() || M.mode === 'net' || (typeof NET !== 'undefined' && NET.isRanked) || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
   const foe = foeOf(f);
   if (!foe) return;
+  if (f.meter >= 100 && foe.hp > 0 && Math.abs(f.x - foe.x) < 280) {
+    try { f.press('ult'); return; } catch (e) { /* fall through */ }
+  }
   if (!devAutoBrain) devAutoBrain = new AIBrain(human[0], 'god');
   try { devAutoBrain.think(f, foe); } catch (e) { /* keep loop safe */ }
 }
@@ -156,8 +159,9 @@ function devAutoStep() {
   if (!devAutoActive()) return;
   const el = (id) => document.getElementById(id);
   const on = (id) => { const n = el(id); return !!(n && n.classList.contains('on')); };
-  // Never automate online multiplayer rooms or matches
-  if (M.mode === 'net' || on('netp')) return;
+  // Never automate online multiplayer or ranked matches
+  if (M.mode === 'net' || (typeof NET !== 'undefined' && NET.isRanked) || on('netp')) return;
+  if (on('pause') && el('pRes')) { el('pRes').click(); return; }
   if (on('langPrompt') && el('lpPickZh')) { el('lpPickZh').click(); return; }
   if (on('tutask') && el('tutNo')) { el('tutNo').click(); return; }
   if (on('menu') && el('mPlay')) { el('mPlay').click(); return; }

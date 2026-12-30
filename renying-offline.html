@@ -616,6 +616,11 @@ letter-spacing: 0.06em; cursor: pointer; touch-action: manipulation;
 .home-side:not(.open) { display: none !important; }
 .home-tag, #homeSeasonTxt, .menuscr .ver, .mcard .ms { display: none !important; }
 }
+#topDevAutoBtn.on, #hudDevAutoBtn.on {
+background: linear-gradient(180deg, #b5282d, #8a1b1f);
+border-color: #e0b35a;
+color: #fbefcf;
+}
 .ui-state { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); color: var(--dim); font-size: var(--fs-sm); line-height: 1.6; padding: var(--sp-3) var(--sp-2); text-align: center; }
 .ui-state-ic { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .7; }
 .ui-empty .ui-state-ic { border-style: dashed; }
@@ -21020,9 +21025,12 @@ function devAutoActive() {
 return !!(devAutoEnabled() && typeof window.BB.dev.isAutoActive === 'function' && window.BB.dev.isAutoActive('bladeshadow'));
 }
 function devAutoThink(f) {
-if (!devAutoActive() || M.mode === 'net' || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
+if (!devAutoActive() || M.mode === 'net' || (typeof NET !== 'undefined' && NET.isRanked) || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
 const foe = foeOf(f);
 if (!foe) return;
+if (f.meter >= 100 && foe.hp > 0 && Math.abs(f.x - foe.x) < 280) {
+try { f.press('ult'); return; } catch (e) { /* fall through */ }
+}
 if (!devAutoBrain) devAutoBrain = new AIBrain(human[0], 'god');
 try { devAutoBrain.think(f, foe); } catch (e) { /* keep loop safe */ }
 }
@@ -21030,7 +21038,8 @@ function devAutoStep() {
 if (!devAutoActive()) return;
 const el = (id) => document.getElementById(id);
 const on = (id) => { const n = el(id); return !!(n && n.classList.contains('on')); };
-if (M.mode === 'net' || on('netp')) return;
+if (M.mode === 'net' || (typeof NET !== 'undefined' && NET.isRanked) || on('netp')) return;
+if (on('pause') && el('pRes')) { el('pRes').click(); return; }
 if (on('langPrompt') && el('lpPickZh')) { el('lpPickZh').click(); return; }
 if (on('tutask') && el('tutNo')) { el('tutNo').click(); return; }
 if (on('menu') && el('mPlay')) { el('mPlay').click(); return; }

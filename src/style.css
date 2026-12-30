@@ -585,3 +585,8 @@
     .home-side:not(.open) { display: none !important; }
     .home-tag, #homeSeasonTxt, .menuscr .ver, .mcard .ms { display: none !important; }
   }
+  #topDevAutoBtn.on, #hudDevAutoBtn.on {
+    background: linear-gradient(180deg, #b5282d, #8a1b1f);
+    border-color: #e0b35a;
+    color: #fbefcf;
+  }
