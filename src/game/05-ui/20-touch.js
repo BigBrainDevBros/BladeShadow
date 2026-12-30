@@ -83,5 +83,46 @@ if (TOUCH) {
   $id('tPause').addEventListener('click', () => { if (M.mode !== 'net' && M.phase !== 'end') { paused = true; showScreen('pause'); } });
   $id('tDummy').addEventListener('click', () => dummyBarShow(true));
   document.addEventListener('touchstart', () => initAudio(), { passive: true });
+
+  // Flick up from attack/skill button when Ultimate meter is full to cast Ultimate
+  for (const sel of ['#touchUI [data-a="atk"]', '#touchUI [data-a="skill1"]', '#touchUI [data-a="skill2"]']) {
+    const btn = document.querySelector(sel);
+    if (!btn) continue;
+    let y0 = null;
+    btn.addEventListener('pointerdown', e => { y0 = e.clientY; }, { passive: true });
+    btn.addEventListener('pointermove', e => {
+      if (y0 === null) return;
+      if (y0 - e.clientY > 42) {
+        y0 = null;
+        const me = [A, B][localIdx()];
+        if (me && me.meter >= 100) { haptic(18); human[0].press('ult'); }
+      }
+    }, { passive: true });
+    const clr = () => { y0 = null; };
+    btn.addEventListener('pointerup', clr, { passive: true });
+    btn.addEventListener('pointercancel', clr, { passive: true });
+  }
+
+  // Right-half horizontal flick on canvas triggers directional dodge during active fights
+  const cv = $id('c');
+  if (cv) {
+    let flick = null;
+    cv.addEventListener('touchstart', e => {
+      if (!document.body.classList.contains('touch-game-active') || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (t.clientX > window.innerWidth * 0.45) flick = { x: t.clientX, y: t.clientY, t: Date.now() };
+    }, { passive: true });
+    cv.addEventListener('touchend', e => {
+      if (!flick || !e.changedTouches.length) { flick = null; return; }
+      const t = e.changedTouches[0];
+      const dx = t.clientX - flick.x, dy = t.clientY - flick.y, dt = Date.now() - flick.t;
+      flick = null;
+      if (dt < 240 && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        human[0].held.aim = dx > 0 ? 1 : -1;
+        haptic(10);
+        human[0].press('dodge');
+      }
+    }, { passive: true });
+  }
 }
 
