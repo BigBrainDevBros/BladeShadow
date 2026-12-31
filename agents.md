@@ -78,6 +78,12 @@ Run `ruby .github/scripts/check-pilot.rb RenYing` from the workspace root after 
 - Only merge or approve pull requests from the maintainer (GitHub `AMFI-Disable`) or repository collaborators. Do not merge, approve or copy changes from anyone else's pull request.
 - Never create tags, GitHub Releases or published packages unless a maintainer asks for it in so many words.
 
+## Diagnostics, Issue Triage, And Changelog
+
+- When integrated into BBArcade, report unexpected runtime or AUTO Mode failures via `BB.diag` (introduced by Even) with strict secret and PII scrubbing.
+- Categorize bug reports and player feedback using `game:bladeshadow`, `type:*`, `severity:*`, and `priority:*` labels with deduplication fingerprints.
+- Record verified user-facing releases in `BBArcade/site-kit/changelog/changelog.json` with accurate contributor attribution.
+
 ## Server And Data
 
 - The maintainer deploys the Worker and D1. If a change needs a redeploy, say so in the changelog entry (`docs/history/changelog.md`) ("Needs a Worker redeploy.").
