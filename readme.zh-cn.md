@@ -17,7 +17,7 @@
 
 **[English](readme.md)** • **[简体中文](readme.zh-cn.md)** • **[Wiki](https://github.com/BigBrainDevBros/RenYing/wiki)**
 
-[Big Brain Arcade](https://bbarcade.fun/) · [在 Big Brain Arcade 游玩](https://bbarcade.fun/bladeshadow/) · [AMFI World](https://amfi-disable.github.io/)
+[Big Brain Arcade](https://bbarcade.fun/) · [在 Big Brain Arcade 游玩](https://bbarcade.fun/bladeshadow/) · [BBArcade 更新日志](https://bbarcade.fun/changelog/?game=bladeshadow) · [AMFI World](https://amfi-disable.github.io/)
 
 </div>
 

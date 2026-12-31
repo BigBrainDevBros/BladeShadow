@@ -80,9 +80,9 @@ Run `ruby .github/scripts/check-pilot.rb RenYing` from the workspace root after 
 
 ## Diagnostics, Issue Triage, And Changelog
 
-- When integrated into BBArcade, report unexpected runtime or AUTO Mode failures via `BB.diag` (introduced by Even) with strict secret and PII scrubbing.
+- When integrated into BBArcade, report unexpected runtime or AUTO Mode failures via `BB.diag` (introduced by `AMFI-Disable`) with strict secret and PII scrubbing.
 - Categorize bug reports and player feedback using `game:bladeshadow`, `type:*`, `severity:*`, and `priority:*` labels with deduplication fingerprints.
-- Record verified user-facing releases in `BBArcade/site-kit/changelog/changelog.json` with accurate contributor attribution.
+- Record verified user-facing releases in `BBArcade/site-kit/changelog/changelog.json` under the unified `v1.0.0` baseline with chronological `blocks[]`, consolidated summaries, and color-coded GitHub usernames (e.g., `AMFI-Disable`, `LuffyXing55`).
 
 ## Server And Data
 
