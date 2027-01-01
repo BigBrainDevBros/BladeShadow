@@ -51,9 +51,16 @@ function skinUltName(fOrKey) {
   const sk = skKey && SKINS[skKey];
   return (sk && sk.skillNames && sk.skillNames.ult) || '';
 }
+function bbDevUnlockAll() {
+  try {
+    const d = typeof window !== 'undefined' && window.BB && window.BB.dev;
+    if (!d) return false;
+    return typeof d.isUnlockAllActive === 'function' ? !!d.isUnlockAllActive() : !!(typeof d.isAuthorized === 'function' && d.isAuthorized());
+  } catch (e) { return false; }
+}
 function freeSkinEvent(now = Date.now()) { return now >= FREE_SKIN_EVENT.start && now < FREE_SKIN_EVENT.end; }
 function freeSkinDaysLeft() { return Math.max(0, Math.ceil((FREE_SKIN_EVENT.end - Date.now()) / 86400e3)); }
-function skinOwned(k) { return !k || (PROF.skins || []).includes(k) || OFFLINE_BUILD || (freeSkinEvent() && !(SKINS[k] && SKINS[k].cs)); }
+function skinOwned(k) { return !k || (PROF.skins || []).includes(k) || OFFLINE_BUILD || bbDevUnlockAll() || (freeSkinEvent() && !(SKINS[k] && SKINS[k].cs)); }
 function bestSkin(id) {
   let best = '', bw = 0;
   for (const [k, v] of Object.entries(SKINS)) {
@@ -160,7 +167,7 @@ function applyProfile(p, opts) {
     const zod = new Set(getZodiacSkinKeys());
     PROF.skins = (PROF.skins || []).filter(k => !zod.has(k));
   }
-  if (!OFFLINE_BUILD && !freeSkinEvent() && PROF.equip) {
+  if (!OFFLINE_BUILD && !bbDevUnlockAll() && !freeSkinEvent() && PROF.equip) {
     const ownedSkins = new Set(PROF.skins || []);
     for (const [cid, sk] of Object.entries(PROF.equip)) {
       if (sk && !ownedSkins.has(sk)) delete PROF.equip[cid];

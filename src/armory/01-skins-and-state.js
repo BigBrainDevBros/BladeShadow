@@ -246,34 +246,53 @@
   if (PRE_ARMORY && typeof PRE_ARMORY === 'object') setTimeout(() => { if (!ST && MODE !== 'server') { loadLocal(PRE_ARMORY); migrateLocal(); } }, 0);
 
 // --- Internal Helpers ---
-  function unlockOfflineArmory(s) {
+  const devUnlockOn = () => {
+    try {
+      return !!(window.BB && window.BB.dev && (
+        (typeof window.BB.dev.isUnlockAllActive === 'function' && window.BB.dev.isUnlockAllActive()) ||
+        (typeof window.BB.dev.isAuthorized === 'function' && window.BB.dev.isAuthorized())
+      ));
+    } catch (e) { return false; }
+  };
+  function unlockOfflineArmory(s, src = 'offline') {
     s.badgeGift = 1;
-    s.badgeOwned = Object.fromEntries(Object.keys(C.BADGES).map(id => [id, 'purpgold']));
+    s.badgeOwned = Object.fromEntries(Object.keys(C.BADGES || {}).map(id => [id, 'purpgold']));
+    s.petOwned = Object.fromEntries(Object.keys(C.PETS || {}).map(id => [id, 'immortal']));
     s.badgeSigils = Math.max(99, s.badgeSigils || 0);
-    s.heroKOs = Object.fromEntries(C.HERO_IDS.map(id => [id, Math.max(300, s.heroKOs[id] || 0)]));
-    s.stances = Object.fromEntries(C.HERO_IDS.map(id => [id, 1]));
-    const equipped = new Set(Object.values(s.badgeEquip));
-    const freeHeroes = C.HERO_IDS.filter(id => !s.badgeEquip[id]);
-    for (const id of Object.keys(C.BADGES)) {
-      if (equipped.has(id)) continue;
-      const hero = freeHeroes.shift();
-      if (!hero) break;
-      s.badgeEquip[hero] = id;
-      equipped.add(id);
+    s.heroKOs = Object.fromEntries(C.HERO_IDS.map(id => [id, Math.max(300, (s.heroKOs && s.heroKOs[id]) || 0)]));
+    if (src === 'offline') {
+      s.stances = Object.fromEntries(C.HERO_IDS.map(id => [id, 1]));
+      const equipped = new Set(Object.values(s.badgeEquip));
+      const freeHeroes = C.HERO_IDS.filter(id => !s.badgeEquip[id]);
+      for (const id of Object.keys(C.BADGES)) {
+        if (equipped.has(id)) continue;
+        const hero = freeHeroes.shift();
+        if (!hero) break;
+        s.badgeEquip[hero] = id;
+        equipped.add(id);
+      }
+    }
+    s.skillUnlocks = s.skillUnlocks || {};
+    for (const id of C.HERO_IDS) {
+      s.skillUnlocks[id] = { q: ['std', 'swift', 'heavy'], r: ['std', 'swift', 'heavy'], e: ['std', 'swift', 'heavy'] };
     }
     const env = envBase();
     for (const key of Object.keys(C.ITEM)) {
-      if (!s.inv.some(item => item.k === key)) C.addItem(s, C.mkItem(s, key, 'offline', rnd, { st: -1, t: NOW() }), env);
+      if (!s.inv.some(item => item.k === key)) C.addItem(s, C.mkItem(s, key, src, rnd, { st: -1, t: NOW() }), env);
     }
-    PROF.skins = Object.keys(SKINS);
+    if (typeof CHARS !== 'undefined' && Array.isArray(CHARS)) {
+      PROF.owned = Array.from(new Set([...(PROF.owned || []), ...CHARS.map(c => c.id)]));
+    }
+    PROF.skins = Array.from(new Set([...(PROF.skins || []), ...Object.keys(SKINS)]));
     try { localStorage.setItem('renying-equip', JSON.stringify(PROF.equip || {})); } catch (e) {}
     return s;
   }
   function loadLocal(v, force) {
     const u = user(); UID = u ? String(u.uid || u.name || '') : '';
-    if (OFFLINE_BUILD) {
+    if (OFFLINE_BUILD || devUnlockOn()) {
+      if (!UID) UID = 'bb-dev';
       const data = v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([key]) => key !== 'sig')) : null;
-      ST = unlockOfflineArmory(C.normalize(data || C.blank(), envBase()));
+      ST = unlockOfflineArmory(C.normalize(data || C.blank(), envBase()), OFFLINE_BUILD ? 'offline' : 'dev');
       SIG = sigOf(ST); MODE = 'local';
       return;
     }
@@ -295,7 +314,7 @@
   }
 
 // --- Module Execution ---
-  if (OFFLINE_BUILD) loadLocal(PRE_ARMORY);
+  if (OFFLINE_BUILD || devUnlockOn()) loadLocal(PRE_ARMORY);
 
 // --- Internal Helpers ---
   function migrateLocal() {
@@ -337,6 +356,13 @@
   }
   async function connect(force) {   // 云端账号先问服务器支不支持武库；支持就由服务器管
     const u = user();
+    if (devUnlockOn()) {
+      UID = (u && String(u.uid || u.name || '')) || 'bb-dev';
+      const base = ST ? JSON.parse(JSON.stringify(ST)) : (LOCAL_V && typeof LOCAL_V === 'object' ? Object.fromEntries(Object.entries(LOCAL_V).filter(([k]) => k !== 'sig')) : null);
+      ST = unlockOfflineArmory(C.normalize(base || C.blank(), envBase()), 'dev');
+      SIG = sigOf(ST); MODE = 'local';
+      return;
+    }
     if (!u || PROF.guest) { ST = null; MODE = 'none'; return; }
     UID = String(u.uid || u.name || '');
     if (!cloudOn()) { if (!ST) loadLocal(undefined); MODE = 'local'; migrateLocal(); return; }

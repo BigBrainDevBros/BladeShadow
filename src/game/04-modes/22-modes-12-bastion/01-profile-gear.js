@@ -132,6 +132,13 @@ function bastionProfile() {
   if (!(BASTION_PROF.level >= 1)) BASTION_PROF.level = 1;
   if (!(BASTION_PROF.xp >= 0)) BASTION_PROF.xp = 0;
   if (!Array.isArray(BASTION_PROF.bag)) BASTION_PROF.bag = d.bag;
+  if (typeof bbDevUnlockAll === 'function' && bbDevUnlockAll() && typeof BASTION_COMPANIONS !== 'undefined') {
+    const cur = Array.isArray(BASTION_PROF.comp.unlocked) ? BASTION_PROF.comp.unlocked : [];
+    for (const c of BASTION_COMPANIONS) {
+      if (!cur.includes(c.id)) cur.push(c.id);
+    }
+    BASTION_PROF.comp.unlocked = cur;
+  }
   return BASTION_PROF;
 }
 

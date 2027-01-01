@@ -407,7 +407,7 @@ function scTick(f, foe) {
   if (scReso(f, 'feng')) f.dashCD = Math.max(0, f.dashCD - STEP * 0.25);
 }
 
-function scLegendUnlocked() { const n = typeof gbossKills === 'function' ? gbossKills() : 0; return SCROLLS.filter(s => s.r === 'l').slice(0, n).map(s => s.id); }
+function scLegendUnlocked() { if (typeof bbDevUnlockAll === 'function' && bbDevUnlockAll()) return SCROLLS.filter(s => s.r === 'l').map(s => s.id); const n = typeof gbossKills === 'function' ? gbossKills() : 0; return SCROLLS.filter(s => s.r === 'l').slice(0, n).map(s => s.id); }
 function scPool(heroId) {
   const legend = new Set(scLegendUnlocked());
   return SCROLLS.filter(s => (!s.h || s.h === heroId) && (s.r !== 'l' || legend.has(s.id)));

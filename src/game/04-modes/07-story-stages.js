@@ -72,7 +72,7 @@ let STAGE_STARS = {};
 try { STAGE_STARS = JSON.parse(localStorage.getItem('renying-stage') || '{}') || {}; } catch (e) {}
 
 // --- Internal Helpers ---
-function stageOpen(c, l) { return (c === 0 && l === 0) || l === 0 || !!STAGE_STARS[l > 0 ? stageId(c, l - 1) : stageId(c - 1, 4)]; }
+function stageOpen(c, l) { return (typeof bbDevUnlockAll === 'function' && bbDevUnlockAll()) || (c === 0 && l === 0) || l === 0 || !!STAGE_STARS[l > 0 ? stageId(c, l - 1) : stageId(c - 1, 4)]; }
 
 // --- Constants & State ---
 let STAGE = null, stageCh = -1;
