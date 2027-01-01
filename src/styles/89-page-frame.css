@@ -1,13 +1,17 @@
 /* src/styles/89-page-frame.css — 89 Page Frame stylesheet. */
 
 :root {
-  --page-gap: var(--sp-6);
-  --page-w: 1240px;
+  --page-gap: var(--sp-5);
+  --page-w: min(1480px, 96vw);
   --page-dim: rgba(239, 232, 216, 0.74);
 }
-@media (min-width: 1680px) { :root { --page-w: 1560px; } }
-@media (min-width: 2200px) { :root { --page-w: 2000px; } }
-@media (max-width: 760px) { :root { --page-gap: var(--sp-2); } }
+@media (min-width: 1680px) { :root { --page-w: min(1760px, 95vw); } }
+@media (min-width: 2200px) { :root { --page-w: min(2160px, 94vw); } }
+@media (max-width: 900px) { :root { --page-w: 100%; --page-gap: var(--sp-2); } }
+@media (max-height: 640px) { :root { --page-gap: var(--sp-2); } }
+#lb .lb-tabs button,
+#armory .ar-tabs button,
+#lb .lb-head-row .lb-back { white-space: nowrap; word-break: keep-all; }
 
 #lb > .panel,
 #tasks > .panel,
