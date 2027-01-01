@@ -116,3 +116,4 @@ These protect the GitHub account that hosts the project. They are not optional.
 4. All new or changed paths are lowercase.
 5. No secrets, binary links, output folders or other games' terms were added.
 6. Nothing was tagged, released or deployed without a maintainer's request.
+7. Increment version numbers at most once per calendar day (`YYYY-MM-DD`), consolidating all same-day changes into that day's release entry, and prefer shared configuration/reusable helpers over hardcoded values.
