@@ -139,64 +139,124 @@ function secretThink(f, networkInput = false) {
 let devAutoBrain = null;
 let devAutoTimer = null;
 let devAutoEndTicks = 0;
+let devAutoRound = -1;
+let devAutoLastX = null;
+let devAutoStuckFrames = 0;
+function devAutoDiag(level, msg) {
+  try {
+    if (typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.recordDiag === 'function') {
+      window.BB.dev.recordDiag('bladeshadow', level, msg, null);
+    }
+  } catch (_) {}
+}
 function devAutoEnabled() {
   return !!(typeof window !== 'undefined' && window.BB && window.BB.dev && typeof window.BB.dev.isAutoEnabled === 'function' && window.BB.dev.isAutoEnabled('bladeshadow'));
 }
 function devAutoActive() {
   return !!(devAutoEnabled() && typeof window.BB.dev.isAutoActive === 'function' && window.BB.dev.isAutoActive('bladeshadow'));
 }
-function devAutoThink(f) {
-  if (!devAutoActive() || M.mode === 'net' || (typeof NET !== 'undefined' && NET.isRanked) || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
-  const foe = foeOf(f);
-  if (!foe) return;
-  if (f.meter >= 100 && foe.hp > 0 && Math.abs(f.x - foe.x) < 280) {
-    try { f.press('ult'); return; } catch (e) { /* fall through */ }
+function devAutoFallbackMove(f, foe) {
+  const dist = Math.abs(f.x - foe.x);
+  human[0].held.left = false;
+  human[0].held.right = false;
+  human[0].held.down = false;
+  if (dist > 115) {
+    human[0].held[foe.x > f.x ? 'right' : 'left'] = true;
+    if (dist > 240 && f.dashCD <= 0) human[0].press('dash');
+  } else {
+    human[0].press('atk');
+    if (f.skillCD <= 0) human[0].press('skill');
   }
-  if (!devAutoBrain || devAutoBrain.ctrl !== human[0]) devAutoBrain = new AIBrain(human[0], 'god');
-  try { devAutoBrain.think(f, foe); } catch (e) {
+}
+function devAutoThink(f) {
+  try {
+    if (!devAutoActive() || M.mode === 'net' || (typeof NET !== 'undefined' && NET.isRanked) || RESIM || REPLAY.on || M.watchAi || M.mode === 'demo' || !f || f.hidden || f.hp <= 0 || M.phase !== 'fight') return;
+    const foe = foeOf(f);
+    if (!foe) return;
+    if (devAutoRound !== M.round || !devAutoBrain || devAutoBrain.ctrl !== human[0]) {
+      devAutoRound = M.round;
+      devAutoBrain = new AIBrain(human[0], 'god');
+      devAutoLastX = f.x;
+      devAutoStuckFrames = 0;
+    }
+    if (f.meter >= 100 && foe.hp > 0 && Math.abs(f.x - foe.x) < 280) {
+      human[0].press('special');
+      return;
+    }
+    // Stuck-movement watchdog: if fighter hasn't moved while far from foe, force approach
+    const dist = Math.abs(f.x - foe.x);
+    if (devAutoLastX !== null && Math.abs(f.x - devAutoLastX) < 1 && dist > 150) {
+      devAutoStuckFrames++;
+    } else {
+      devAutoStuckFrames = 0;
+    }
+    devAutoLastX = f.x;
+    if (devAutoStuckFrames >= 45) {
+      devAutoStuckFrames = 0;
+      devAutoFallbackMove(f, foe);
+      return;
+    }
     try {
-      const dist = Math.abs(f.x - foe.x);
-      human[0].clear();
-      if (dist > 110) human[0].hold(foe.x > f.x ? 'right' : 'left');
-      else f.press('light');
-    } catch (_) { /* keep loop safe */ }
+      devAutoBrain.think(f, foe);
+    } catch (e) {
+      devAutoDiag('warn', 'AUTO AIBrain fallback: ' + (e && e.message ? e.message : String(e)));
+      devAutoFallbackMove(f, foe);
+    }
+  } catch (err) {
+    devAutoDiag('error', 'AUTO think error: ' + (err && err.message ? err.message : String(err)));
   }
 }
 function devAutoStep() {
-  if (!devAutoActive()) return;
-  const el = (id) => document.getElementById(id);
-  const on = (id) => { const n = el(id); return !!(n && n.classList.contains('on')); };
-  // Never automate online multiplayer or ranked matches
-  if (M.mode === 'net' || (typeof NET !== 'undefined' && NET.isRanked) || on('netp')) return;
-  if (on('pause') && el('pRes')) { el('pRes').click(); return; }
-  if (on('langPrompt') && el('lpPickZh')) { el('lpPickZh').click(); return; }
-  if (on('tutask') && el('tutNo')) { el('tutNo').click(); return; }
-  if (on('menu') && el('mPlay')) { el('mPlay').click(); return; }
-  if (on('single') && el('goBtn')) { el('goBtn').click(); return; }
-  if (on('mapBriefing') && el('mbContinueBtn')) { el('mbContinueBtn').click(); return; }
-  if (on('bp')) {
-    const go = el('bpGo');
-    if (go && !go.disabled) { go.click(); return; }
-    const pick = document.querySelector('#bpGrid button:not([disabled])');
-    if (pick) { pick.click(); return; }
-    return;
+  try {
+    if (!devAutoActive()) return;
+    const el = (id) => document.getElementById(id);
+    const on = (id) => { const n = el(id); return !!(n && n.classList.contains('on')); };
+    const vis = (id) => { const n = el(id); return !!(n && !n.classList.contains('hidden') && n.style.display !== 'none'); };
+    // Never automate online multiplayer or ranked matches
+    if (M.mode === 'net' || (typeof NET !== 'undefined' && NET.isRanked) || on('netp')) return;
+    if (on('pause') && el('resumeBtn')) { el('resumeBtn').click(); return; }
+    if (on('langPrompt') && el('lpPickZh')) { el('lpPickZh').click(); return; }
+    if (on('tutask') && el('tutNo')) { el('tutNo').click(); return; }
+    if (on('tutdone') && el('tutCpu')) { el('tutCpu').click(); return; }
+    if (vis('rkReveal')) { el('rkReveal').click(); return; }
+    if (vis('modal2v2') && el('btn2v2GoLocal')) { el('btn2v2GoLocal').click(); return; }
+    if (vis('modalRouge') && el('btnRougeGoLocal')) { el('btnRougeGoLocal').click(); return; }
+    if (on('menu') && el('mPlay')) { el('mPlay').click(); return; }
+    if (on('single') && el('goBtn')) { el('goBtn').click(); return; }
+    if (on('mapBriefing') && el('mbContinueBtn')) { el('mbContinueBtn').click(); return; }
+    if (on('bp')) {
+      const go = el('bpGo');
+      if (go && !go.disabled) { go.click(); return; }
+      const pick = document.querySelector('#bpGrid button:not([disabled])');
+      if (pick) { pick.click(); return; }
+      return;
+    }
+    if (on('towerModal')) {
+      const c = document.querySelector('#towerChoices button');
+      if (c) { c.click(); return; }
+    }
+    if (on('tournament') && el('tourNextBtn') && !el('tourNextBtn').disabled) { el('tourNextBtn').click(); return; }
+    if (on('sagaTalk') && el('sagaTalk')) { el('sagaTalk').click(); return; }
+    if (on('end')) {
+      devAutoEndTicks++;
+      if (devAutoEndTicks >= 2) {
+        devAutoEndTicks = 0;
+        const again = el('againBtn');
+        if (again && again.style.display !== 'none' && !again.disabled) { again.click(); return; }
+        const menuB = el('menuBtn');
+        if (menuB) { menuB.click(); return; }
+      }
+      return;
+    }
+    if (on('forestEnd')) {
+      const nx = el('feNext');
+      if (nx && !nx.disabled && !nx.hidden && nx.style.display !== 'none') { nx.click(); return; }
+      if (el('feAgain')) { el('feAgain').click(); return; }
+    }
+    devAutoEndTicks = 0;
+  } catch (err) {
+    devAutoDiag('error', 'AUTO step error: ' + (err && err.message ? err.message : String(err)));
   }
-  if (on('towerModal')) {
-    const c = document.querySelector('#towerChoices button');
-    if (c) { c.click(); return; }
-  }
-  if (on('sagaTalk') && el('sagaTalk')) { el('sagaTalk').click(); return; }
-  if (on('end')) {
-    devAutoEndTicks++;
-    if (devAutoEndTicks >= 2 && el('againBtn')) { devAutoEndTicks = 0; el('againBtn').click(); }
-    return;
-  }
-  if (on('forestEnd')) {
-    const nx = el('feNext');
-    if (nx && !nx.disabled && !nx.hidden) { nx.click(); return; }
-    if (el('feAgain')) { el('feAgain').click(); return; }
-  }
-  devAutoEndTicks = 0;
 }
 function syncDevAutoBtns() {
   if (typeof document === 'undefined') return;
@@ -221,12 +281,14 @@ function syncDevAutoBtns() {
         const next = window.BB.dev.setAutoActive('bladeshadow', !devAutoActive());
         if (!next && human && human[0]) human[0].clear();
         devAutoBrain = null;
+        devAutoRound = -1;
+        devAutoStuckFrames = 0;
         syncDevAutoBtns();
       });
     }
   }
   if (active && !devAutoTimer) devAutoTimer = setInterval(devAutoStep, 450);
-  else if (!active && devAutoTimer) { clearInterval(devAutoTimer); devAutoTimer = null; devAutoEndTicks = 0; }
+  else if (!active && devAutoTimer) { clearInterval(devAutoTimer); devAutoTimer = null; devAutoEndTicks = 0; devAutoStuckFrames = 0; }
 }
 let devAutoHooked = false;
 function initDevAuto() {
