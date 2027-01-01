@@ -53,6 +53,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: ai-ladder
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
     steps:
