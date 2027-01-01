@@ -6,9 +6,18 @@ All notable changes, features, and architectural capabilities of this project ar
 
 ## [Unreleased]
 
+### Changed
+
+- Unified desktop and mobile integration for Big Brain Arcade (`src/game/05-ui/20-touch.js`, `src/game/01-engine/01-core.js`, `src/i18n.js`, `src/game/05-ui/17-home-03-navigation.js`): made touch controls reactive on hybrid devices, migrated canvas dodge flick to Pointer Events, synced interface language with `BB.prefs`, and added a pause-menu Return-to-Arcade button. Contributors: AMFI-Disable, Antigravity.
+- Refined responsive page-frame spacing and alignment across desktop and mobile viewports (`src/styles/89-page-frame.css`). Contributors: AMFI-Quiet, AMFI-Disable, Antigravity.
+
 ### Fixed
 
 - Stabilised Developer AUTO Mode (`src/game/01-engine/06-input-net.js`): re-binds `devAutoBrain` whenever `human[0]` changes across rounds or matches, and adds a safe movement/attack fallback when AI thinking throws, keeping online and ranked matches untouched. Contributors: AMFI-Quiet, AMFI-Disable, Antigravity.
+
+### Documentation
+
+- Standardised release workflow guidelines in `agents.md` (daily release limit, continuous changelog updates, and contributor/agent attribution) and synchronised `docs/history/version-history.md` and `docs/wiki/version-history.md` to `1.6.0`. Contributors: AMFI-Quiet, AMFI-Disable, Antigravity.
 
 ---
 
