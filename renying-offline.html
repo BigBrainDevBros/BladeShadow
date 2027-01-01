@@ -7355,7 +7355,7 @@ window.RYBoot = (function () {
 
   <div id="pause" class="scr">
     <div class="panel"><h2>暂停</h2>
-      <div class="row"><button class="go" id="resumeBtn">继续</button><button class="ghost" id="pauseDevAutoBtn" type="button" aria-label="AUTO" aria-pressed="false" hidden>AUTO</button><button class="ghost" id="pauseSet">设置</button><button class="ghost" id="quitBtn">返回菜单</button></div>
+      <div class="row"><button class="go" id="resumeBtn">继续</button><button class="ghost" id="pauseDevAutoBtn" type="button" aria-label="AUTO" aria-pressed="false" hidden>AUTO</button><button class="ghost" id="pauseSet">设置</button><button class="ghost" id="quitBtn">返回菜单</button><button class="ghost" id="pauseArcadeBtn" type="button" hidden>返回大厅</button></div>
     </div>
   </div>
 
@@ -8903,6 +8903,9 @@ currentLang = saved;
 const s = JSON.parse(localStorage.getItem('renying-settings') || '{}');
 if (s.lang === 'en' || s.lang === 'zh') {
 currentLang = s.lang;
+} else if (typeof window !== 'undefined' && window.BB && window.BB.prefs && typeof window.BB.prefs.get === 'function') {
+const pref = window.BB.prefs.get('lang');
+currentLang = (pref === 'en' || pref === 'zh') ? pref : 'zh';
 } else {
 currentLang = 'zh';
 }
@@ -8923,6 +8926,11 @@ localStorage.setItem('renying-lang', lang);
 const s = JSON.parse(localStorage.getItem('renying-settings') || '{}');
 s.lang = lang;
 localStorage.setItem('renying-settings', JSON.stringify(s));
+} catch (e) {}
+try {
+if (typeof window !== 'undefined' && window.BB && window.BB.prefs && typeof window.BB.prefs.set === 'function' && window.BB.prefs.get('lang') !== lang) {
+window.BB.prefs.set('lang', lang);
+}
 } catch (e) {}
 if (typeof window !== 'undefined' && window.SETTINGS) {
 window.SETTINGS.lang = lang;
@@ -12592,6 +12600,7 @@ Object.assign(UI_COPY_EN, {
 "返回": "Back",
 "返回主菜单": "Back to Main Menu",
 "返回菜单": "Back to Menu",
+"返回大厅": "Back to Arcade",
 "这个兑换码你已经领过了": "You have already redeemed this code",
 "已经领过了": "Already claimed",
 "任务还没完成": "This task isn't done yet",
@@ -48415,11 +48424,26 @@ const target = R.F;
 restState(p.st); R.F = p.f; R.pend = Infinity;
 if (R.F < target) { RESIM = true; try { while (R.F < target) { rollFrame(R.F); R.F++; } } finally { RESIM = false; } }
 }
-const TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-const TUI = { stick: null, stickUp: false, stickDown: false, jumpHeld: false };
+const TUI = { stick: null, stickUp: false, stickDown: false, jumpHeld: false, wired: false };
+function isTouchActive() {
+if (typeof window !== 'undefined' && window.BB && window.BB.env && typeof window.BB.env.isTouch === 'function') {
+return window.BB.env.isTouch();
+}
+return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+}
+let TOUCH = isTouchActive();
 function touchHeldJump() { human[0].held.jump = TUI.stickUp || TUI.jumpHeld; }
 function touchUIUpdate() {
-if (!TOUCH) return;
+const on = isTouchActive();
+TOUCH = on;
+if (on && !TUI.wired) enableTouchControls();
+document.body.classList.toggle('touchdev', on);
+if (!on) {
+document.documentElement.classList.remove('touch-game-active');
+document.body.classList.remove('touch-game-active');
+$id('touchUI').classList.add('hidden');
+return;
+}
 const inFight = ['cpu', 'pvp', 'net', 'train', 'tag3', '2v2', 'watch2v2', 'tower', 'chaos', 'mayhem', 'maps', 'cuju', 'saga', 'raid'].includes(M.mode) && !paused && !document.querySelector('.scr.on');
 document.documentElement.classList.toggle('touch-game-active', inFight);
 document.body.classList.toggle('touch-game-active', inFight);
@@ -48430,7 +48454,9 @@ document.querySelector('.tult').classList.toggle('ready', !!me && me.meter >= 10
 $id('tPause').classList.toggle('hidden', M.mode === 'net');
 $id('tDummy').classList.toggle('hidden', !(M.mode === 'train' && !FOREST.on && !TUT));
 }
-if (TOUCH) {
+function enableTouchControls() {
+if (TUI.wired) return;
+TUI.wired = true;
 document.body.classList.add('touchdev');
 const preventGameplayZoom = e => {
 if (document.body.classList.contains('touch-game-active')) e.preventDefault();
@@ -48450,7 +48476,7 @@ else if (a === 'jump') { TUI.jumpHeld = true; touchHeldJump(); c.press('jump'); 
 else if (a === 'skill2') { if (c.held.atk) { c.atkT = clock + 1e6; delete c.buf.light; } c.press('skill2'); }
 else c.press(a);
 });
-const up = e => {
+const up = () => {
 b.classList.remove('on'); const c = human[0], a = b.dataset.a;
 if (typeof secretNoteHumanInput === 'function') secretNoteHumanInput(a, false);
 if (a === 'atk') c.held.atk = false;
@@ -48513,23 +48539,35 @@ btn.addEventListener('pointercancel', clr, { passive: true });
 const cv = $id('c');
 if (cv) {
 let flick = null;
-cv.addEventListener('touchstart', e => {
-if (!document.body.classList.contains('touch-game-active') || e.touches.length !== 1) return;
-const t = e.touches[0];
-if (t.clientX > window.innerWidth * 0.45) flick = { x: t.clientX, y: t.clientY, t: Date.now() };
+cv.addEventListener('pointerdown', e => {
+if (e.pointerType !== 'touch' || !document.body.classList.contains('touch-game-active') || e.isPrimary === false) return;
+if (e.clientX > window.innerWidth * 0.45) flick = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() };
 }, { passive: true });
-cv.addEventListener('touchend', e => {
-if (!flick || !e.changedTouches.length) { flick = null; return; }
-const t = e.changedTouches[0];
-const dx = t.clientX - flick.x, dy = t.clientY - flick.y, dt = Date.now() - flick.t;
+const endFlick = e => {
+if (!flick || e.pointerId !== flick.id) return;
+const dx = e.clientX - flick.x, dy = e.clientY - flick.y, dt = Date.now() - flick.t;
 flick = null;
 if (dt < 240 && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
 human[0].held.aim = dx > 0 ? 1 : -1;
 haptic(10);
 human[0].press('dodge');
 }
-}, { passive: true });
+};
+cv.addEventListener('pointerup', endFlick, { passive: true });
+cv.addEventListener('pointercancel', () => { flick = null; }, { passive: true });
 }
+}
+if (isTouchActive()) enableTouchControls();
+if (typeof window !== 'undefined' && window.BB && window.BB.env && typeof window.BB.env.onChange === 'function') {
+window.BB.env.onChange(touchUIUpdate);
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+window.addEventListener('bb:core-ready', () => {
+if (window.BB && window.BB.env && typeof window.BB.env.onChange === 'function') {
+window.BB.env.onChange(touchUIUpdate);
+}
+touchUIUpdate();
+});
 }
 let TUT = null;
 function stunA() { A.state = 'hitstun'; A.t = 0; A.stun = 3; A.vx = 0; A.flash = 0.1; A.comboHits = 3; }
@@ -50210,6 +50248,18 @@ if (keepRoom && !returnHome) selectMode('net');
 }
 document.getElementById('quitBtn').addEventListener('click', () => toMenu());
 document.getElementById('menuBtn').addEventListener('click', () => { if (typeof statMatchQuit === 'function') statMatchQuit(); toMenu(true); });
+const _pauseArcadeBtn = document.getElementById('pauseArcadeBtn');
+if (_pauseArcadeBtn) {
+const _syncPauseArcade = () => {
+const sh = window.BB && window.BB.shell;
+_pauseArcadeBtn.hidden = !(sh && typeof sh.isOnArcade === 'function' && sh.isOnArcade());
+};
+_syncPauseArcade();
+window.addEventListener('bb:core-ready', _syncPauseArcade);
+_pauseArcadeBtn.addEventListener('click', () => {
+if (window.BB && window.BB.shell && typeof window.BB.shell.returnToArcade === 'function') window.BB.shell.returnToArcade();
+});
+}
 const TAG3_ASSIST_CD = 14.0;
 const TAG3_ASSIST_COST = 25;
 const TAG3_HOTTAG_COST = 35;

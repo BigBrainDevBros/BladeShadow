@@ -486,6 +486,7 @@ Object.assign(UI_COPY_EN, {
   "返回": "Back",
   "返回主菜单": "Back to Main Menu",
   "返回菜单": "Back to Menu",
+  "返回大厅": "Back to Arcade",
   "这个兑换码你已经领过了": "You have already redeemed this code",
   "已经领过了": "Already claimed",
   "任务还没完成": "This task isn't done yet",
