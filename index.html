@@ -21039,8 +21039,15 @@ if (!foe) return;
 if (f.meter >= 100 && foe.hp > 0 && Math.abs(f.x - foe.x) < 280) {
 try { f.press('ult'); return; } catch (e) { /* fall through */ }
 }
-if (!devAutoBrain) devAutoBrain = new AIBrain(human[0], 'god');
-try { devAutoBrain.think(f, foe); } catch (e) { /* keep loop safe */ }
+if (!devAutoBrain || devAutoBrain.ctrl !== human[0]) devAutoBrain = new AIBrain(human[0], 'god');
+try { devAutoBrain.think(f, foe); } catch (e) {
+try {
+const dist = Math.abs(f.x - foe.x);
+human[0].clear();
+if (dist > 110) human[0].hold(foe.x > f.x ? 'right' : 'left');
+else f.press('light');
+} catch (_) { /* keep loop safe */ }
+}
 }
 function devAutoStep() {
 if (!devAutoActive()) return;
