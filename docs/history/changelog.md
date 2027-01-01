@@ -6,6 +6,10 @@ All notable changes, features, and architectural capabilities of this project ar
 
 ## [Unreleased]
 
+### Fixed
+
+- Stabilised Developer AUTO Mode (`src/game/01-engine/06-input-net.js`): re-binds `devAutoBrain` whenever `human[0]` changes across rounds or matches, and adds a safe movement/attack fallback when AI thinking throws, keeping online and ranked matches untouched. Contributors: AMFI-Quiet, AMFI-Disable, Antigravity.
+
 ---
 
 ## [1.6.0] - 2026-12-15
