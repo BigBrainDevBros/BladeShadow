@@ -200,6 +200,10 @@ function bgWorkerSet(on) {
 
 // --- Module Execution ---
 document.addEventListener('visibilitychange', () => bgWorkerSet(document.hidden));
+window.addEventListener('pagehide', () => {
+  bgWorkerSet(false);
+  if (bgUrl) { try { URL.revokeObjectURL(bgUrl); } catch (e) {} bgUrl = ''; }
+});
 if (document.hidden) bgWorkerSet(true);
 
 // --- Constants & State ---

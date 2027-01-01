@@ -18239,7 +18239,7 @@ try { document.activeElement.blur(); } catch (e) {}
 try { cv.focus(); } catch (e) {}
 try { window.focus(); } catch (e) {}
 }
-let ctx = cv.getContext('2d');
+let ctx = cv ? cv.getContext('2d') : null;
 let W = 0, H = 0, DPR = 1;
 const STEP = 1 / 120;                 // 逻辑每秒 120 次，在高刷屏上更顺
 const GAME_SPEED = 1.2;
@@ -35820,6 +35820,10 @@ if (real > 0 && !paused) { simTick(real); if (M.mode === 'net') netTick(real); }
 } catch (e) { bgWorker = null; }
 }
 document.addEventListener('visibilitychange', () => bgWorkerSet(document.hidden));
+window.addEventListener('pagehide', () => {
+bgWorkerSet(false);
+if (bgUrl) { try { URL.revokeObjectURL(bgUrl); } catch (e) {} bgUrl = ''; }
+});
 if (document.hidden) bgWorkerSet(true);
 const EXT = { on: false, url: '' };
 function openQfx() {
@@ -60571,6 +60575,10 @@ $id('bdTimerFg').style.strokeDashoffset = '0';
 competitiveDraftRender();
 competitiveDraftStopTimer();
 competitiveDraftTimer = setInterval(() => {
+if (currentScreen !== 'buffDraft') {
+competitiveDraftStopTimer();
+return;
+}
 const d = competitiveDraft;
 const now = Date.now();
 if (d && !d.doneLocal) {
@@ -62950,15 +62958,22 @@ refocusGame();
 }
 }, true);
 function resize() {
-const r = cv.getBoundingClientRect(); W = r.width || innerWidth; H = r.height || innerHeight;
+if (!cv) return;
+const r = cv.getBoundingClientRect();
+W = Math.max(1, r.width || innerWidth || 1);
+H = Math.max(1, r.height || innerHeight || 1);
 DPR = Math.min(window.devicePixelRatio || 1, 2);
 const q = SETTINGS.quality;
 if (q === 'low') DPR = Math.min(window.devicePixelRatio || 1, 0.85);
 else if (q === 'mid') DPR = Math.min(window.devicePixelRatio || 1, 1.25);
 else DPR = Math.min(window.devicePixelRatio || 1, 2);
 DPR = Math.max(0.5, DPR);
-cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+cv.width = Math.max(1, Math.round(W * DPR));
+cv.height = Math.max(1, Math.round(H * DPR));
 }
+window.addEventListener('pagehide', () => {
+if (bgAiTimer) { clearInterval(bgAiTimer); bgAiTimer = null; }
+});
 window.addEventListener('resize', resize);
 resize();
 setMenuHero(menuHeroPick());
@@ -68441,7 +68456,7 @@ if (MODE === 'server') { try { apply(await ECON('sync', {})); } catch (e) {} }
 else if (MODE === 'local' && ST) { const env = envBase(), sold = C.settle(ST, env); if (sold.length) apply({ state: ST, ink: env.ink, sold }); }
 render();
 clearInterval(POLL);
-POLL = setInterval(() => { if (!$id('armory').classList.contains('on')) { clearInterval(POLL); return; } if (!BUSY && !REEL.on && !bulkOpening) act('sync', {}, { bg: true }).then(() => { if (!BUSY && !REEL.on && !bulkOpening && $id('arModal').hidden && $id('arIns').hidden) render(); }); }, 60000);
+POLL = setInterval(() => { if (!$id('armory').classList.contains('on')) { clearInterval(POLL); POLL = null; return; } if (!document.hidden && !BUSY && !REEL.on && !bulkOpening) act('sync', {}, { bg: true }).then(() => { if (!BUSY && !REEL.on && !bulkOpening && $id('arModal').hidden && $id('arIns').hidden) render(); }).catch(() => {}); }, 60000);
 }
 window.openArmory = openArmory;
 window.armoryCombatLoadoutMap = function () {
@@ -68540,13 +68555,17 @@ if (!$id('arModal').hidden) { if (!REEL.on) closeModal(); }
 else if (INS) closeIns();
 });
 demoLoop($id('arInsCv'), () => INS ? CHARS.findIndex(c => c.id === C.charOf(INS.it.k)) : -1, () => !$id('arIns').hidden && !!INS, () => INS ? INS.it.k : '', () => null);
-(function leaveWatch() {   // 离开武库就收起检视和弹窗（开箱滚轮转完再收）
-if (!$id('armory').classList.contains('on')) {
+const onArmoryClassChange = () => {   // 离开武库就收起检视和弹窗（开箱滚轮转完再收）
+const ar = $id('armory');
+if (!ar || !ar.classList.contains('on')) {
 if (INS) closeIns();
-if (!REEL.on && !$id('arModal').hidden) closeModal();
+if (!REEL.on && $id('arModal') && !$id('arModal').hidden) closeModal();
+if (POLL) { clearInterval(POLL); POLL = null; }
 }
-requestAnimationFrame(leaveWatch);
-})();
+};
+if (typeof MutationObserver !== 'undefined' && $id('armory')) {
+new MutationObserver(onArmoryClassChange).observe($id('armory'), { attributes: true, attributeFilter: ['class'] });
+}
 let CAP_TOAST = 0;
 if (CS && CS.onLedger) CS.onLedger((L, fix, capped, owed) => {
 const before = Math.floor(PROF.ink || 0), v = LSYNC(L, before);
@@ -68708,10 +68727,14 @@ try { render(); } catch (e) {}
 return n;
 };
 redrawLooks();
-setInterval(() => {
-if (MODE !== 'local' || !ST) return;
+const tamperTimer = setInterval(() => {
+if (document.hidden || MODE !== 'local' || !ST) return;
 if (sigOf(ST) !== SIG) { strike('武库数据被篡改'); loadLocal(undefined); render(); }
 }, 1000);
+window.addEventListener('pagehide', () => {
+clearInterval(tamperTimer);
+if (POLL) { clearInterval(POLL); POLL = null; }
+});
 })();
 </script>
 <script>

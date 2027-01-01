@@ -206,7 +206,7 @@ function refocusGame() {
   try { cv.focus(); } catch (e) {}
   try { window.focus(); } catch (e) {}
 }
-let ctx = cv.getContext('2d');
+let ctx = cv ? cv.getContext('2d') : null;
 let W = 0, H = 0, DPR = 1;
 const STEP = 1 / 120;                 // 逻辑每秒 120 次，在高刷屏上更顺
 // 整体节奏：游戏世界比真实时间快这么多（走路、出招、倒地、回合计时一起变快，手感比例不变）。联机两边用同一个值，回放也按这个速度放

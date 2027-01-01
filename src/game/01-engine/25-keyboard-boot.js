@@ -339,15 +339,22 @@ window.addEventListener('pointerdown', e => {
 
 // --- Internal Helpers ---
 function resize() {
-  const r = cv.getBoundingClientRect(); W = r.width || innerWidth; H = r.height || innerHeight;
+  if (!cv) return;
+  const r = cv.getBoundingClientRect();
+  W = Math.max(1, r.width || innerWidth || 1);
+  H = Math.max(1, r.height || innerHeight || 1);
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   const q = SETTINGS.quality;
   if (q === 'low') DPR = Math.min(window.devicePixelRatio || 1, 0.85);
   else if (q === 'mid') DPR = Math.min(window.devicePixelRatio || 1, 1.25);
   else DPR = Math.min(window.devicePixelRatio || 1, 2);
   DPR = Math.max(0.5, DPR);
-  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.width = Math.max(1, Math.round(W * DPR));
+  cv.height = Math.max(1, Math.round(H * DPR));
 }
+window.addEventListener('pagehide', () => {
+  if (bgAiTimer) { clearInterval(bgAiTimer); bgAiTimer = null; }
+});
 
 // --- Module Execution ---
 window.addEventListener('resize', resize);

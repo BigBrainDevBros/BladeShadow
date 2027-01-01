@@ -198,6 +198,10 @@ function competitiveDraftStart(state, mode, opts, onComplete, online = false) {
   competitiveDraftRender();
   competitiveDraftStopTimer();
   competitiveDraftTimer = setInterval(() => {
+    if (currentScreen !== 'buffDraft') {
+      competitiveDraftStopTimer();
+      return;
+    }
     const d = competitiveDraft;
     const now = Date.now();
     if (d && !d.doneLocal) {

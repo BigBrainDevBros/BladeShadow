@@ -10,7 +10,7 @@
     else if (MODE === 'local' && ST) { const env = envBase(), sold = C.settle(ST, env); if (sold.length) apply({ state: ST, ink: env.ink, sold }); }
     render();
     clearInterval(POLL);
-    POLL = setInterval(() => { if (!$id('armory').classList.contains('on')) { clearInterval(POLL); return; } if (!BUSY && !REEL.on && !bulkOpening) act('sync', {}, { bg: true }).then(() => { if (!BUSY && !REEL.on && !bulkOpening && $id('arModal').hidden && $id('arIns').hidden) render(); }); }, 60000);
+    POLL = setInterval(() => { if (!$id('armory').classList.contains('on')) { clearInterval(POLL); POLL = null; return; } if (!document.hidden && !BUSY && !REEL.on && !bulkOpening) act('sync', {}, { bg: true }).then(() => { if (!BUSY && !REEL.on && !bulkOpening && $id('arModal').hidden && $id('arIns').hidden) render(); }).catch(() => {}); }, 60000);
   }
 
 // --- Module Execution ---
@@ -111,13 +111,17 @@
     else if (INS) closeIns();
   });
   demoLoop($id('arInsCv'), () => INS ? CHARS.findIndex(c => c.id === C.charOf(INS.it.k)) : -1, () => !$id('arIns').hidden && !!INS, () => INS ? INS.it.k : '', () => null);
-  (function leaveWatch() {   // 离开武库就收起检视和弹窗（开箱滚轮转完再收）
-    if (!$id('armory').classList.contains('on')) {
+  const onArmoryClassChange = () => {   // 离开武库就收起检视和弹窗（开箱滚轮转完再收）
+    const ar = $id('armory');
+    if (!ar || !ar.classList.contains('on')) {
       if (INS) closeIns();
-      if (!REEL.on && !$id('arModal').hidden) closeModal();
+      if (!REEL.on && $id('arModal') && !$id('arModal').hidden) closeModal();
+      if (POLL) { clearInterval(POLL); POLL = null; }
     }
-    requestAnimationFrame(leaveWatch);
-  })();
+  };
+  if (typeof MutationObserver !== 'undefined' && $id('armory')) {
+    new MutationObserver(onArmoryClassChange).observe($id('armory'), { attributes: true, attributeFilter: ['class'] });
+  }
 
 // --- Constants & State ---
   let CAP_TOAST = 0;
@@ -313,7 +317,11 @@
     return n;
   };
   redrawLooks();
-  setInterval(() => {
-    if (MODE !== 'local' || !ST) return;
+  const tamperTimer = setInterval(() => {
+    if (document.hidden || MODE !== 'local' || !ST) return;
     if (sigOf(ST) !== SIG) { strike('武库数据被篡改'); loadLocal(undefined); render(); }
   }, 1000);
+  window.addEventListener('pagehide', () => {
+    clearInterval(tamperTimer);
+    if (POLL) { clearInterval(POLL); POLL = null; }
+  });
