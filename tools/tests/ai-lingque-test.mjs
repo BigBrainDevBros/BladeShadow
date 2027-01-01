@@ -108,7 +108,7 @@ for (const lv of ['easy', 'normal', 'hard', 'impossible', 'god']) {
   stats[lv] = { det: det / games, chain: chain / games, ultX: ultX / games, wr: wins / games };
   console.log(`  ${lv.padEnd(10)} 每场引爆 ${stats[lv].det.toFixed(2)} 次，4 秒内连续引爆 ${stats[lv].chain.toFixed(2)} 次，引爆后大招续印记 ${stats[lv].ultX.toFixed(2)} 次，胜率 ${(stats[lv].wr * 100).toFixed(0)}%`);
 }
-check(stats.god.det > stats.easy.det && stats.hard.det > stats.easy.det, '引爆次数：劲敌、天道都比入门多');
+check(stats.god.det > stats.easy.det && stats.impossible.det > stats.easy.det && stats.normal.det > stats.easy.det, '引爆次数：寻常、绝顶、天道都比入门多');
 check(stats.god.wr > stats.normal.wr && stats.normal.wr > stats.easy.wr, '胜率随难度上升（入门 < 寻常 < 天道）');
 check(stats.god.ultX > 0 && stats.hard.ultX === 0 && stats.normal.ultX === 0, '只有绝顶 / 天道会用大招续第二轮印记');
 console.log(fails ? `\nFAIL: ${fails} 项没通过` : '\nPASS: 凌雀 AI 检查全部通过');

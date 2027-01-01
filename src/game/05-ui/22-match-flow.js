@@ -226,3 +226,15 @@ function toMenu(returnHome = false) {
 // --- Module Execution ---
 document.getElementById('quitBtn').addEventListener('click', () => toMenu());
 document.getElementById('menuBtn').addEventListener('click', () => { if (typeof statMatchQuit === 'function') statMatchQuit(); toMenu(true); });
+const _pauseArcadeBtn = document.getElementById('pauseArcadeBtn');
+if (_pauseArcadeBtn) {
+  const _syncPauseArcade = () => {
+    const sh = window.BB && window.BB.shell;
+    _pauseArcadeBtn.hidden = !(sh && typeof sh.isOnArcade === 'function' && sh.isOnArcade());
+  };
+  _syncPauseArcade();
+  window.addEventListener('bb:core-ready', _syncPauseArcade);
+  _pauseArcadeBtn.addEventListener('click', () => {
+    if (window.BB && window.BB.shell && typeof window.BB.shell.returnToArcade === 'function') window.BB.shell.returnToArcade();
+  });
+}

@@ -14,10 +14,11 @@
 [![Tech: HTML5 Canvas](https://img.shields.io/badge/Tech-HTML5%20Canvas-orange.svg?style=flat-square&logo=html5)](#how-it-works)
 [![Online: WebRTC + Rollback](https://img.shields.io/badge/Online-WebRTC%20%2B%20Rollback-blue.svg?style=flat-square)](#how-it-works)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](license)
+[![Ecosystem: Big Brain Arcade](https://img.shields.io/badge/Ecosystem-Big%20Brain%20Arcade-ff5d3b.svg?style=flat-square)](https://bbarcade.fun/bladeshadow/)
 
 **[English](readme.md)** · **[简体中文](readme.zh-cn.md)** · **[Wiki](https://github.com/BigBrainDevBros/BladeShadow/wiki)** · [Changelog](changelog.md) · [Security Policy](security.md) · [MIT License](license)
 
-[AMFI World](https://amfi-disable.github.io/) · [AMFI Arcade](https://amfi-disable.github.io/#arcade)
+[Big Brain Arcade](https://bbarcade.fun/) · [Play On Big Brain Arcade](https://bbarcade.fun/bladeshadow/) · [BBArcade Changelog](https://bbarcade.fun/changelog/?game=bladeshadow) · [AMFI World](https://amfi-disable.github.io/)
 
 </div>
 

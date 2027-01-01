@@ -2,9 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0b1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="刃影">
 <meta name="author" content="Even, Luffy, Opus 5.5, Gemini 4 Argon">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <title>刃影</title>
 <!-- 刃影主页面的骨架：tools/build.py 把下面几个 @ 占位标记换成样式和脚本，生成根目录的 index.html（每个标记只能有一个）。
      @style 全部样式（src/style.css + src/styles/）；@music 背景音乐（只有离线版内嵌）；@scripts 游戏和各模块的脚本；@qfx 青锋行。
@@ -105,5 +111,7 @@ window.RYBoot = (function () {
 <!--@music-->
 <!--@scripts-->
 <!--@qfx-->
+<a id="bb-portal-link" href="https://bbarcade.fun/bladeshadow/" target="_blank" rel="noopener" style="position:fixed;right:calc(10px + env(safe-area-inset-right, 0px));bottom:calc(8px + env(safe-area-inset-bottom, 0px));z-index:40;padding:3px 9px;border-radius:999px;background:rgba(14,16,38,.78);border:1px solid rgba(224,179,90,.42);color:#efe8d8;font:600 11px/1.2 'Noto Serif SC',system-ui,sans-serif;text-decoration:none;letter-spacing:.05em;opacity:.8">Big Brain Arcade</a>
+<script>(function(){var a=document.getElementById('bb-portal-link');if(!a)return;if(location.protocol==='file:'){a.style.display='none';return;}var h=location.hostname;if((window.BB&&window.BB.auth)||h==='bbarcade.fun'||h.endsWith('.bbarcade.fun')){a.href='../';a.target='_self';a.removeAttribute('rel');a.textContent='← Big Brain Arcade';}})();</script>
 </body>
 </html>

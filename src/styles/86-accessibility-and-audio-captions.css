@@ -24,6 +24,8 @@ html[data-reduced-flash="1"] *::after {
     padding-left: 12px;
     padding-right: 12px;
   }
+  input, select, textarea { font-size: max(16px, 1em); }
+  button, a { touch-action: manipulation; }
 }
 @media (max-width: 1024px) {
   #settings .setlist { grid-template-columns: 1fr; }
@@ -40,7 +42,7 @@ html[data-reduced-flash="1"] *::after {
 .sfx-caption {
   position: fixed;
   left: 50%;
-  bottom: 58px;
+  bottom: calc(58px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 43;
   display: flex;

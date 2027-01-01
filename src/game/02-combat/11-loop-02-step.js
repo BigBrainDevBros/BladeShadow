@@ -23,7 +23,7 @@ function step() {
   else if (typeof squadAutoTick === 'function') squadAutoTick();
   if (typeof teamAiTick === 'function') teamAiTick();
   if (!ROLL.on && !REPLAY.on) {
-    for (let i = 0; i < fs.length; i++) { if (fs[i].ctrl === human[0]) { secretThink(fs[i]); break; } }
+    for (let i = 0; i < fs.length; i++) { if (fs[i].ctrl === human[0]) { secretThink(fs[i]); if (typeof devAutoThink === 'function') devAutoThink(fs[i]); break; } }
   }
   for (let i = 0; i < fs.length; i++) {
     const f = fs[i];

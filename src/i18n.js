@@ -19,6 +19,9 @@
         const s = JSON.parse(localStorage.getItem('renying-settings') || '{}');
         if (s.lang === 'en' || s.lang === 'zh') {
           currentLang = s.lang;
+        } else if (typeof window !== 'undefined' && window.BB && window.BB.prefs && typeof window.BB.prefs.get === 'function') {
+          const pref = window.BB.prefs.get('lang');
+          currentLang = (pref === 'en' || pref === 'zh') ? pref : 'zh';
         } else {
           currentLang = 'zh';
         }
@@ -42,6 +45,11 @@
       const s = JSON.parse(localStorage.getItem('renying-settings') || '{}');
       s.lang = lang;
       localStorage.setItem('renying-settings', JSON.stringify(s));
+    } catch (e) {}
+    try {
+      if (typeof window !== 'undefined' && window.BB && window.BB.prefs && typeof window.BB.prefs.set === 'function' && window.BB.prefs.get('lang') !== lang) {
+        window.BB.prefs.set('lang', lang);
+      }
     } catch (e) {}
 
     if (typeof window !== 'undefined' && window.SETTINGS) {
