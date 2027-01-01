@@ -384,6 +384,11 @@ animation: fadeIn 0.25s ease-out;
 .go.small { font-size: 22px; padding: 6px 22px 6px 30px; letter-spacing: .3em; margin: 8px auto 0; }
 .iprow { display: flex; gap: 8px; margin-top: 8px; width: 100%; max-width: 380px; }
 .iprow input { flex: 1; min-width: 0; font: 15px ui-monospace, Menlo, monospace; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--faint); background: rgba(0,0,0,.35); color: var(--ink); -webkit-user-select: text; user-select: text; }
+@media (pointer: coarse), (max-width: 480px) {
+.iprow { flex-wrap: wrap; }
+.iprow input { flex-basis: 12ch; font-size: 16px; }
+.iprow input, .iprow .go.small { min-height: 44px; }
+}
 .iprow input:focus-visible { outline: 2px solid var(--p1); outline-offset: 1px; }
 .iprow .go.small { margin: 0; font-size: 18px; padding: 6px 12px 6px 16px; letter-spacing: .15em; }
 .netov { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 20; padding: 12px 22px; border-radius: 10px; background: rgba(8,8,20,.85); border: 1px solid rgba(233,196,106,.4); color: #e9c46a; font-size: 18px; letter-spacing: .05em; display: none; pointer-events: none; }
